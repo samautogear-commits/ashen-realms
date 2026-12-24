@@ -17,10 +17,10 @@ void vertex(){
 	float s=k<want_n*smoothstep(0.25,0.65,n)*(built?0.0:1.0)&&g.a>0.5&&y>0.15&&length(sl)<(want<0.5?1.2:0.5)?1.0:0.0; s*=smoothstep(range*0.5,range*0.40,dist); float z=hs(ce+3.0); s*=want<0.5?0.30+pow(z,6.0)*2.6:0.6+0.8*z;
 	float an=hs(ce+11.0)*6.283; mat2 R=mat2(vec2(cos(an),sin(an)),vec2(-sin(an),cos(an))); vec3 v=VERTEX*s; v.xz=R*v.xz; vec3 no=NORMAL; no.xz=R*no.xz; v.y+=dot(sl,v.xz);
 	if(want>1.5) v.xz+=vec2(1.0,0.6)*sin(TIME*2.1+p.x+p.y*0.7)*0.03*w_wind*(1.0-UV.y);
-	lay=floor(UV2.x+0.5); if(want<0.5) lay=ly==6.0||ly==15.0?15.0:ly==4.0?3.0:lay; tint=pow(COLOR.rgb,vec3(1.75))*(0.75+0.5*hs(ce+29.0)); if(want>1.5) tint*=w_season;
+	lay=floor(UV2.x+0.5); if(want<0.5) lay=ly==6.0||ly==15.0?15.0:ly==4.0?3.0:lay; tint=pow(COLOR.rgb,vec3(1.75))*(0.75+0.5*hs(ce+29.0)); if(want>1.5) tint*=w_season*0.55;
 	wp=vec3(p.x+v.x,y+v.y,p.y+v.z); wn=normalize(no); NORMAL=wn; VERTEX=vec3(p.x-b.x+v.x,y+v.y-MODEL_MATRIX[3].y,p.y-b.y+v.z);
 }
 void fragment(){ vec4 t=texture(tex,vec3(UV,lay)); if(t.a<0.4) discard; vec4 nr=texture(nrm,vec3(UV,lay)); vec3 W=normalize(wn+vec3(nr.x*2.0-1.0,0.0,nr.y*2.0-1.0)*0.6); if(want>1.5) W=normalize(vec3(W.x*0.3,1.0,W.z*0.3)); vec3 c=t.rgb*tint;
 	if(want<1.5){ float mo=smoothstep(0.55,0.75,texture(noi,wp.xz*0.35).b*0.75+W.y*0.22); c=mix(c,vec3(0.055,0.078,0.022),mo*0.7*step(lay,14.0)); }
-	float s=w_snow*smoothstep(0.35,0.7,W.y); c=mix(c,vec3(0.82,0.86,0.92),s); c*=1.0-0.35*w_wet; ALBEDO=c; ROUGHNESS=mix(nr.b,nr.b*0.4,w_wet); SPECULAR=0.35; AO=mix(0.6,1.0,nr.a);
+	float s=w_snow*smoothstep(0.35,0.7,W.y); c=mix(c,vec3(0.60,0.64,0.70),s); c*=1.0-0.35*w_wet; ALBEDO=c; ROUGHNESS=mix(nr.b,nr.b*0.4,w_wet); SPECULAR=0.35; AO=mix(0.6,1.0,nr.a);
 	mt=vec4(want>1.5?0.7:0.0,0.0,0.0,0.0); sh=vec4(0.0,1.0,0.0,clouds(wp)); IRRADIANCE=vec4(hemi(W),1.0); NORMAL=normalize((VIEW_MATRIX*vec4(W,0.0)).xyz); }

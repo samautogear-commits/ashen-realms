@@ -310,8 +310,13 @@ func _physics_process(dt: float) -> void:
 		_puppet(dt)
 		return
 	acc += dt
-	if pd > 70 and boss == "" and frame % 4 != 0:
-		return
+	if boss == "" and not dead:  # who is far off, or behind the eye and at peace, thinks a little less often
+		var every := 4 if pd > 70 else 1
+		if every == 1 and foe == null and knock.length_squared() < 0.1 and pd > 12:
+			var cm := G.player.cam
+			var seen := (global_position - cm.global_position).dot(-cm.global_basis.z) > 0
+			every = (3 if pd > 45 else 2 if pd > 28 else 1) if seen else 4
+		if every > 1 and (frame + uid) % every != 0: return
 	dt = acc
 	acc = 0.0
 	if gone:

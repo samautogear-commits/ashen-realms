@@ -2647,3 +2647,34 @@ func t_sets() -> void:  # every graphics set in a busy square, in a wood and in 
 	G.ui.graphics(func() -> void: G.ui.close())
 	await wait(0.6)
 	await shot("set_page")
+func t_cost() -> void:  # what every switch costs, in milliseconds of the graphics card and of the processor
+	await start("Human", "Soldier", 20)
+	god_on()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	G.s.time = 11.0
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	for t in [["city", 3], ["rest", 1]]:
+		for q: Dictionary in G.world.places:
+			if q.type == t[0] and q.region == t[1] and q.sub != "under":
+				await go(q.pos + Vector3(6, 1, 10))
+				break
+		await wait(5)
+		for k in ["", "shad", "people", ""]:
+			Look.preset(2)
+			G.cfg.dyn = 0
+			if Look.KEYS.has(k): G.cfg[k] = 0
+			G.world.set_quality()
+			if k == "hide": for n: String in G.world.lawn: G.world.lawn[n].visible = false
+			if k == "people": get_tree().paused = true
+			process_mode = Node.PROCESS_MODE_ALWAYS
+			await wait(0.35)
+			var g := 0.0
+			var c := 0.0
+			var t0 := Time.get_ticks_usec()
+			for i in 40:
+				await get_tree().process_frame
+				g += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+				c += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+			print("INFO %s without %-7s picture %.1f ms, card %.1f, drawing %.1f, scripts %.1f, moves %.1f, things %d, tris %d" % [t[0], k, (Time.get_ticks_usec() - t0) / 40000.0, g / 40, c / 40, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+			get_tree().paused = false
