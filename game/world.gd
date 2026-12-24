@@ -62,20 +62,27 @@ var ph_t := 0.0
 var cam_y := 0.0
 var ink: MeshInstance3D = null
 var fogc := Color.WHITE
+var mist_box := FogVolume.new()
+var m_mist: ShaderMaterial
+var lowtex: ImageTexture
+var noi: ImageTexture
+var lawn := {}  # what grows and lies around the eye
+var rings: Array[Vector4] = []
+var ring_t := 0.0
+var air: GPUParticles3D
+var air_k := ""
 
 static func bin(n: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes("res://baked/" + n)
 static func unzip(n: String, size: int) -> PackedByteArray:
 	return bin(n).decompress(size, FileAccess.COMPRESSION_GZIP)
-static func tex_array(n: String) -> Texture2DArray:
-	var im := Image.new()
-	im.load_png_from_buffer(bin(n))
-	im.convert(Image.FORMAT_RGBA8)
+static func surf(n: String) -> Texture2DArray:  # packed by tools/texpack.gd: 65 surfaces of 512 dots, with all their smaller sizes
+	var f := FileAccess.open("res://baked/" + n, FileAccess.READ)
+	var size := f.get_32()
+	var by := f.get_buffer(f.get_length() - 4).decompress(size, FileAccess.COMPRESSION_ZSTD)
+	var one := size / 65
 	var a: Array[Image] = []
-	for i in im.get_height() / 64:
-		var t := im.get_region(Rect2i(0, i * 64, 64, 64))
-		t.generate_mipmaps()
-		a.append(t)
+	for i in 65: a.append(Image.create_from_data(512, 512, true, Image.FORMAT_BPTC_RGBA, by.slice(i * one, i * one + one)))
 	var r := Texture2DArray.new()
 	r.create_from_images(a)
 	return r
@@ -98,9 +105,18 @@ func _ready() -> void:
 		p.lv = int(p.lv)
 		p.region = int(p.region)
 		p.pos = Vector3(p.x, p.y, p.z)
-	tex = tex_array("tex.dat")
-	nrm = tex_array("nrm.dat")
-	htex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_RF, hb))
+	if DisplayServer.get_name() != "headless":
+		tex = surf("surf.bin")
+		nrm = surf("surfn.bin")
+	var ni := Image.new()
+	ni.load_png_from_buffer(bin("noise.dat"))
+	ni.generate_mipmaps()
+	noi = ImageTexture.create_from_image(ni)
+	var him := Image.create_from_data(W, H, false, Image.FORMAT_RF, hb)
+	htex = ImageTexture.create_from_image(him)
+	him.resize(136, 132, Image.INTERPOLATE_TRILINEAR)  # the broad lie of the land: where it is lower than this, mist gathers
+	him.resize(68, 66, Image.INTERPOLATE_BILINEAR)
+	lowtex = ImageTexture.create_from_image(him)
 	gtex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, ground))
 	var mi := Image.new()
 	mi.load_png_from_buffer(bin("map.dat"))
@@ -119,7 +135,7 @@ func _ready() -> void:
 	m_river = mat("water")
 	m_river.set_shader_parameter("flow", 1.0)
 	m_water.set_shader_parameter("htex", htex)
-	set_quality()
+	tree_near = [140.0, 200.0, 280.0, 360.0, 420.0][G.cfg.get("quality", 2)]
 	_lods()
 	_sky()
 	Flora.build(self)
@@ -128,35 +144,21 @@ func _ready() -> void:
 	_falls()
 	for b: Array in data.bridges:
 		_bridge(b)
+	set_quality()
 func mat(n: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/%s.gdshader" % n)
 	m.set_shader_parameter("tex", tex)
 	m.set_shader_parameter("nrm", nrm)
+	m.set_shader_parameter("noi", noi)
 	return m
 func set_quality() -> void:
-	var q: int = G.cfg.get("quality", 2)
-	tree_near = [140.0, 210.0, 300.0, 380.0][q]
+	tree_near = [140.0, 200.0, 280.0, 360.0, 420.0][G.cfg.get("quality", 2)]
 	m_leaf.set_shader_parameter("near_lod", tree_near)
 	m_far.set_shader_parameter("near_lod", -tree_near)
-	var vp := get_viewport()
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
-	for m: ShaderMaterial in [m_water, m_river]:
-		m.set_shader_parameter("mirror", 1.0 if q >= 1 else 0.0)
-	env.ssao_enabled = q >= 2
-	env.ssr_enabled = q >= 3
-	env.ssil_enabled = q >= 3
-	env.ssil_intensity = 1.2
-	env.sdfgi_enabled = bool(G.cfg.get("rays", false))  # light that bounces, traced through a small copy of the world
-	env.sdfgi_use_occlusion = false
-	env.sdfgi_cascades = 5
-	env.sdfgi_min_cell_size = 0.3
-	env.sdfgi_energy = 1.15
-	env.sdfgi_read_sky_light = true
-	if env.sdfgi_enabled: env.ssr_enabled = true
-	var inky := bool(G.cfg.get("ink", true))
+	var inky := bool(G.cfg.get("ink", false))
 	RenderingServer.global_shader_parameter_set("w_ink", 1.0 if inky else 0.0)
-	if ink == null:
+	if ink == null and inky:
 		ink = MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(2, 2)
@@ -167,17 +169,8 @@ func set_quality() -> void:
 		ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ink.custom_aabb = AABB(Vector3.ONE * -20000, Vector3.ONE * 40000)
 		add_child(ink)
-	ink.visible = inky
-	env.adjustment_saturation = 1.22 if inky else 1.05
-	env.adjustment_contrast = 1.05 if inky else 1.04
-	env.volumetric_fog_enabled = false
-	env.glow_enabled = q >= 1
-	sun.directional_shadow_max_distance = [70.0, 110.0, 160.0, 220.0][q]
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	var px: int = G.cfg.get("pixel", 1)
-	vp.scaling_3d_mode = [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR, Viewport.SCALING_3D_MODE_NEAREST][px]
-	vp.scaling_3d_scale = [1.0, 0.9, 0.5][px]
-	vp.fsr_sharpness = 0.3
+	if ink: ink.visible = inky
+	Look.set_up(self)
 
 # ---- height queries ----
 func hv(i: int, j: int) -> float:
@@ -523,16 +516,36 @@ func _bridge(b: Array) -> void:
 func _grass() -> void:
 	var g := Geo.new()
 	g.set_mat(46)
-	for i in 2:
-		g.card(Vector3.ZERO, 1.15, 0.8, i * PI / 2)
-	var m := mat("grass")
+	for i in 3: g.card(Vector3.ZERO, 1.15, 0.85, i * PI / 3)
+	var tuft := g.mesh()
+	_lawn("Grass", tuft, "grass", 160, 0.7, {"tall": 0.95})
+	_lawn("Near", tuft, "grass", 150, 0.32, {"tall": 0.62})
+	_lawn("Lush", tuft, "grass", 200, 0.62, {"tall": 0.8})
+	g = Geo.new()
+	g.set_mat(3, Color.WHITE, 0, 0.8)
+	g.blob(Vector3(0, 0.05, 0), Vector3(0.24, 0.15, 0.19), 7)
+	g.blob(Vector3(0.27, 0.02, 0.1), Vector3(0.10, 0.07, 0.09), 9)
+	_lawn("Stones", g.mesh(), "litter", 60, 1.5, {"want": 0.0})
+	g = Geo.new()
+	g.set_mat(54, Color(0.9, 0.84, 0.76), 0, 0.6)
+	g.tube([[Vector3(-0.55, 0.03, 0), 0.022, 0.022], [Vector3(0, 0.05, 0.07), 0.018, 0.018], [Vector3(0.5, 0.03, -0.04), 0.008, 0.008]], 5, false)
+	g.tube([[Vector3(0.05, 0.05, 0.06), 0.012, 0.012], [Vector3(0.3, 0.1, 0.3), 0.005, 0.005]], 4, false)
+	g.tube([[Vector3(-0.3, 0.02, 0.35), 0.015, 0.015], [Vector3(0.12, 0.03, 0.5), 0.007, 0.007]], 4, false)
+	_lawn("Sticks", g.mesh(), "litter", 50, 1.3, {"want": 1.0})
+	g = Geo.new()
+	g.set_mat(62, Color(0.95, 1, 0.85))
+	for i in 3: g.card(Vector3(0, -0.03, 0), 0.85, 0.6, i * PI / 3)
+	_lawn("Ferns", g.mesh(), "litter", 56, 1.25, {"want": 2.0})
+func _lawn(nm: String, mesh: Mesh, sh: String, n: int, st: float, p: Dictionary) -> void:
+	var m := mat(sh)
 	m.set_shader_parameter("hmap", htex)
 	m.set_shader_parameter("gmap", gtex)
-	var n := 150
-	var st := 96.0 / n
+	m.set_shader_parameter("range", n * st)
+	m.set_shader_parameter("cell", st)
+	for k: String in p: m.set_shader_parameter(k, p[k])
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = g.mesh()
+	mm.mesh = mesh
 	mm.instance_count = n * n
 	var bf := PackedFloat32Array()
 	bf.resize(n * n * 12)
@@ -551,13 +564,15 @@ func _grass() -> void:
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Vector3(-9000, -200, -9000), Vector3(18000, 1200, 18000))
-	mi.name = "Grass"
+	mi.name = nm
+	lawn[nm] = mi
 	outdoor.add_child(mi)
 
 # ---- sky and weather ----
 func _sky() -> void:
 	m_sky = ShaderMaterial.new()
 	m_sky.shader = load("res://shaders/sky.gdshader")
+	m_sky.set_shader_parameter("noi", noi)
 	var sk := Sky.new()
 	sk.sky_material = m_sky
 	sk.radiance_size = Sky.RADIANCE_SIZE_128
@@ -568,25 +583,29 @@ func _sky() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 6.0
+	env.tonemap_exposure = 0.95
 	env.fog_enabled = true
-	env.fog_aerial_perspective = 0.35
-	env.glow_intensity = 0.7
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 2.2
+	env.fog_aerial_perspective = 0.5
 	env.adjustment_enabled = true
 
 	var we := WorldEnvironment.new()
 	we.environment = env
+	Look.make(we)
+	m_mist = ShaderMaterial.new()
+	m_mist.shader = load("res://shaders/mist.gdshader")
+	for a: Array in [["noi", noi], ["hmap", htex], ["lowmap", lowtex]]: m_mist.set_shader_parameter(a[0], a[1])
+	mist_box.shape = RenderingServer.FOG_VOLUME_SHAPE_WORLD
+	mist_box.material = m_mist
+	add_child(mist_box)
 	add_child(we)
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.06
 	sun.shadow_normal_bias = 1.6
-	sun.light_angular_distance = 0.3
+	sun.light_angular_distance = 0.5
+	sun.light_volumetric_fog_energy = 1.0
 	add_child(sun)
 func _falls() -> void:
-	for k: Array in [["rain", 1800, 0.9, Vector3(0.012, 0.55, 0.012), Color(0.7, 0.78, 0.9, 0.42), 26.0], ["snow", 1500, 6.0, Vector3(0.05, 0.05, 0.05), Color(1, 1, 1, 0.95), 2.4], ["ash", 700, 8.0, Vector3(0.045, 0.045, 0.045), Color(0.25, 0.22, 0.21, 0.9), 1.4]]:
+	for k: Array in [["rain", 3200, 0.9, Vector3(0.006, 0.62, 0.006), Color(0.62, 0.68, 0.76, 0.20), 26.0], ["snow", 1500, 6.0, Vector3(0.05, 0.05, 0.05), Color(1, 1, 1, 0.95), 2.4], ["ash", 700, 8.0, Vector3(0.045, 0.045, 0.045), Color(0.25, 0.22, 0.21, 0.9), 1.4]]:
 		var p := GPUParticles3D.new()
 		p.amount = k[1]
 		p.lifetime = k[2]
@@ -618,6 +637,70 @@ func _falls() -> void:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
 		fall[k[0]] = p
+	_air()
+func _air() -> void:  # what floats: seeds by day, fireflies by night, embers in the burnt land, dust under the earth
+	air = GPUParticles3D.new()
+	air.amount = 260
+	air.lifetime = 9.0
+	air.preprocess = 9.0
+	air.visibility_aabb = AABB(Vector3(-30, -30, -30), Vector3(60, 60, 60))
+	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(17, 5, 17)
+	pm.spread = 180
+	pm.initial_velocity_min = 0.05
+	pm.initial_velocity_max = 0.4
+	pm.gravity = Vector3.ZERO
+	pm.scale_min = 0.4
+	pm.scale_max = 1.3
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.7
+	pm.turbulence_noise_scale = 3.0
+	pm.turbulence_influence_max = 0.1
+	var gr := Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 0.2, 0.5, 0.8, 1.0])
+	gr.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0.5), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var gt := GradientTexture1D.new()
+	gt.gradient = gr
+	pm.color_ramp = gt
+	air.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.035, 0.035)
+	q.material = Fx.pmat(Color.WHITE, true)
+	air.draw_pass_1 = q
+	add_child(air)
+func _floats(cam: Vector3, day: float) -> void:
+	var k := "dust" if G.inside else "ember" if region == 4 else "" if wet > 0.3 or season() == 3 or region == 0 else "seed" if day > 0.35 else "fly" if day < 0.1 and region in [1, 2, 3, 6, 8] else ""
+	air.position = cam + Vector3(0, 1.0, 0)
+	if k == air_k: return
+	air_k = k
+	air.emitting = k != ""
+	var o: Array = {"dust": [Color(0.75, 0.62, 0.45, 0.35), 0.03, 140, 0.0], "ember": [Color(3.2, 1.0, 0.25, 1), 0.05, 260, 0.35], "seed": [Color(1.0, 0.93, 0.72, 0.5), 0.032, 130, 0.0], "fly": [Color(1.5, 2.4, 0.5, 1), 0.06, 90, 0.0]}.get(k, [])
+	if o.is_empty(): return
+	((air.draw_pass_1 as QuadMesh).material as StandardMaterial3D).albedo_color = o[0]
+	(air.draw_pass_1 as QuadMesh).size = Vector2.ONE * o[1]
+	air.amount = o[2]
+	(air.process_material as ParticleProcessMaterial).gravity = Vector3(0.05, o[3] * 0.4, 0)
+func ripple(p: Vector3, s: float) -> void:  # a ring runs over the water
+	if rings.size() >= 8: rings.pop_front()
+	rings.append(Vector4(p.x, p.z, 0.0, s))
+func _ripples(dt: float, cam: Vector3) -> void:
+	for i in rings.size(): rings[i].z += dt
+	while rings.size() > 0 and rings[0].z > 4.0: rings.pop_front()
+	ring_t -= dt
+	if ring_t <= 0:
+		ring_t = 0.32
+		for a: Variant in G.actors:
+			if not is_instance_valid(a) or a.global_position.distance_squared_to(cam) > 900: continue
+			var p: Vector3 = a.global_position
+			var y := water_y(p)
+			if y > -900 and y > p.y - 0.05 and y < p.y + a.tall + 0.4:
+				var sp: float = Vector2(a.velocity.x, a.velocity.z).length()
+				if sp > 0.6 or G.rng.randf() < 0.12: ripple(p, clampf(0.25 + sp * 0.16, 0.2, 1.0))
+	var o := PackedVector4Array(rings)
+	o.resize(8)
+	for m: ShaderMaterial in [m_water, m_river]: m.set_shader_parameter("rings", o)
 func next_weather() -> void:  # rain and snow come to every land, each in its season
 	var y := season()
 	var t: Array = [["clear", "clear", "cloud", "rain", "rain", "storm", "fog"], ["clear", "clear", "clear", "cloud", "rain", "storm"], ["clear", "cloud", "cloud", "rain", "rain", "fog", "storm"], ["snow", "snow", "snow", "cloud", "blizzard", "clear"]][y].duplicate()
@@ -667,10 +750,11 @@ func sky_tick
 	bolt = maxf(0, bolt - dt * 4.0)
 	if weather == "storm" and G.rng.randf() < dt * 0.11:
 		bolt = 1.0
+		m_sky.set_shader_parameter("strike", Vector2(G.rng.randf_range(-PI, PI), G.rng.randf()))
 		get_tree().create_timer(G.rng.randf_range(0.4, 2.5)).timeout.connect(func() -> void: G.sfx("thunder", Vector3.INF, -4 if not G.inside else -16, G.rng.randf_range(0.8, 1.1)))
 	var gl := cover * 0.75
-	var top := Color(0.022, 0.036, 0.095).lerp(Color(0.16, 0.36, 0.72), day).lerp(Color(0.2, 0.25, 0.48), dusk * 0.8)
-	var hor := Color(0.06, 0.085, 0.17).lerp(Color(0.62, 0.74, 0.86), day).lerp(Color(1.0, 0.63, 0.40), dusk * 0.85)
+	var top := Color(0.030, 0.044, 0.085).lerp(Color(0.17, 0.36, 0.66), day).lerp(Color(0.19, 0.25, 0.46), dusk * 0.8)
+	var hor := Color(0.075, 0.095, 0.145).lerp(Color(0.66, 0.76, 0.85), day).lerp(Color(0.98, 0.62, 0.38), dusk * 0.85)
 	var gray := Color(0.03, 0.035, 0.05).lerp(Color(0.5, 0.54, 0.58), day)
 	if region == 4:
 		gray = gray.lerp(Color(0.3, 0.14, 0.09), 0.5)
@@ -686,11 +770,22 @@ func sky_tick
 	if ld.y < 0.06:
 		ld.y = 0.06
 	sun.basis = Basis.looking_at(-ld.normalized(), Vector3(0, 0, 1) if absf(ld.y) > 0.9 else Vector3.UP)
-	sun.light_color = sc if up else Color(0.55, 0.68, 1.0)
-	sun.light_energy = (smoothstep(-0.03, 0.15, e) * 1.55 if up else smoothstep(-0.03, -0.18, e) * 0.5) * (1.0 - cover * 0.72) + bolt * 1.2
-	var amb := Color(0.30, 0.37, 0.60).lerp(Color(0.56, 0.62, 0.74), day).lerp(Color(0.62, 0.52, 0.56), dusk * 0.7)
+	sun.light_color = sc if up else Color(0.66, 0.76, 1.0)
+	sun.light_energy = (smoothstep(-0.03, 0.15, e) * 1.8 if up else smoothstep(-0.03, -0.18, e) * 0.62) * (1.0 - cover * 0.70) + bolt * 1.2
+	var amb := Color(0.30, 0.35, 0.50).lerp(Color(0.56, 0.62, 0.74), day).lerp(Color(0.62, 0.52, 0.56), dusk * 0.7)
 	sky_amb = amb
 	var ins := G.inside != null
+	RenderingServer.global_shader_parameter_set(&"w_sun", ld.normalized())
+	var cl := Vector4(drift * 0.8, drift * 0.3, cover, (1.0 - smoothstep(0.75, 1.0, cover)) * 0.72 * smoothstep(0.02, 0.2, absf(e)))
+	RenderingServer.global_shader_parameter_set(&"w_cloud", cl)
+	_floats(cam, day)
+	if not ins: _ripples(dt, cam)
+	Look.tick(dt, self)
+	if Look.post:
+		Look.post.sun_v = Vector4(ld.normalized().x, ld.normalized().y, ld.normalized().z, 0.0 if ins else clampf(sun.light_energy * 0.6, 0, 1) * (1.0 - cover * 0.8))
+		Look.post.sun_c = sun.light_color.srgb_to_linear() * (1.0 if up else 0.35)
+		Look.post.under = 1.0 if not ins and cam.y < water_y(cam) else 0.0
+		Look.post.grade = Vector4(0.10, 0.8, 0.55, 1.0) if not ins else Vector4(0.05, 0.35, 0.8, 1.0)
 	outdoor.visible = not ins
 	sun.visible = not ins
 	for k: String in fall:
@@ -718,10 +813,19 @@ func sky_tick
 		env.fog_density = th.get("fd", 0.012)
 		env.fog_sky_affect = 1.0
 		env.fog_height_density = 0.0
+		var am: Color = env.ambient_light_color.srgb_to_linear() * env.ambient_light_energy
+		_hemi(am * 0.80, am * 0.42, Color.BLACK)
+		m_mist.set_shader_parameter("inside", 1.0)
+		m_mist.set_shader_parameter("haze", 0.020 if G.inside.dungeon else 0.010)
+		m_mist.set_shader_parameter("tint", (th.fog as Color).lerp(Color(0.8, 0.78, 0.74), 0.55))
 		return
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_color = amb
-	env.ambient_light_energy = (lerpf(1.15, 0.75, day) + bolt) * (1.3 if ink and ink.visible else 1.0)
+	env.ambient_light_energy = lerpf(1.15, 0.68, day) + bolt
+	var li := amb.srgb_to_linear() * env.ambient_light_energy * lerpf(1.0, 0.82, cover * day)
+	var sl := sun.light_color.srgb_to_linear() * sun.light_energy
+	var lc := fogc.srgb_to_linear()
+	_hemi(li.lerp(top.srgb_to_linear() * 1.5, 0.25 * day) * 1.12, li * 0.30 + Color(0.21, 0.17, 0.10) * sl * clampf(ld.y, 0.1, 1.0) * 0.30, lc * dusk * 0.55 + sl * 0.03)
 	var under: bool = cam.y < water_y(cam)
 	fogc = hor.lerp(top, 0.25)
 	if region == 2:
@@ -729,18 +833,34 @@ func sky_tick
 	m_sky.set_shader_parameter("sunk", 1.0 if under else 0.0)
 	m_sky.set_shader_parameter("murk", Color(0.34, 0.45, 0.54) * maxf(day, 0.15))
 	env.fog_light_color = Color(0.03, 0.12, 0.15) * maxf(day, 0.15) if under else fogc
-	env.fog_density = 0.12 if under else 0.00016 + fogx * 0.0034 + (0.0012 if region == 2 else 0.0004 if region in [4, 7] else 0.0)
+	env.fog_density = 0.12 if under else 0.00019 + fogx * 0.0034 + (0.0012 if region == 2 else 0.0004 if region in [4, 7] else 0.0)
 	env.fog_sky_affect = 1.0 if under else clampf(fogx * 0.6, 0.0, 0.85)
 	env.fog_height = 14.0
-	env.fog_height_density = 0.045 if region == 2 and not under else 0.0
-	env.fog_sun_scatter = 0.15 * (1.0 - cover)
-	for d: Array in [["top", top], ["hor", hor], ["sun_c", sc], ["sun_d", sd], ["night", night], ["cover", cover], ["drift", drift], ["bolt", bolt], ["ember", 1.0 if region == 4 else 0.0]]:
+	env.fog_height_density = (0.02 if m_volume() else 0.045) if region == 2 and not under else 0.0
+	env.fog_sun_scatter = 0.22 * (1.0 - cover)
+	var early := smoothstep(4.0, 6.0, hr) * smoothstep(10.5, 7.5, hr) + night * 0.55 + dusk * 0.35  # mist rises at night and burns off in the morning
+	m_mist.set_shader_parameter("inside", 0.0)
+	m_mist.set_shader_parameter("haze", 0.0 if under else 0.0012 + 0.0014 * dusk + fogx * 0.011)
+	m_mist.set_shader_parameter("mist", 0.0 if under else (0.006 + 0.034 * early + fogx * 0.05 + wet * 0.010 + (0.05 if region == 2 else 0.0)) * (1.0 - 0.3 * clampf(wind - 1.0, 0.0, 1.0)))
+	m_mist.set_shader_parameter("tint", Color(0.92, 0.95, 1.0).lerp(Color(0.62, 0.68, 0.55), 0.6 if region == 2 else 0.0))
+	m_mist.set_shader_parameter("cloud", cl)
+	m_mist.set_shader_parameter("sun", ld.normalized())
+	m_mist.set_shader_parameter("beam", day)
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_emission = Color.BLACK
+	env.volumetric_fog_sky_affect = 0.35
+	for d: Array in [["top", top], ["hor", hor], ["sun_c", sc], ["sun_d", sd], ["night", night], ["cover", cover], ["drift", drift], ["bolt", bolt], ["ember", 1.0 if region == 4 else 0.0], ["cloud", cl]]:
 		m_sky.set_shader_parameter(d[0], d[1])
 	for m: ShaderMaterial in [m_water, m_river]:
 		m.set_shader_parameter("sky_col", hor.lerp(top, 0.55))
+		for d: Array in [["top", top], ["hor", hor], ["sun_c", sun.light_color * (1.0 if up else 0.35)], ["sun_d", ld.normalized()], ["cover", cover]]: m.set_shader_parameter(d[0], d[1])
 		m.set_shader_parameter("deep", (Color(0.10, 0.10, 0.05) if region == 2 else Color(0.03, 0.12, 0.17)) * (0.1 + 0.9 * sqrt(clampf(day, 0, 1))))
 		m.set_shader_parameter("shallow", (Color(0.2, 0.2, 0.09) if region == 2 else Color(0.13, 0.36, 0.36)) * (0.1 + 0.9 * sqrt(clampf(day, 0, 1))))
 	sea.position = Vector3(snappedf(cam.x, 3), 0, snappedf(cam.z, 3))
+
+func m_volume() -> bool: return env.volumetric_fog_enabled
+func _hemi(a: Color, b: Color, c: Color) -> void:  # light from above, light thrown back by the ground, glow of the low sun
+	for k: Array in [[&"w_sky", a], [&"w_gnd", b], [&"w_low", c]]: RenderingServer.global_shader_parameter_set(k[0], Vector3(k[1].r, k[1].g, k[1].b))
 
 # ---- streaming ----
 func _task(key: Variant, f: Callable) -> void:

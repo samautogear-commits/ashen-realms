@@ -22,12 +22,14 @@ const ACTS := {"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A
 const PAD := {"jump": JOY_BUTTON_Y, "interact": JOY_BUTTON_A, "dodge": JOY_BUTTON_B, "echo": JOY_BUTTON_X, "sprint": JOY_BUTTON_LEFT_STICK, "sneak": JOY_BUTTON_RIGHT_STICK, "cast": JOY_BUTTON_RIGHT_SHOULDER, "lock": JOY_BUTTON_LEFT_SHOULDER, "inv": JOY_BUTTON_BACK, "pause": JOY_BUTTON_START, "flask1": JOY_BUTTON_DPAD_UP, "hot1": JOY_BUTTON_DPAD_RIGHT, "flask2": JOY_BUTTON_DPAD_DOWN, "hot2": JOY_BUTTON_DPAD_LEFT}
 const AXIS := {"left": [JOY_AXIS_LEFT_X, -1], "right": [JOY_AXIS_LEFT_X, 1], "fwd": [JOY_AXIS_LEFT_Y, -1], "back": [JOY_AXIS_LEFT_Y, 1], "look_l": [JOY_AXIS_RIGHT_X, -1], "look_r": [JOY_AXIS_RIGHT_X, 1], "look_u": [JOY_AXIS_RIGHT_Y, -1], "look_d": [JOY_AXIS_RIGHT_Y, 1], "attack": [JOY_AXIS_TRIGGER_RIGHT, 1], "block": [JOY_AXIS_TRIGGER_LEFT, 1]}
 func _ready() -> void:
+	if G.testing(): DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
 	G.game = self
 	G.rng.randomize()
-	G.cfg = {"quality": 2, "pixel": 1, "vol": 0.8, "music": 0.6, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0, "mine": true, "ink": true, "rays": false}
+	G.cfg = {"quality": 2, "pixel": 0, "vol": 0.8, "music": 0.6, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0, "mine": true, "ink": false}
 	var f := FileAccess.open("user://settings.dat", FileAccess.READ)
 	if f:
 		G.cfg.merge(f.get_var(), true)
+	Look.fresh()
 	add_child(Net.new())
 	add_child(Deeds.new())
 	Items.setup()
@@ -217,7 +219,7 @@ func _enter_world() -> void:
 	loading = false
 	G.ui.loading(false)
 	G.ui.hud.visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	G.hold_mouse(true)
 	auto_t = 300
 func _clean() -> void:
 	playing = false

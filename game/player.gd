@@ -285,7 +285,7 @@ func _process(dt: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if G.ui.open_win or dead:
 		return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and G.held:
 		var s: float = 0.0022 * G.cfg.get("sens", 1.0) * (0.55 if draw > 0 else 1.0)
 		yaw -= e.relative.x * s
 		pitch = clampf(pitch - e.relative.y * s, -1.45, 1.4)

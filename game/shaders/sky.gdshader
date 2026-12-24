@@ -7,16 +7,16 @@ float hs(vec2 p){ ivec2 q=ivec2(floor(p+0.5)); uint n=uint(q.x)*1597334677u^uint
 vec3 base(vec3 d){
 	float y=max(d.y,0.0); float low=smoothstep(0.34,0.02,abs(sun_d.y)); float az=dot(normalize(d.xz+1e-4),normalize(sun_d.xz+1e-4))*0.5+0.5;
 	vec3 hz=mix(hor,mix(top*1.35,hor,0.22+0.78*az*az),low); vec3 c=mix(hz,top,1.0-exp(-y*4.2)); c=mix(c,top*0.72,smoothstep(0.35,1.0,y)*0.55);
-	float s=max(dot(d,sun_d),0.0), clr=1.0-cover*0.8; c+=sun_c*(pow(s,5.0)*0.16+pow(s,40.0)*0.28+pow(s,400.0)*0.7)*clr; c+=vec3(0.9,0.32,0.16)*low*az*az*az*exp(-y*7.0)*0.34*clr*(1.0-night); c+=vec3(0.30,0.16,0.34)*low*(1.0-az)*exp(-abs(y-0.16)*9.0)*0.30*clr*(1.0-night);
+	float s=max(dot(d,sun_d),0.0), clr=1.0-cover*0.8; c+=sun_c*(pow(s,5.0)*0.16+pow(s,40.0)*0.28+pow(s,400.0)*0.7)*clr; c+=vec3(0.95,0.36,0.13)*low*az*az*az*exp(-y*7.0)*0.34*clr*(1.0-night); c+=vec3(0.20,0.12,0.17)*low*(1.0-az)*exp(-abs(y-0.16)*9.0)*0.30*clr*(1.0-night);
 	return c; }
 float puff(vec3 p, float h, float lod){ // how thick the cloud is here; h: 0 at its belly, 1 at its top
-	vec2 q=p.xz*0.00042+cloud.xy; float b=textureLod(noi,q,lod).r*0.75+textureLod(noi,q*2.7+0.3,lod).r*0.25; float th=0.70-cover*0.40; float pr=smoothstep(0.0,0.12,h)*smoothstep(1.0,0.25,h); float d=(b-th)*4.2*(0.55+0.45*pr)-(1.0-pr)*0.55;
+	vec2 q=p.xz*0.00017+cloud.xy; float b=textureLod(noi,q,lod).r*0.75+textureLod(noi,q*2.7+0.3,lod).r*0.25; float th=0.70-cover*0.40; float pr=smoothstep(0.0,0.12,h)*smoothstep(1.0,0.25,h); float d=(b-th)*4.2*(0.55+0.45*pr)-(1.0-pr)*0.55;
 	if(d>0.0&&lod<1.5) d-=(1.0-textureLod(noi,p.xz*0.0021+vec2(p.y*0.0017,p.y*0.0011)+cloud.xy*1.6,0.0).g)*0.62*(1.0-clamp(d,0.0,1.0)*0.6)+(textureLod(noi,p.xz*0.0083+p.y*0.006,0.0).b-0.4)*0.22; return clamp(d,0.0,1.0); }
 vec4 sheet(vec3 d, float jit){
-	const float lo=700.0, hi=1500.0; float t0=lo/d.y, t1=hi/d.y; t1=min(t1,t0+5200.0); float st=(t1-t0)/steps; float t=t0+st*jit; float T=1.0; vec3 L=vec3(0.0); vec3 ld=sun_d.y>-0.05?sun_d:-sun_d; ld=normalize(vec3(ld.x,max(ld.y,0.10),ld.z));
+	const float lo=700.0, hi=1300.0; float t0=lo/d.y, t1=hi/d.y; t1=min(t1,t0+4200.0); float st=(t1-t0)/steps; float t=t0+st*(0.25+0.5*jit); float T=1.0; vec3 L=vec3(0.0); vec3 ld=sun_d.y>-0.05?sun_d:-sun_d; ld=normalize(vec3(ld.x,max(ld.y,0.10),ld.z));
 	float m=dot(d,ld); float hg=mix(0.75,0.22+1.35*pow(max(m,0.0),7.0)+3.2*pow(max(m,0.0),60.0),0.75); vec3 day=mix(vec3(1.0),sun_c,0.75)*(1.0-night*0.95)*1.5+vec3(0.10,0.13,0.20)*night; vec3 am=mix(hor,top,0.45)*0.62+vec3(0.012,0.016,0.028)+vec3(0.55,0.15,0.04)*ember*0.5;
 	for(int i=0;i<int(steps);i++){ vec3 p=d*t; float h=(p.y-lo)/(hi-lo); float n=puff(p,h,0.0);
-		if(n>0.01){ float a=n*st*0.0052; float sd=puff(p+ld*110.0,h+ld.y*110.0/(hi-lo),2.0)*0.9+puff(p+ld*280.0,h+ld.y*280.0/(hi-lo),2.0)*1.3; float li=exp(-sd*1.7)*(1.0-exp(-n*5.0)*0.45); vec3 c=day*li*hg*(1.0-cover*0.62)+am*(0.55+0.6*h)*(1.0-cover*0.22)+vec3(0.8,0.85,1.1)*bolt*(0.3+n); float k=exp(-a); L+=T*(1.0-k)*c; T*=k; if(T<0.03) break; }
+		if(n>0.01){ float a=n*st*0.0085; float sd=puff(p+ld*130.0,h+ld.y*130.0/(hi-lo),2.0)*0.9+puff(p+ld*280.0,h+ld.y*280.0/(hi-lo),2.0)*1.3; float li=exp(-sd*1.7)*(1.0-exp(-n*5.0)*0.45); vec3 c=day*li*hg*(1.0-cover*0.62)+am*(0.55+0.6*h)*(1.0-cover*0.22)+vec3(0.8,0.85,1.1)*bolt*(0.3+n); float k=exp(-a); L+=T*(1.0-k)*c; T*=k; if(T<0.03) break; }
 		t+=st; }
 	return vec4(L,1.0-T); }
 void sky(){

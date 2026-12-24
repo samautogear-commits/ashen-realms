@@ -1,0 +1,1 @@
+cd "$(dirname "$0")/.."; mkdir -p shots/prof_shade; APPDATA="$(pwd -W)/shots/prof_shade" timeout ${T:-40} $HOME/Documents/Codex/2026-12-20/okay-2/work/Godot_console.exe --path game --windowed --position 5000,200 --resolution 320x200 -s ../tools/shade.gd 2>&1 | grep -A2 "^==\|SHADER ERROR" | grep "^==\|ERROR\|gdshader:" | grep -B1 -A1 "ERROR"

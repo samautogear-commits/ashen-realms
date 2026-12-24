@@ -66,6 +66,7 @@ void fragment(){
 		if(plaster&&wall>0.5){ float hole=big*0.72+fine*0.3+(nr.a-0.5)*0.05; if(l!=20.0||hole>0.69){ if(hole>0.71){ vec4 b2=textureGrad(nrm,vec3(q*1.6,16.0),u1*1.6,u2*1.6); vec3 br=textureGrad(tex,vec3(q*1.6,16.0),u1*1.6,u2*1.6).rgb; float ed=smoothstep(0.74,0.71,hole); c=br*vec3(0.85,0.62,0.5)*mix(0.95,0.45,ed); n=b2.xy*2.0-1.0; ro=b2.b; } } c*=1.0-0.3*smoothstep(0.55,0.7,hole)*step(hole,0.71); }
 		if(l==30.0||l==38.0){ float ru=weather*smoothstep(0.45,0.75,big*0.6+fine*0.45)*0.75; c=mix(c,vec3(0.20,0.075,0.028)*(0.6+0.8*fine),ru); ro=mix(ro,0.9,ru); me=-ru; }
 	}
+	if(dz<9.0&&!face&&l!=51.0&&UV2.y==0.0){ vec4 g=textureGrad(noi,q*3.7,u1*3.7,u2*3.7); float k=(1.0-smoothstep(4.0,9.0,dz)); c*=1.0+(g.b-0.5)*0.34*k*(l==36.0?0.3:1.0); n+=vec2(g.b-textureGrad(noi,q*3.7+vec2(0.006,0.0),u1*3.7,u2*3.7).b,g.b-textureGrad(noi,q*3.7+vec2(0.0,0.006),u1*3.7,u2*3.7).b)*1.6*k*(l==36.0?0.3:1.0)*(1.0-0.75*w_wet*outdoor); } // the grain that only shows from close by
 	// what it is made of
 	if(l==30.0||l==31.0||l==38.0||l==41.0){ me=clamp(0.92+me,0.0,1.0); sp=0.5; c=mix(c,c*1.25,me); }
 	else if(l==36.0){ mt.y=1.0; sp=0.42; ro=clamp(ro*0.92,0.40,0.62); bump=0.7; }

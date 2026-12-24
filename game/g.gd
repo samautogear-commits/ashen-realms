@@ -38,3 +38,11 @@ static func h1(a: int, b := 0) -> float:
 	return float((n ^ (n >> 16)) & 0xffffff) / 16777215.0
 static func pick(a: Array, r: RandomNumberGenerator = null) -> Variant:
 	return a[(r if r else rng).randi() % a.size()]
+static var held := false  # the mouse turns the view
+static func testing() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--qa"): return true
+	return false
+static func hold_mouse(on: bool) -> void:  # the only place that may catch the mouse.  A test never does: it would drag the mouse of whoever sits here to its hidden window
+	held = on
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on and not testing() else Input.MOUSE_MODE_VISIBLE

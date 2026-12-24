@@ -14,7 +14,7 @@ void vertex(){
 	float y=r.x+r.y<1.0?a+r.x*(bb-a)+r.y*(c-a):d+(1.0-r.x)*(c-d)+(1.0-r.y)*(bb-d);
 	vec4 g=texelFetch(gmap,ivec2(floor(f+0.5)),0)*255.0; float dist=distance(p,w_eye.xz); float k=hs(ce+17.0); float clump=textureLod(noi,p*0.031,0.0).b*0.6+textureLod(noi,p*0.13,0.0).b*0.4;
 	float s=(0.45+0.5*hs(ce+3.0)+0.55*smoothstep(0.35,0.75,clump))*tall*smoothstep(range*0.5,range*0.38,dist)*(inner>0.0?smoothstep(inner*0.75,inner,dist):1.0); vec2 sl2=vec2(bb-a,c-a)/4.0; float sl=length(sl2); if(g.a<1.0||k*255.0>g.a*1.15||sl>0.55||y<0.7||clump<0.22) s=0.0;
-	float ly=floor(g.r+0.5); vec3 gc=textureLod(tex,vec3(0.5,0.5,ly),9.0).rgb; bool grn=ly==0.0||ly==1.0||ly==10.0||ly==13.0; tint=grn?gc*vec3(1.55,1.50,1.35):ly==4.0?vec3(0.50,0.52,0.50):(ly==5.0||ly==6.0||ly==7.0||ly==15.0)?vec3(0.16,0.12,0.09):vec3(0.17,0.19,0.07);
+	float ly=floor(g.r+0.5); vec3 gc=textureLod(tex,vec3(0.5,0.5,ly),9.0).rgb; bool grn=ly==0.0||ly==1.0||ly==10.0||ly==13.0; tint=grn?gc*vec3(1.02,1.10,0.95):ly==4.0?vec3(0.50,0.52,0.50):(ly==5.0||ly==6.0||ly==7.0||ly==15.0)?vec3(0.16,0.12,0.09):vec3(0.17,0.19,0.07);
 	tint*=0.72+0.56*hs(ce+29.0); tint=mix(tint,tint*vec3(1.35,1.10,0.62),smoothstep(0.55,0.95,hs(ce+37.0))*0.7); lay=hs(ce+41.0)>(ly==0.0||ly==13.0?0.965-0.10*smoothstep(0.55,0.75,textureLod(noi,p*0.011,0.0).r):1.1)?47.0:46.0; if(lay==47.0) tint=vec3(1.0);
 	float an=hs(ce+11.0)*6.283; vec3 v=VERTEX*s; v.xz=mat2(vec2(cos(an),sin(an)),vec2(-sin(an),cos(an)))*v.xz; if(ly==1.0||ly==11.0) v.y*=0.7; hh=1.0-UV.y;
 	// gusts run over the meadow like waves; whoever walks through bends it aside

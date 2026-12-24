@@ -302,7 +302,7 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 	open_win = true
 	closable = can_close
 	get_tree().paused = pause and G.game.playing and not G.on
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	G.hold_mouse(false)
 	return v
 
 var haze: ColorRect = null
@@ -360,7 +360,7 @@ func close() -> void:
 		var f := on_close
 		on_close = Callable()
 		f.call()
-	if G.game.playing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if G.game.playing: G.hold_mouse(true)
 
 func loading(on: bool, t := "") -> void:
 	load_box.visible = on
