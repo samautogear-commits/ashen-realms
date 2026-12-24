@@ -10,6 +10,7 @@ var buggy: Array = []
 var horses := Transform3D.IDENTITY
 var walks: Array = []
 var herd: Array = []
+var beasts: Array = []  # sheep, cows, hens: [kind, where]
 var drill: Array = []
 var towers: Array = []
 var trees := {}
@@ -126,6 +127,7 @@ func place_nodes(w: World, par: Node3D = null) -> void:
 		ti.material_override = w.m_leaf
 		node.add_child(ti)
 	for a: Array in sails: _sail(w, a[0], a[1])
+	for a: Array in beasts: Graze.put(node, a[0], a[1])
 	for b: Array in breaks:
 		Break.make(node, b[0], b[1], b[2])
 	for i in chests.size():
@@ -204,7 +206,7 @@ func tick(d: float) -> void:
 	elif d > place.rad + 230 and live:
 		live = false
 		clear()
-	if d < place.rad + 25 and not G.s.disc.has(str(place.id)):
+	if d < place.rad + 25 and place.type != "rest" and not G.s.disc.has(str(place.id)):
 		G.game.discover(place)
 func clear() -> void:
 	for a: Variant in actors:

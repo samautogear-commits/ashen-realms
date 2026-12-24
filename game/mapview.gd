@@ -30,7 +30,7 @@ func here() -> Vector3:
 func to_s(p: Vector2) -> Vector2:
 	return m3.to_s(p)
 func known(p: Dictionary) -> bool:
-	return G.s.disc.has(str(p.id)) or p.type in ["city", "town", "castle"] and p.sub != "under"
+	return p.type != "rest" and G.s.disc.has(str(p.id)) or p.type in ["city", "town", "castle"] and p.sub != "under"
 func _process(dt: float) -> void:
 	if size.y < 10:
 		return

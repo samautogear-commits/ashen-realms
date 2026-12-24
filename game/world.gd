@@ -814,7 +814,7 @@ func stream(cam: Vector3) -> void:
 			_drop_far(k)
 	for p: Dictionary in places:
 		var d := Vector2(p.x - cam.x, p.z - cam.z).length()
-		var lim: float = {"city": 1500.0, "castle": 1200.0, "town": 900.0, "arena": 1000.0, "ruin": 900.0}.get(p.type, 480.0)
+		var lim: float = {"city": 1500.0, "castle": 1200.0, "town": 900.0, "arena": 1000.0, "ruin": 900.0, "rest": 330.0}.get(p.type, 480.0)
 		if d < lim and not sites.has(p.id):
 			_task(p.id, _raise.bind(p))
 		elif sites.has(p.id):

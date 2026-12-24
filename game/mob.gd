@@ -890,6 +890,33 @@ func _npc(dt: float) -> Vector3:
 			rotation.y = lerp_angle(rotation.y, u, minf(1.0, dt * 2.5))
 			rig.talk = open_ and npc.role == "needy" and fmod(Time.get_ticks_msec() * 0.001 + uid * 1.7, 9.0) < 3.0
 		return Vector3.ZERO
+	if npc.has("way") and v.length() < 7 and said <= 0:
+		said = G.rng.randf_range(16, 30)
+		G.ui.bark(self, G.pick(Wayside.SAY[npc.way]))
+	if npc.has("go"):  # on the way to somewhere
+		var f := Wayside.step(self, dt)
+		if v.length() < 2.6:
+			face(v, dt, 4)
+			return Vector3.ZERO
+		face(f, dt, 3)
+		return f * 1.55
+	if npc.has("act"):  # a place by the fire, a block to chop on, somebody to talk to
+		var w := (npc.post as Vector3) - global_position
+		w.y = 0
+		var bed: bool = G.is_night() and npc.way not in ["camp", "watch"]
+		if not bed:
+			if w.length() > (0.9 if npc.act != "sit" else 0.45):
+				rig.sit = false
+				var dr := _dir(npc.post)
+				face(dr, dt, 4)
+				return dr * 1.4
+			rig.sit = npc.act == "sit"
+			rig.work = npc.act == "work"
+			if v.length() < 4 and npc.act not in ["sit", "work"]: face(v, dt, 3)
+			else: rotation.y = lerp_angle(rotation.y, float(npc.yaw), minf(1.0, dt * 4))
+			rig.talk = npc.act in ["talk", "sit"] and fmod(Time.get_ticks_msec() * 0.001 + uid * 2.3, 9.0) < 2.6
+			return Vector3.ZERO
+		rig.sit = false
 	if npc.has("fix"):  # inside, at a counter or a table
 		rig.sit = npc.role == "patron"
 		if v.length() < 4 and not rig.sit:

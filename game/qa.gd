@@ -2509,3 +2509,35 @@ func t_deep() -> void:  # stairs, walls, paving, yards and rooms from close by
 								break
 				n += 1
 				break
+func t_ways() -> void:  # one of every kind of place between the towns, the giants, and people on the move
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 10.0
+	G.ui.hud.visible = false
+	for k: String in ["farm", "flock", "wood", "camp", "pedlar", "watch", "giantcamp"]:
+		var L: Array = G.world.places.filter(func(q: Dictionary) -> bool: return (q.sub == k and q.type == "rest" or q.type == k) and q.region in [3, 5, 8])
+		var p: Dictionary = L[3 % L.size()]
+		await go(p.pos + Vector3(24, 2, 24))
+		await wait(2.5)
+		var b := Transform3D(Basis(Vector3.UP, p.a), p.pos)
+		var st: Site = G.world.sites.get(p.id)
+		ok(st != null and st.actors.size() > 0, "%s: %s has people (%d) and beasts (%d)" % [k, p.name, st.actors.size() if st else -1, st.beasts.size() if st else -1])
+		var c := b * Vector3(8, 5.5, 17)
+		c.y = maxf(c.y, G.world.height(c.x, c.z) + 2.0)
+		cam_at(c, b * Vector3(0, 1.4, 0))
+		await wait(1.2)
+		await shot("wy_" + k)
+	for i in 14: Wayside.walkers()
+	await wait(2)
+	var n := 0
+	for m: Variant in G.game.wilds:
+		if is_instance_valid(m) and m.npc.has("go"):
+			n += 1
+			var a: Vector3 = m.global_position
+			if n == 1:
+				cam_at(a + Vector3(sin(m.npc.go), 0.35, cos(m.npc.go)) * 6.5 + Vector3(1.5, 0, 0), a + Vector3(0, 1.1, 0))
+				await wait(0.4)
+				await shot("wy_walk")
+			await wait(2)
+			ok(is_instance_valid(m) and m.global_position.distance_to(a) > 1.2, "%s walks on" % m.nm)
+	ok(n > 0, "%d people on the road" % n)

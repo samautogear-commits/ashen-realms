@@ -33,6 +33,8 @@ static func build(p: Dictionary, w: World) -> Site:
 			nest(s)
 		"arena":
 			arena(s)
+		"rest":
+			Wayside.build(s)
 		"shrine":
 			Kit.at(s.g, s.ground(p.pos), r.randf() * TAU)
 			Kit.statue(s.g, 23, 1.2)

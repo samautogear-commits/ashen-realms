@@ -1028,7 +1028,7 @@ func _char(v: VBoxContainer) -> void:
 	h.add_child(a)
 	a.add_child(label(G.s.name, 28, GOLD, true))
 	a.add_child(label("Level %d %s, once a %s" % [G.s.lv, G.s.race, String(G.s.bg).to_lower()], 19, DIM))
-	a.add_child(label("Experience %d / %d\nHealth %.0f\nMana %.0f\nStamina %.0f\nArmour %.0f\nBounty %d gold\nFoes felled %d\nEchoes taken %d\nPlaces found %d of %d" % [G.s.xp, p.need_xp(), p.mhp, p.mmp, p.msp, p.armor, G.s.bounty, G.s.kills, G.s.echo, G.s.disc.size(), G.world.places.size()], 19))
+	a.add_child(label("Experience %d / %d\nHealth %.0f\nMana %.0f\nStamina %.0f\nArmour %.0f\nBounty %d gold\nFoes felled %d\nEchoes taken %d\nPlaces found %d of %d" % [G.s.xp, p.need_xp(), p.mhp, p.mmp, p.msp, p.armor, G.s.bounty, G.s.kills, G.s.echo, G.s.disc.size(), G.world.places.filter(func(q: Dictionary) -> bool: return q.type != "rest").size()], 19))
 	var res := ""
 	for e: String in ["fire", "frost", "shock", "poison"]: res += "%s resistance %d%%\n" % [e.capitalize(), int(p.res.get(e, 0.0) * 100)]
 	a.add_child(label(res, 18, DIM))
@@ -2672,7 +2672,7 @@ class Hud extends Control:
 		for pl: Dictionary in G.world.places:
 			var v: Vector3 = pl.pos - me
 			var d := Vector2(v.x, v.z).length()
-			if d > 480 or pl.sub == "under": continue
+			if d > 480 or pl.sub == "under" or pl.type == "rest": continue
 			var q: float = place.call(atan2(-v.x, -v.z))
 			if q > 0: draw_circle(Vector2(q, 66), 5.0 - d / 160.0, UI.GOLD if G.s.disc.has(str(pl.id)) else Color(0.7, 0.7, 0.7, 0.8))
 		for ma in G.actors:  # people who need somebody

@@ -251,6 +251,9 @@ static func chunk(w: World, k: Vector2i) -> Dictionary:
 		var kd := w.trees[o + 4]
 		var x := bx + w.trees.decode_u16(o) / 511.0
 		var z := bz + w.trees.decode_u16(o + 2) / 511.0
+		if w.trees[o + 5] == 0:  # taken away, somebody lives here
+			o += 6
+			continue
 		var sc := w.trees[o + 5] * 0.01
 		if kd == 3:
 			sc = 0.7 + sc * 0.4

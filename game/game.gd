@@ -503,6 +503,7 @@ func _process(dt: float) -> void:
 		if wild_t <= 0:
 			wild_t = 5.0
 			_wild()
+			if G.rng.randf() < 0.75 and (not G.on or G.net.lead()): Wayside.walkers()
 		if G.on and not G.net.lead():
 			return
 		ev_t -= dt
@@ -593,14 +594,16 @@ func populate(st: Site) -> void:
 			at = o.post
 		if f.has("at"):
 			o.post = f.at
-			at = f.at if not night else h.out
+			for k: String in ["act", "yaw", "way"]:
+				if f.has(k): o[k] = f[k]
+			at = f.at if not night or f.get("way", "") in ["camp", "watch"] else h.out
 		if f.role == "smith":
 			o.post = h.get("work", h.out)
 			at = o.post if not night else h.out
 		var n := person(f.role, p.id * 1000 + f.i, p, st.ground(at), o)
 		add_child(n)
 		st.actors.append(n)
-		if night and f.role != "guard":
+		if night and f.role != "guard" and f.get("way", "") != "camp":
 			n.gone = true
 			n.visible = false
 			n.collision_layer = 0
@@ -804,6 +807,7 @@ func _wild() -> void:
 	if calm(q): id = G.pick(["deer", "deer", "fox"]) if Mobs.M.has("fox") else "deer"
 	elif G.is_night() and G.rng.randf() < 0.3:
 		id = G.pick(["werewolf", "ghost", "vampire", "skeleton"]) if G.s.lv > 8 else G.pick(["skeleton", "ghost", "wolf"])
+	if id != "deer" and Wayside.close(q): return  # wild things keep away from the fires
 	var base: int = World_LV[rg]
 	var k := 1
 	if id in ["wolf", "deer", "skeleton", "bandit", "zombie", "pirate"]:
