@@ -13,6 +13,7 @@
 
 ## Next
 1. Speed is good: High at 1080p gives 75 in the big city and 68 at a camp (`--qa=cost`). `fight` and `magic` pictures looked at: good.
-2. Tests still to run: `fly`, `dungeon`, `mouth`, `ui`, `maker`, `save`, `menu`, `quest1`, `old`; look at the pictures. Flying must stay exactly as it is.
-3. `qax.sh`, `project.godot`, `export_presets.cfg`, version 0.7.0; new files packed, server build leaves them out. Merge `main`. Then exe, pack, ZIP, icon, upload, memory, report.
+2. Passed: `fight`, `magic` (78 spells), `ui`, `dungeon`, `fly`, `save`; cave, magic and menu pictures looked at. Fly: 38 pictures a second and one stop of 520 ms (two games at once): run `fly` alone and compare with 0.6.1. Still to run: `mouth`, `maker`, `menu`, `quest1`, `old`. Look once more at `lo_*_{snow,forest,river,city}` after the last colour changes, and at the fly pictures.
+3. Version is set to 0.7.0 everywhere, `publish.sh` pushes `HEAD:main`. Still: export, check that the server build leaves the new files out, guides (new section, five picture sets, Settings names), pack, ZIP, icon, upload, memory, report.
+   Sam wants a percent on every step and message (whole update: 80%).
 4. Release plan: build in `ashen-realms-next/dist`, copy `voice`, `GUIDE.txt`, `README.txt`, `SERVER-GUIDE.txt` from `../ashen-realms/dist/AshenRealms-0.6.1`, test the exe with `qax.sh`, then copy the folder, ZIP and ico into `../ashen-realms/dist`, desktop icon pointing there. `publish.sh` pushes `main`: from this worktree push `HEAD:main` instead. `main` had no new commits at 18:05.
