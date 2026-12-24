@@ -116,7 +116,7 @@ static func open(u: UI) -> void:
 			tab = t
 			_page(u, left, tabs))
 		b.toggle_mode = true
-		b.set_meta("flat", 1)
+
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tabs.add_child(b)
 	_stand(u, h)
@@ -241,6 +241,21 @@ static func _stand(u: UI, h: Control) -> void:
 	var en := Environment.new()
 	en.background_mode = Environment.BG_COLOR
 	en.background_color = Color(0.09, 0.07, 0.06)
+	var hg := Geo.new()  # they stand in a hall of the castle
+	hg.solid = false
+	hg.set_mat(16, Color(0.6, 0.57, 0.55), 0, 1.6)
+	hg.box(Vector3(0, 2, 3.2), Vector3(12, 8, 0.4))
+	hg.set_mat(9, Color(0.6, 0.57, 0.55), 0, 1.8)
+	hg.box(Vector3(0, -0.1, 1), Vector3(12, 0.2, 8))
+	for s: float in [-1.0, 1.0]:
+		hg.xf = Transform3D(Basis.IDENTITY, Vector3(s * 1.75, 0, 2.5))
+		Kit.pillar(hg, 4.5, 0.3, 16)
+		hg.xf = Transform3D(Basis(Vector3.UP, PI), Vector3(s * 0.95, 2.6, 2.98))
+		Kit.banner(hg, Color(0.55, 0.09, 0.08), 1.9)
+	var hm := MeshInstance3D.new()
+	hm.mesh = hg.mesh()
+	hm.material_override = G.world.m_in
+	u.cc_vp.add_child(hm)
 	en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	en.ambient_light_color = Color(0.75, 0.7, 0.65)
 	en.ambient_light_energy = 0.6

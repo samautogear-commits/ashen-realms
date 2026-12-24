@@ -45,6 +45,7 @@ func _init() -> void:
 	sun.directional_shadow_max_distance = 40
 	vp.add_child(sun)
 	vp.add_child(board)
+	vp.add_child(room)
 func at(p: Vector2, z := 0.0) -> Vector3:
 	return Vector3((p.x - size.x * 0.5) * 0.01, (size.y * 0.5 - p.y) * 0.01, z)
 func on(yes: bool) -> void:
@@ -78,10 +79,13 @@ func pic(c: Control, i: Dictionary, sz := 0.0, side := "mid", orb := Color.TRANS
 		cl = cl.get_parent()
 	pics.append({"c": c, "n": n, "side": side, "sz": sz, "a": G.h1(pics.size(), 5) * TAU, "clip": cl, "up": Icon3.upright(i), "h": 0.0})
 func sign_(b: Button) -> void:  # a wooden plank that swings out when the mouse is over it
+	var cl: Node = b.get_parent()
+	while cl and not cl is ScrollContainer:
+		cl = cl.get_parent()
 	var n := Node3D.new()
 	vp.add_child(n)
 	n.visible = false
-	signs.append({"b": b, "n": n, "s": "", "sz": Vector2.ZERO, "h": 0.0, "v": 0.0, "r": 0.0, "born": t + signs.size() * 0.03, "t": null})
+	signs.append({"b": b, "n": n, "s": "", "sz": Vector2.ZERO, "h": 0.0, "v": 0.0, "r": 0.0, "born": t + minf(signs.size() * 0.03, 0.4), "t": null, "clip": cl})
 func hero(c: Control, look: Dictionary, eq: Dictionary) -> void:
 	if is_instance_valid(rig):
 		rig.queue_free()
@@ -89,8 +93,9 @@ func hero(c: Control, look: Dictionary, eq: Dictionary) -> void:
 	vp.add_child(rig)
 	rig.build(look, eq)
 	rig_c = c
-static func text(s: String, sz: int, gold := true, bold := true) -> TextMesh:
-	var k := "%s|%d|%s" % [s, sz, bold]
+static func text(s: String, sz: int, gold := true, bold := true, wide := 0.0, left := false) -> TextMesh:
+	if letters.size() > 900: letters.clear()
+	var k := "%s|%d|%s|%.2f|%s" % [s, sz, bold, wide, left]
 	if not letters.has(k):
 		var m := TextMesh.new()
 		m.font = UI.font(bold)
@@ -98,6 +103,10 @@ static func text(s: String, sz: int, gold := true, bold := true) -> TextMesh:
 		m.pixel_size = 0.005
 		m.depth = clampf(sz * 0.0022, 0.03, 0.22)
 		m.curve_step = 1.0
+		if wide > 0:  # long answers go on to the next line
+			m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			m.width = wide / 0.005
+		if left: m.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		m.text = s
 		letters[k] = m
 	return letters[k]
@@ -130,17 +139,62 @@ static func _chain(g: Geo, a: Vector3, h: float) -> void:
 			g.box(p + Vector3(0.04, 0, 0), Vector3(0.028, 0.2, 0.03))
 			g.box(p - Vector3(0.04, 0, 0), Vector3(0.028, 0.2, 0.03))
 # ---------- the big board ----------
-func panel(r: Rect2, style: String) -> void:
-	var k := "%s%s%s" % [r, style, size]
+var room := Node3D.new()  # the hall behind the board
+func hall() -> void:  # a great hall of stone: windows, columns, banners, torches
+	var W := size.x * 0.01
+	var H := size.y * 0.01
+	var fl := -H * 0.5 - 0.5
+	var g := Geo.new()
+	g.solid = false
+	g.set_mat(16, Color(0.5, 0.47, 0.45), 0, 2.2)
+	g.box(Vector3(0, 0, -8.2), Vector3(W * 1.9, H * 2.0, 0.4))
+	for s: float in [-1.0, 1.0]: g.box(Vector3(s * (W * 0.5 + 1.7), 0, -4), Vector3(0.4, H * 2.0, 9))
+	g.set_mat(9, Color(0.5, 0.47, 0.45), 0, 2.4)
+	g.box(Vector3(0, fl - 0.1, -4), Vector3(W * 1.9, 0.2, 9))
+	g.set_mat(44, Color(0.55, 0.1, 0.09), 0, 1.6)
+	g.quad(Vector3(-1.6, fl + 0.02, 0), Vector3(3.2, 0, 0), Vector3(0, 0, -8))
+	g.set_mat(26, Color(0.55, 0.45, 0.38), 0, 1.4)
+	for i in 4: g.box(Vector3(0, H * 0.5 + 0.55, -1.0 - i * 2.1), Vector3(W * 1.9, 0.45, 0.4), Basis.IDENTITY, true)
+	for s: float in [-1.0, 1.0]:
+		for i in 3:
+			var x := s * (W * 0.5 + 0.35)
+			g.xf = Transform3D(Basis.IDENTITY, Vector3(x, fl, -1.6 - i * 2.6))
+			Kit.pillar(g, H + 1.3, 0.34, 16)
+		for i in 2:  # tall windows with the evening behind them
+			var x := s * (W * (0.24 + i * 0.3))
+			g.xf = Transform3D(Basis.IDENTITY, Vector3(x, -0.4, -7.96))
+			g.set_mat(16, Color(0.75, 0.72, 0.68), 0, 1.2)
+			g.box(Vector3(0, 0, 0), Vector3(1.9, H * 0.8, 0.12))
+			g.set_mat(21, Color(0.55, 0.72, 1.1), -1.3, 1.3)
+			g.quad(Vector3(-0.7, -H * 0.36, 0.08), Vector3(1.4, 0, 0), Vector3(0, H * 0.62, 0))
+			g.tri(Vector3(-0.7, H * 0.26, 0.08), Vector3(0, H * 0.37, 0.08), Vector3(0.7, H * 0.26, 0.08))
+			g.set_mat(16, Color(0.6, 0.57, 0.54), 0, 1.0)
+			g.box(Vector3(0, -H * 0.02, 0.12), Vector3(0.1, H * 0.72, 0.1))
+		g.xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.5), Vector3(s * W * 0.39, H * 0.42, -7.7))
+		Kit.banner(g, Color(0.55, 0.09, 0.08), 2.8)
+	g.xf = Transform3D.IDENTITY
+	_mi(g, room)
+	for s: float in [-1.0, 1.0]:
+		var tg := Geo.new()
+		tg.solid = false
+		Kit.torch(tg)
+		var tm := _mi(tg, room)
+		tm.position = Vector3(s * (W * 0.5 + 0.2), 0.8, -1.2)
+		tm.scale = Vector3.ONE * 1.7
+		_glow(tm.position + Vector3(-s * 0.5, 0.6, 0.9), 3.0, room)
+		_glow(Vector3(s * W * 0.32, 0.5, -5.6), 3.4, room)
+func panel(r: Rect2, style: String, deep := false) -> void:
+	var k := "%s%s%s%s" % [r, style, size, deep]
 	if k == board_key and board.get_child_count() > 0:
 		return
 	var fresh := board_key == "" or not visible
 	board_key = k
-	for c in board.get_children():
+	for c in board.get_children() + room.get_children():
 		c.queue_free()
 	fires.clear()
 	if style == "none":
 		return
+	if deep: hall()
 	var c := at(r.get_center())
 	var w := r.size.x * 0.01
 	var h := r.size.y * 0.01
@@ -148,41 +202,51 @@ func panel(r: Rect2, style: String) -> void:
 	g.solid = false
 	var L := c.x - w * 0.5
 	var B := c.y - h * 0.5
-	# back: old planks, or a sheet of parchment nailed to them
-	var n := maxi(3, int(w / 0.8))
-	for i in n:
-		var q := G.h1(i, 31)
-		g.set_mat(17, Color(0.17, 0.155, 0.14) * (0.85 + q * 0.3), 0, 1.6)
-		g.box(Vector3(L + (i + 0.5) * w / n, c.y, -0.2 - q * 0.03), Vector3(w / n - 0.018, h, 0.12))
+	# a wall of cut stone, every block set a little deeper or higher than the next
+	g.set_mat(16, Color(0.07, 0.065, 0.065), 0, 3.4)
+	g.box(Vector3(c.x, c.y, -0.34), Vector3(w, h, 0.1), Basis.IDENTITY, true)
+	var rows := maxi(3, int(h / 0.62))
+	for j in rows:
+		var n := maxi(2, int(w / 1.3))
+		var off := 0.5 if j % 2 else 0.0
+		for i in range(0 if off == 0 else -1, n):
+			var x0 := maxf(L, L + (i + off) * w / n)
+			var x1 := minf(L + w, L + (i + off + 1) * w / n)
+			if x1 - x0 < 0.05: continue
+			var q := G.h1(i * 31 + j, 31)
+			g.set_mat(16, Color(0.165, 0.155, 0.16) * (0.82 + q * 0.36), 0, 3.4)
+			g.box(Vector3((x0 + x1) * 0.5, B + (j + 0.5) * h / rows, -0.22 - q * 0.05), Vector3(x1 - x0 - 0.03, h / rows - 0.03, 0.14))
 	if style == "paper":
 		g.set_mat(32, Color(1.15, 0.98, 0.74), 0.04, 2.5)
 		g.box(Vector3(c.x, c.y, -0.09), Vector3(w - 0.06, h - 0.06, 0.02))
-	# beams
-	var T := 0.24
+	# two columns carry a lintel with battlements
+	var T := 0.26
+	var stone := Color(0.72, 0.68, 0.64)
 	for s: float in [-1.0, 1.0]:
-		g.set_mat(17, Color(0.36, 0.33, 0.29), 0, 1.0)
-		g.box(Vector3(c.x + s * (w + T) * 0.5, c.y, -0.02), Vector3(T, h + T * 2.6, 0.38))
-		g.box(Vector3(c.x, c.y + s * (h + T) * 0.5, 0.0), Vector3(w + T * 2.6, T, 0.4))
+		var x := c.x + s * (w + T) * 0.5
+		g.set_mat(16, stone, 0, 1.3)
+		g.cyl(Vector3(x, B - T * 0.4, 0), T * 0.62, T * 0.55, h + T * 0.8, 10, false)
+		for y: float in [B - T * 0.5, c.y + h * 0.5 + T * 0.5]:
+			g.box(Vector3(x, y, 0), Vector3(T * 2.0, T * 1.1, 0.56), Basis.IDENTITY, true)
+			g.set_mat(31, Color(1.15, 0.92, 0.5), 0.05, 0.6)
+			g.box(Vector3(x, y - signf(y - c.y) * T * 0.62, 0), Vector3(T * 1.75, 0.045, 0.46), Basis.IDENTITY, true)
+			g.set_mat(16, stone, 0, 1.3)
+		g.box(Vector3(c.x, c.y + s * (h + T) * 0.5, 0.0), Vector3(w, T, 0.4), Basis.IDENTITY, true)
 		g.set_mat(31, Color(1.15, 0.92, 0.5), 0.05, 0.6)
-		g.box(Vector3(c.x + s * w * 0.5, c.y, 0.06), Vector3(0.035, h, 0.1))
-		g.box(Vector3(c.x, c.y + s * h * 0.5, 0.06), Vector3(w, 0.035, 0.1))
-	# iron corners with rivets
-	for x: float in [-1.0, 1.0]:
-		for y: float in [-1.0, 1.0]:
-			var p := Vector3(c.x + x * (w + T) * 0.5, c.y + y * (h + T) * 0.5, 0.21)
-			g.set_mat(30, Color(0.3, 0.3, 0.32), 0, 0.7)
-			g.box(p + Vector3(-x * 0.16, 0, 0), Vector3(0.62, 0.27, 0.05))
-			g.box(p + Vector3(0, -y * 0.16, 0.004), Vector3(0.27, 0.62, 0.05))
-			g.set_mat(31, Color(1.2, 1, 0.6), 0.05, 0.4)
-			for q: Vector3 in [Vector3.ZERO, Vector3(-x * 0.36, 0, 0), Vector3(0, -y * 0.36, 0)]:
-				g.ball(p + q + Vector3(0, 0, 0.03), Vector3(0.05, 0.05, 0.035), 8, 5)
+		g.box(Vector3(c.x + s * w * 0.5, c.y, 0.05), Vector3(0.03, h, 0.08))
+		g.box(Vector3(c.x, c.y + s * h * 0.5, 0.05), Vector3(w, 0.03, 0.08), Basis.IDENTITY, true)
+		var p := Vector3(x, c.y + s * 0.0, 0)
+		for y: float in [B - T * 0.5, c.y + h * 0.5 + T * 0.5]:  # a boss of gold on every capital
+			g.ball(Vector3(p.x, y, 0.3), Vector3(0.09, 0.09, 0.05), 10, 6)
 	var top := c.y + h * 0.5 + T
 	var ceil_y := size.y * 0.005
-	if ceil_y - top > 0.1:
-		for s: float in [-1.0, 1.0]:
-			_chain(g, Vector3(c.x + s * w * 0.42, top, 0), ceil_y - top + 0.4)
+	if ceil_y - top > 0.02 and style != "paper":
+		g.set_mat(16, stone * 0.92, 0, 1.0)
+		var m := int(w / 0.62)
+		for i in m:
+			if absf(i - (m - 1) * 0.5) * w / m < 1.0: continue
+			g.box(Vector3(L + (i + 0.5) * w / m, top + 0.11, 0), Vector3(w / m * 0.55, 0.26, 0.38), Basis.IDENTITY, true)
 	_mi(g, board)
-	# arms over the board, torches beside it
 	if ceil_y - top > 0.28 and w > 5 and style != "paper":
 		var sh := MeshInstance3D.new()
 		sh.mesh = Gear.shield({"m": "Steel", "q": 3})
@@ -198,28 +262,25 @@ func panel(r: Rect2, style: String) -> void:
 			sw.basis = (Basis(Vector3.BACK, s * 1.28) * Basis(Vector3.RIGHT, PI / 2)).scaled(Vector3.ONE * 1.05)
 			sw.position = Vector3(c.x + s * 0.62, top - 0.17, 0.3)
 			board.add_child(sw)
-	var room := minf(r.position.x, size.x - r.end.x) * 0.01
-	if room > 0.75:
-		for s: float in [-1.0, 1.0]:
-			var tg := Geo.new()
-			tg.solid = false
-			Kit.torch(tg)
-			var tm := _mi(tg, board)
-			tm.position = Vector3(c.x + s * (w * 0.5 + 0.55), c.y + h * 0.18, 0.1)
-			tm.scale = Vector3.ONE * 1.5
-			_glow(tm.position + Vector3(0, 0.6, 1.0), 3.2)
-	else:
-		_glow(Vector3(L + 0.6, c.y + h * 0.4, 1.8), 2.2)
-		_glow(Vector3(L + w - 0.6, c.y + h * 0.4, 1.8), 2.2)
+	var side := minf(r.position.x, size.x - r.end.x) * 0.01
+	for s: float in [-1.0, 1.0]:
+		if side > 0.95:  # a long banner hangs beside it
+			var bg := Geo.new()
+			bg.solid = false
+			Kit.banner(bg, Color(0.6, 0.1, 0.09), minf(h * 0.6, 4.2))
+			var bm := _mi(bg, board)
+			bm.position = Vector3(c.x + s * (w * 0.5 + 0.82), c.y + h * 0.36, 0.02)
+			bm.scale = Vector3(0.72, 1, 1)
+		_glow(Vector3(c.x + s * (w * 0.5 - 0.5), c.y + h * 0.36, 1.9), 2.6)
 	if fresh:
 		rise = 0.0
-func _glow(p: Vector3, e: float) -> void:
+func _glow(p: Vector3, e: float, par: Node3D = null) -> void:
 	var l := OmniLight3D.new()
 	l.position = p
 	l.light_color = Color(1, 0.6, 0.26)
 	l.omni_range = 7
 	l.omni_attenuation = 1.2
-	board.add_child(l)
+	(par if par else board).add_child(l)
 	fires.append([l, e])
 func title(p: Vector2, s := 1.0) -> void:  # the name of the game, in gilded letters between two chains
 	for q: Array in [["ASHEN", 118, 0.0], ["REALMS", 118, 1.2]]:
@@ -298,8 +359,17 @@ func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
 		return
 	var n: Node3D = q.n
 	var z := b.size
+	var r0 := Rect2(b.global_position - global_position, z)
+	var see := r0
+	if is_instance_valid(q.clip):  # half a sign at the edge of a list is squeezed into the part that shows
+		see = r0.intersection(Rect2((q.clip as Control).global_position - global_position, (q.clip as Control).size))
+	if see.size.y < 3 or see.size.x < 3:
+		n.visible = false
+		return
+	var cut := see.size.y / maxf(z.y, 1)
+	var lit := b.toggle_mode and b.button_pressed
 	var col: Color = b.get_meta("col", UI.CREAM)
-	var s := "%s|%s|%s" % [b.text, col.to_html(), b.disabled]
+	var s := "%s|%s|%s|%s" % [b.text, col.to_html(), b.disabled, lit]
 	if q.s != s or q.sz != z:
 		q.s = s
 		q.sz = z
@@ -310,9 +380,24 @@ func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
 		var w := z.x * 0.01
 		var h := z.y * 0.01
 		var sh := 0.8 + G.h1(int(z.x) + b.text.length() * 7, 9) * 0.35
+		if b.has_meta("rim"):  # a hollow in the wall
+			var rc: Color = b.get_meta("rim")
+			g.set_mat(16, Color(0.13, 0.12, 0.12) + rc * 0.07, 0, 1.4)
+			g.box(Vector3(0, 0, -0.16), Vector3(w, h, 0.08))
+			for e: float in [-1.0, 1.0]:
+				g.set_mat(16, Color(0.62, 0.58, 0.55), 0, 0.9)
+				g.box(Vector3(e * (w * 0.5 - 0.035), 0, -0.03), Vector3(0.07, h, 0.2))
+				g.box(Vector3(0, e * (h * 0.5 - 0.035), -0.03), Vector3(w, 0.07, 0.2), Basis.IDENTITY, true)
+				g.set_mat(31, rc * 1.2, 0.12, 0.6)
+				g.box(Vector3(e * (w * 0.5 - 0.085), 0, 0.03), Vector3(0.03, h - 0.14, 0.05))
+				g.box(Vector3(0, e * (h * 0.5 - 0.085), 0.03), Vector3(w - 0.14, 0.03, 0.05), Basis.IDENTITY, true)
+			_mi(g, n)
+			return
+		if lit: sh *= 1.5
 		g.set_mat(17, Color(0.4, 0.35, 0.29) * (sh if not b.disabled else 0.45), 0, 1.0)
 		g.box(Vector3(0, 0, -0.05), Vector3(w - 0.03, h - 0.04, 0.13))
 		g.set_mat(17, Color(0.24, 0.21, 0.18) * (1.0 if not b.disabled else 0.6), 0, 1.0)
+		if lit: g.set_mat(31, Color(1.2, 0.95, 0.5), 0.1, 0.6)
 		g.box(Vector3(0, 0, -0.06), Vector3(w, h, 0.07))
 		var e := minf(0.16, w * 0.12)
 		g.set_mat(30, Color(0.34, 0.34, 0.36), 0, 0.5)
@@ -324,11 +409,15 @@ func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
 		_mi(g, n)
 		var m := MeshInstance3D.new()
 		var fs := b.get_theme_font_size("font_size")
-		m.mesh = text(b.text, fs)
-		var wide: float = maxf(m.mesh.get_aabb().size.x, 0.01)
-		m.scale = Vector3.ONE * minf(1.0, (w - e * 3) / wide)
+		var left := b.alignment == HORIZONTAL_ALIGNMENT_LEFT
+		var pad := e * 1.5 + (0.44 if b.icon else 0.0)
+		var wrap_ := b.autowrap_mode != TextServer.AUTOWRAP_OFF
+		m.mesh = text(b.text, fs, true, true, w - pad - e * 1.5 if wrap_ else 0.0, left)
+		var bx := m.mesh.get_aabb()
+		var fit := minf(1.0, (w - pad - e * 1.5) / maxf(bx.size.x, 0.01))
+		m.scale = Vector3.ONE * fit
 		m.material_override = paint(col if not b.disabled else Color(0.32, 0.27, 0.22))
-		m.position = Vector3(0, 0, 0.04)
+		m.position = Vector3(-w * 0.5 + pad - bx.position.x * fit if left else (pad - e * 1.5) * 0.5 - bx.get_center().x * fit, -bx.get_center().y * fit if wrap_ else 0.0, 0.04)
 		n.add_child(m)
 	var r := Rect2(b.global_position - global_position, z)
 	var hot := r.has_point(mo) and not b.disabled or b.has_focus()
@@ -338,7 +427,7 @@ func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
 	q.h += q.v * dt
 	var bo := clampf((t - q.born) * 3.5, 0, 1)
 	n.visible = true
-	n.position = at(r.get_center(), 0.1 + q.h) + Vector3(0, (1 - bo) * (1 - bo) * 0.6, 0)
+	n.position = at(see.get_center(), 0.1 + q.h) + Vector3(0, (1 - bo) * (1 - bo) * 0.6, 0)
 	n.rotation = Vector3((1 - bo) * -1.2 + q.v * 0.03, (mo.x - r.get_center().x) / maxf(z.x, 1) * 0.22 * clampf(q.h * 2.4, 0, 1), sin(t * 1.3 + r.position.y) * 0.004)
 	var on_ := b.toggle_mode and down
-	n.scale = Vector3.ONE * (1.0 + (0.03 if hot or on_ else 0.0))
+	n.scale = Vector3(1, cut, 1) * (1.0 + (0.03 if hot or on_ else 0.0))

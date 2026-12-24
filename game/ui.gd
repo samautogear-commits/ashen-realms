@@ -205,7 +205,7 @@ func _carve(b: Button) -> void:  # buttons that stay put become solid signs; tho
 		return
 	var p: Node = b.get_parent()
 	while p and p != win:
-		if p is ScrollContainer: return
+		if p is ScrollContainer and b.alignment == HORIZONTAL_ALIGNMENT_LEFT and b.get_parent() is VBoxContainer: b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		p = p.get_parent()
 	if p != win or win == null:
 		return
@@ -213,7 +213,7 @@ func _carve(b: Button) -> void:  # buttons that stay put become solid signs; tho
 		var e := StyleBoxEmpty.new()
 		e.set_content_margin_all(6)
 		e.content_margin_left = 24
-		e.content_margin_right = 24
+		e.content_margin_right = 24 if not b.custom_minimum_size.x < 60 or b.text.length() > 2 else 6
 		b.add_theme_stylebox_override(s, e)
 	for s: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 		b.add_theme_color_override(s, Color(0, 0, 0, 0))
@@ -285,7 +285,7 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 	p.size = size
 	win.add_child(p)
 	if stage:
-		stage.panel(Rect2(p.position, size), style)
+		stage.panel(Rect2(p.position, size), style, pos == Vector2.INF)
 		stage.on(true)
 		if not open_win:
 			win.modulate.a = 0.0
@@ -520,7 +520,7 @@ func settings(back: Callable) -> void:
 		s.min_value = a
 		s.max_value = b
 		s.step = (b - a) / 40.0
-		s.value = G.cfg[key]
+		s.value = G.cfg.get(key, b)
 		s.custom_minimum_size = Vector2(380, 26)
 		s.value_changed.connect(func(x: float) -> void:
 			G.cfg[key] = x
@@ -701,6 +701,7 @@ func _inv(v: VBoxContainer) -> void:
 
 func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with the thing itself turning in it
 	b.custom_minimum_size = Vector2(98, 112)
+	b.set_meta("rim", Items.col(i) if not worn(i) else GOLD * 1.3)
 	b.clip_contents = true
 	var c := Items.col(i)
 	var w := worn(i)
@@ -2186,31 +2187,118 @@ func _trade_count(i: Dictionary, f: Callable) -> void:
 class Hud extends Control:
 	var bar3: Stage = null  # the things on the hotbar, turning in their slots
 	var bar_key := ""
+	var st3 := {}  # solid pieces: name -> [Stage, key, parts]
+	const STONE := Color(0.7, 0.66, 0.62)
+	const GILT := Color(1.15, 0.92, 0.5)
+	func _st(n: String, r: Rect2, key: String) -> Array:  # one small stage behind the lettering; true when it has to be built again
+		var fresh := false
+		if not st3.has(n):
+			var a := Stage.new()
+			a.still = true
+			a.vp.positional_shadow_atlas_size = 0
+			a.sun.shadow_enabled = false
+			a.show_behind_parent = true
+			add_child(a)
+			st3[n] = [a, "", {}]
+		var q: Array = st3[n]
+		var k := "%s|%s" % [r, key]
+		if q[1] != k:
+			q[1] = k
+			fresh = true
+			q[0].position = r.position
+			q[0].size = r.size
+			for c in q[0].board.get_children(): c.queue_free()
+			q[2] = {}
+		q[0].visible = true
+		q.resize(3)
+		return [q[0], fresh, q[2]]
+	func _process(_dt: float) -> void:
+		var p := G.player
+		var show: bool = is_instance_valid(p) and G.game.playing and (not ui.open_win or ui.tab == "")
+		for n: String in st3:
+			if not show or n == "boss" and not is_instance_valid(ui.boss) or n == "quest" and G.s.q.get(G.s.track, {}).is_empty(): st3[n][0].visible = false
+	func _slab(g: Geo, a: Vector3, b: Vector3, z := 0.0, l := 16) -> void:  # cut stone with a gilded lip
+		var c := (a + b) * 0.5
+		var w := absf(b.x - a.x)
+		var h := absf(b.y - a.y)
+		g.set_mat(l, STONE * 0.75, 0, 1.1)
+		g.box(Vector3(c.x, c.y, z - 0.16), Vector3(w, h, 0.2), Basis.IDENTITY, true)
+		for s: float in [-1.0, 1.0]:
+			g.set_mat(l, STONE, 0, 0.8)
+			g.box(Vector3(c.x + s * (w * 0.5 - 0.035), c.y, z), Vector3(0.07, h, 0.2), Basis.IDENTITY, true)
+			g.box(Vector3(c.x, c.y + s * (h * 0.5 - 0.035), z), Vector3(w, 0.07, 0.2), Basis.IDENTITY, true)
+			g.set_mat(31, GILT, 0.06, 0.6)
+			g.box(Vector3(c.x + s * (w * 0.5 - 0.08), c.y, z + 0.07), Vector3(0.02, h - 0.14, 0.05), Basis.IDENTITY, true)
+			g.box(Vector3(c.x, c.y + s * (h * 0.5 - 0.08), z + 0.07), Vector3(w - 0.14, 0.02, 0.05), Basis.IDENTITY, true)
+	func _tube(a: Stage, r: Rect2, c: Color, n: String, parts: Dictionary) -> void:  # a glass rod full of colour between two gilded caps
+		var g := Geo.new()
+		g.solid = false
+		var p := a.at(Vector2(r.position.x, r.get_center().y))
+		var w := r.size.x * 0.01
+		var rad := r.size.y * 0.005
+		g.xf = Transform3D(Basis(Vector3.BACK, -PI / 2), p)
+		g.set_mat(30, Color(0.1, 0.09, 0.09), 0, 0.5)
+		g.cyl(Vector3.ZERO, rad * 0.98, rad * 0.98, w, 12, false)
+		g.set_mat(31, GILT, 0.06, 0.4)
+		for y: float in [-0.06, w - 0.02]: g.cyl(Vector3(0, y, 0), rad * 1.35, rad * 1.35, 0.08, 12)
+		if w > 2.6:
+			for i in range(1, 4): g.cyl(Vector3(0, w * i / 4.0 - 0.01, 0), rad * 1.12, rad * 1.12, 0.02, 12)
+		a._mi(g, a.board)
+		for q: Array in [["lag", Color(0.95, 0.8, 0.5), 1.0], ["", c, 1.06]]:
+			var m := MeshInstance3D.new()
+			var cy := CylinderMesh.new()
+			cy.top_radius = rad * q[2]
+			cy.bottom_radius = rad * q[2]
+			cy.height = 1.0
+			cy.radial_segments = 14
+			m.mesh = cy
+			var mt := StandardMaterial3D.new()
+			mt.albedo_color = q[1]
+			mt.roughness = 0.18
+			mt.metallic_specular = 0.9
+			mt.emission_enabled = true
+			mt.emission = q[1]
+			mt.emission_energy_multiplier = 0.35
+			m.material_override = mt
+			a.board.add_child(m)
+			parts[n + q[0]] = [m, p, w, q[1]]
+	func _fill(parts: Dictionary, n: String, v: float, flash := false) -> void:
+		var q: Array = parts[n]
+		v = clampf(v, 0.0, 1.0)
+		q[0].visible = v > 0.004
+		q[0].transform = Transform3D(Basis(Vector3.BACK, -PI / 2) * Basis.from_scale(Vector3(1, maxf(q[2] * v, 0.001), 1)), q[1] + Vector3(q[2] * v * 0.5, 0, 0))
+		var c: Color = Color(1, 0.4, 0.3) if flash else q[3]
+		q[0].material_override.albedo_color = c
+		q[0].material_override.emission = c
 	func _slots(x0: float, s: float) -> void:
 		var k := "%s%s%s" % [G.s.hot, size, x0]
 		if k == bar_key: return
 		bar_key = k
-		if bar3 == null:
-			bar3 = Stage.new()
-			bar3.still = true
-			bar3.vp.positional_shadow_atlas_size = 0
-			bar3.sun.shadow_enabled = false
-			add_child(bar3)
-		for c in bar3.get_parent().get_children():
-			if c != bar3: c.queue_free()
+		var W := 8 * (s + 6) + 20
+		var q := _st("hot", Rect2(x0 - 10, size.y - s - 34, W, s + 26), k)
+		bar3 = q[0]
+		for c in get_children():
+			if c.has_meta("slot"): c.queue_free()
 		bar3.clear()
-		bar3.position = Vector2(x0 - 10, size.y - s - 34)
-		bar3.size = Vector2(8 * (s + 6) + 20, s + 26)
+		var g := Geo.new()
+		g.solid = false
+		g.set_mat(16, STONE * 0.8, 0, 1.0)
+		g.box(bar3.at(Vector2(W * 0.5, s * 0.5 + 12), -0.25), Vector3(W * 0.01 - 0.06, s * 0.01 + 0.14, 0.12), Basis.IDENTITY, true)
+		for i in 8:
+			var o := Vector2(10 + i * (s + 6), 12)
+			_slab(g, bar3.at(o), bar3.at(o + Vector2(s, s)))
+		bar3._mi(g, bar3.board)
 		for i in 8:
 			var h: String = G.s.hot[i]
 			if h == "": continue
 			var it := {}
 			if h.begins_with("it:"): it = Items.stack(h.substr(3))
 			elif not h.begins_with("sp:"):
-				for q: Dictionary in G.s.inv:
-					if q.get("uid", -1) == int(h.substr(3)): it = q
+				for z: Dictionary in G.s.inv:
+					if z.get("uid", -1) == int(h.substr(3)): it = z
 				if it.is_empty(): continue
 			var c := Control.new()
+			c.set_meta("slot", 1)
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			c.position = Vector2(x0 + i * (s + 6), size.y - s - 22)
 			c.size = Vector2(s, s)
@@ -2246,30 +2334,56 @@ class Hud extends Control:
 		# bars
 		hp_l = maxf(p.hp / p.mhp, hp_l - get_process_delta_time() * 0.35)
 		var y := H - 96.0
-		bar(Rect2(28, y, 300, 20), p.hp / p.mhp, Color(0.72, 0.13, 0.1), hp_l)
-		bar(Rect2(28, y + 29, 250, 13), p.mp / p.mmp, Color(0.2, 0.36, 0.8) if ui.flash_mp <= 0 else Color(1, 0.4, 0.3))
-		bar(Rect2(28, y + 51, 250, 13), p.sp / p.msp, Color(0.3, 0.6, 0.22) if ui.flash_sp <= 0 else Color(1, 0.4, 0.3))
-		txt("%d / %d" % [ceili(p.hp), int(p.mhp)], Vector2(178, y + 16), 15, UI.CREAM, true)
-		bar(Rect2(28, y + 74, 250, 5), G.s.xp / p.need_xp(), UI.GOLD)
-		txt("Lv %d" % G.s.lv, Vector2(290, y + 58), 18, UI.GOLD)
-		if G.s.perk > 0 or G.s.stat > 0: txt("Points to spend: press K", Vector2(28, y - 14), 17, Color(1, 0.86, 0.45))
+		var q := _st("bars", Rect2(6, H - 122, 520, 120), "")
+		var a: Stage = q[0]
+		var o := Vector2(6, H - 122)
+		if q[1]:
+			var g := Geo.new()
+			g.solid = false
+			_slab(g, a.at(Vector2(8, 14)), a.at(Vector2(338, 116)), -0.12)
+			g.set_mat(16, STONE, 0, 0.7)
+			for x: float in [8.0, 338.0]:  # two little towers hold the slab
+				g.xf = Transform3D(Basis.IDENTITY, a.at(Vector2(x, 118), 0))
+				g.cyl(Vector3.ZERO, 0.12, 0.1, 1.04, 8)
+				for i in 4: g.box(Vector3(cos(i * PI / 2 + 0.78), 0, sin(i * PI / 2 + 0.78)) * 0.09 + Vector3(0, 1.09, 0), Vector3(0.07, 0.1, 0.07))
+			g.xf = Transform3D.IDENTITY
+			var lc := a.at(Vector2(306, 72), 0.02)
+			g.set_mat(31, GILT, 0.06, 0.5)
+			g.ball(lc, Vector3(0.27, 0.27, 0.1), 16, 8)
+			g.set_mat(25, Color(0.35, 0.1, 0.09), 0, 0.6)
+			g.ball(lc + Vector3(0, 0, 0.05), Vector3(0.21, 0.21, 0.08), 16, 8)
+			for i in 2: _slab(g, a.at(Vector2(352 + i * 66, 44)), a.at(Vector2(410 + i * 66, 108)))
+			a._mi(g, a.board)
+			_tube(a, Rect2(26, 26, 296, 20), Color(0.78, 0.09, 0.07), "hp", q[2])
+			_tube(a, Rect2(26, 57, 244, 14), Color(0.14, 0.32, 0.9), "mp", q[2])
+			_tube(a, Rect2(26, 79, 244, 14), Color(0.22, 0.62, 0.16), "sp", q[2])
+			_tube(a, Rect2(26, 100, 244, 7), UI.GOLD, "xp", q[2])
+			for e: String in ["mp", "sp", "xp"]: q[2][e + "lag"][0].visible = false
+			for i in 2:
+				var c := Control.new()
+				c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				c.position = o + Vector2(352 + i * 66, 44)
+				c.size = Vector2(58, 60)
+				add_child(c)
+				a.pic(c, Items.stack(["hp1", "mp1"][i]), 44)
+		_fill(q[2], "hplag", hp_l)
+		_fill(q[2], "hp", p.hp / p.mhp)
+		_fill(q[2], "mp", p.mp / p.mmp, ui.flash_mp > 0)
+		_fill(q[2], "sp", p.sp / p.msp, ui.flash_sp > 0)
+		_fill(q[2], "xp", G.s.xp / p.need_xp())
+		txt("%d / %d" % [ceili(p.hp), int(p.mhp)], o + Vector2(174, 42), 16, UI.CREAM, true)
+		txt(str(G.s.lv), o + Vector2(306, 80), 22, Color(1, 0.88, 0.55), true)
+		if G.s.perk > 0 or G.s.stat > 0: txt("Points to spend: press K", Vector2(28, y - 34), 17, Color(1, 0.86, 0.45))
 		var ox := 28.0
 		for e: String in p.fx:
 			if e == "from" or not {"might": 1, "stone": 1, "swift": 1, "invis": 1, "poison": 1, "burn": 1, "fireward": 1, "feather": 1, "regen": 1, "cloak": 1, "ward": 1, "chill": 1, "frozen": 1}.has(e): continue
 			var nm: String = e.capitalize()
-			txt(nm, Vector2(ox, y - 38), 15, Color(0.7, 0.9, 1) if e not in ["poison", "burn", "chill", "frozen"] else Color(1, 0.5, 0.4))
+			txt(nm, Vector2(ox, y - 56), 15, Color(0.7, 0.9, 1) if e not in ["poison", "burn", "chill", "frozen"] else Color(1, 0.5, 0.4))
 			ox += UI.font(true).get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14
 		for i in 2:
-			var fc := Vector2(372 + i * 62, H - 62)
-			var fl: Color = Mote.COL[i] if G.s.flask[i] > 0 else Color(0.3, 0.28, 0.26)
-			draw_circle(fc, 25, Color(0.1, 0.07, 0.045, 0.9))
-			draw_arc(fc, 25, 0, TAU, 28, Color(0.6, 0.46, 0.24), 2)
-			draw_rect(Rect2(fc + Vector2(-4, -17), Vector2(8, 11)), Color(0.75, 0.72, 0.65))
-			draw_circle(fc + Vector2(0, 4), 13, Color(0.75, 0.72, 0.65))
-			draw_circle(fc + Vector2(0, 5), 10, fl)
-			draw_circle(fc + Vector2(-4, 1), 3, Color(1, 1, 1, 0.55))
-			txt(str(G.s.flask[i]), fc + Vector2(17, 22), 19, UI.CREAM, true)
-			txt(["X", "V"][i], fc + Vector2(0, 44), 14, UI.DIM, true)
+			var fc := o + Vector2(381 + i * 66, 74)
+			txt(str(G.s.flask[i]), fc + Vector2(17, 27), 19, UI.CREAM if G.s.flask[i] > 0 else Color(1, 0.4, 0.3), true)
+			txt(["X", "V"][i], fc + Vector2(-19, -14), 14, UI.CREAM, true)
 		if is_instance_valid(p.lock) and not p.cam.is_position_behind(p.lock.mid()):
 			var lp_ := p.cam.unproject_position(p.lock.mid())
 			draw_circle(lp_, 7, Color(0.1, 0.05, 0.03, 0.8))
@@ -2283,8 +2397,7 @@ class Hud extends Control:
 			var r := Rect2(x0 + i * (s + 6), H - s - 22, s, s)
 			var h: String = G.s.hot[i]
 			var on := h == "sp:" + p.cast_n
-			draw_rect(r, Color(0.1, 0.07, 0.05, 0.8))
-			draw_rect(r, UI.GOLD if on else Color(0.45, 0.35, 0.2), false, 3 if on else 2)
+			if on: draw_rect(r.grow(1), Color(1, 0.85, 0.4), false, 3)
 			if h != "":
 				var c := UI.CREAM
 				var t := h.substr(3)
@@ -2303,11 +2416,20 @@ class Hud extends Control:
 				if cnt != "": txt(cnt, r.position + Vector2(s - 16, 14), 13, UI.CREAM if int(cnt) > 0 else Color(1, 0.4, 0.3))
 			txt(str(i + 1), r.position + Vector2(4, 14), 12, UI.DIM)
 		if p.cast_n != "" and G.s.spells.has(p.cast_n): txt("Q  " + p.cast_n, Vector2(W * 0.5, H - s - 34), 16, Magic.col(p.cast_n).lightened(0.35), true)
+		q = _st("purse", Rect2(W - 330, H - 86, 324, 82), "")
+		if q[1]:
+			a = q[0]
+			var g := Geo.new()
+			g.solid = false
+			_slab(g, a.at(Vector2(8, 10)), a.at(Vector2(316, 76)), -0.05)
+			g.set_mat(31, GILT, 0.08, 0.4)
+			for i in 5: g.cyl(a.at(Vector2(290 + (i % 2) * 3, 66 - i * 5), 0.12), 0.11, 0.11, 0.035, 12)
+			a._mi(g, a.board)
 		var w := p.eq("weapon")
 		if not w.is_empty():
-			txt(Items.name(w), Vector2(W - 300, H - 60), 18, Items.col(w))
-			if w.t == "bow": txt("Arrows %d" % G.game.count("arrow"), Vector2(W - 300, H - 36), 16, UI.DIM)
-		txt("%d gold" % G.s.gold, Vector2(W - 130, H - 36), 17, UI.GOLD)
+			txt(Items.name(w), Vector2(W - 306, H - 50), 18, Items.col(w))
+			if w.t == "bow": txt("Arrows %d" % G.game.count("arrow"), Vector2(W - 306, H - 24), 16, UI.DIM)
+		txt("%d gold" % G.s.gold, Vector2(W - 150, H - 24), 17, UI.GOLD)
 		_compass(p, W)
 		_quest(p, W)
 		if G.on: _online(p, W, H)
@@ -2316,26 +2438,69 @@ class Hud extends Control:
 		if p.draw > 0: draw_arc(c, 14 - p.draw * 7, 0, TAU, 24, Color(1, 0.95, 0.8, 0.9), 2)
 		elif not p.mount: draw_circle(c, 2.5, Color(1, 0.96, 0.85, 0.75))
 		if p.sneak:
-			var o := p.seen
-			draw_arc(c + Vector2(0, -2), 26, PI * 1.15, PI * 1.85, 16, Color(1, 0.9 - o * 0.7, 0.6 - o * 0.5, 0.9), 2 + o * 4)
-			draw_arc(c + Vector2(0, -30), 26, PI * 0.15, PI * 0.85, 16, Color(1, 0.9 - o * 0.7, 0.6 - o * 0.5, 0.9), 2 + o * 4)
-			txt("Hidden" if o < 0.1 else "Noticed" if o < 1 else "Seen", c + Vector2(0, 40), 15, UI.CREAM, true)
+			var seen_ := p.seen
+			draw_arc(c + Vector2(0, -2), 26, PI * 1.15, PI * 1.85, 16, Color(1, 0.9 - seen_ * 0.7, 0.6 - seen_ * 0.5, 0.9), 2 + seen_ * 4)
+			draw_arc(c + Vector2(0, -30), 26, PI * 0.15, PI * 0.85, 16, Color(1, 0.9 - seen_ * 0.7, 0.6 - seen_ * 0.5, 0.9), 2 + seen_ * 4)
+			txt("Hidden" if seen_ < 0.1 else "Noticed" if seen_ < 1 else "Seen", c + Vector2(0, 40), 15, UI.CREAM, true)
 		if not p.focus.is_empty() and not ui.open_win: txt("E   " + String(p.focus.label), c + Vector2(0, 74), 21, Color(1, 0.94, 0.78), true)
 		var b := ui.boss
 		if b and is_instance_valid(b) and not b.dead:
-			txt(b.nm, Vector2(W * 0.5, 96), 25, Color(1, 0.86, 0.66), true)
-			bar(Rect2(W * 0.5 - 330, 108, 660, 16), b.hp / b.mhp, Color(0.68, 0.1, 0.08))
+			q = _st("boss", Rect2(W * 0.5 - 370, 98, 740, 44), "")
+			if q[1]:
+				a = q[0]
+				var g := Geo.new()
+				g.solid = false
+				_slab(g, a.at(Vector2(6, 4)), a.at(Vector2(734, 40)), -0.12, 25)
+				a._mi(g, a.board)
+				_tube(a, Rect2(28, 13, 684, 18), Color(0.72, 0.05, 0.05), "hp", q[2])
+				q[2]["hplag"][0].visible = false
+			_fill(q[2], "hp", b.hp / b.mhp)
+			txt(b.nm, Vector2(W * 0.5, 126), 21, Color(1, 0.88, 0.7), true)
 	func _compass(p: Player, W: float) -> void:
 		var x := W * 0.5
 		var hw := 260.0
-		draw_rect(Rect2(x - hw, 20, hw * 2, 28), Color(0.08, 0.055, 0.04, 0.7))
-		draw_rect(Rect2(x - hw, 20, hw * 2, 28), Color(0.55, 0.42, 0.22), false, 2)
-		var place := func(a: float) -> float:
-			var d := wrapf(a - p.yaw, -PI, PI)
-			return x - d / 1.4 * hw if absf(d) < 1.35 else -1.0
-		for i in 8:
-			var q: float = place.call(-i * PI / 4)
-			if q > 0: txt(["N", "NE", "E", "SE", "S", "SW", "W", "NW"][i], Vector2(q, 41), 18 if i % 2 == 0 else 13, UI.CREAM if i % 2 == 0 else UI.DIM, true)
+		var e := _st("way", Rect2(x - 320, 2, 640, 70), "")
+		var a: Stage = e[0]
+		var mid := a.at(Vector2(320, 34))
+		if e[1]:  # a drum of dark marble turning behind a gilded frame
+			var g := Geo.new()
+			g.solid = false
+			g.set_mat(16, STONE, 0, 0.8)
+			for s: float in [-1.0, 1.0]:
+				g.box(mid + Vector3(0, s * 0.215, 0.02), Vector3(5.6, 0.08, 0.24), Basis.IDENTITY, true)
+				g.xf = Transform3D(Basis.IDENTITY, mid + Vector3(s * 2.78, -0.3, 0.02))
+				g.cyl(Vector3.ZERO, 0.13, 0.11, 0.6, 8)
+				g.xf = Transform3D.IDENTITY
+				g.set_mat(31, GILT, 0.06, 0.6)
+				g.box(mid + Vector3(0, s * 0.17, 0.1), Vector3(5.4, 0.02, 0.06), Basis.IDENTITY, true)
+				g.ball(mid + Vector3(s * 2.78, 0.33, 0.02), Vector3(0.09, 0.09, 0.09), 10, 6)
+				g.set_mat(16, STONE, 0, 0.8)
+			g.set_mat(23, Color(0.17, 0.15, 0.16), 0, 1.2)
+			g.box(mid + Vector3(0, 0, -0.3), Vector3(5.4, 0.4, 0.1))
+			g.set_mat(31, Color(1.5, 0.35, 0.2), 0.3, 0.6)
+			g.box(mid + Vector3(0, 0.23, 0.17), Vector3(0.13, 0.13, 0.05), Basis(Vector3.BACK, PI / 4))
+			a._mi(g, a.board)
+			var L := []
+			for i in 24:
+				var m := MeshInstance3D.new()
+				if i % 3 == 0: m.mesh = Stage.text(["N", "NE", "E", "SE", "S", "SW", "W", "NW"][i / 3], 25 if i % 6 == 0 else 17)
+				else:
+					var bm := BoxMesh.new()
+					bm.size = Vector3(0.018, 0.12, 0.04)
+					m.mesh = bm
+				m.material_override = Stage.paint(Color(1, 0.35, 0.2) if i == 0 else UI.CREAM if i % 6 == 0 else UI.GOLD)
+				a.board.add_child(m)
+				L.append(m)
+			e[2]["L"] = L
+		for i in 24:
+			var d := wrapf(-i * PI / 12 - p.yaw, -PI, PI)
+			var m: MeshInstance3D = e[2]["L"][i]
+			m.visible = absf(d) < 1.32
+			m.position = mid + Vector3(-sin(d) / 0.97 * hw * 0.01, 0, -0.42 + cos(d) * 0.44)
+			m.rotation.y = -d * 0.75
+		var place := func(u: float) -> float:
+			var d := wrapf(u - p.yaw, -PI, PI)
+			return x - sin(d) / 0.97 * hw if absf(d) < 1.32 else -1.0
 		if G.inside: return
 		var me := p.global_position
 		for pl: Dictionary in G.world.places:
@@ -2343,7 +2508,7 @@ class Hud extends Control:
 			var d := Vector2(v.x, v.z).length()
 			if d > 480 or pl.sub == "under": continue
 			var q: float = place.call(atan2(-v.x, -v.z))
-			if q > 0: draw_circle(Vector2(q, 55), 5.0 - d / 160.0, UI.GOLD if G.s.disc.has(str(pl.id)) else Color(0.7, 0.7, 0.7, 0.8))
+			if q > 0: draw_circle(Vector2(q, 66), 5.0 - d / 160.0, UI.GOLD if G.s.disc.has(str(pl.id)) else Color(0.7, 0.7, 0.7, 0.8))
 		var tq: Dictionary = G.s.q.get(G.s.track, {})
 		if not tq.is_empty():
 			var at := Quests.at(Quests.cur(tq))
@@ -2351,18 +2516,41 @@ class Hud extends Control:
 				var v := at - me
 				var q: float = place.call(atan2(-v.x, -v.z))
 				if q < 0: q = x + hw * signf(-wrapf(atan2(-v.x, -v.z) - p.yaw, -PI, PI))
-				draw_colored_polygon(PackedVector2Array([Vector2(q, 66), Vector2(q - 8, 54), Vector2(q, 48), Vector2(q + 8, 54)]), Color(1, 0.75, 0.25))
-				txt("%d m" % int(v.length()), Vector2(q, 82), 13, UI.GOLD, true)
+				draw_colored_polygon(PackedVector2Array([Vector2(q, 78), Vector2(q - 8, 66), Vector2(q, 60), Vector2(q + 8, 66)]), Color(1, 0.75, 0.25))
+				txt("%d m" % int(v.length()), Vector2(q, 93), 13, UI.GOLD, true)
 	func _quest(_p: Player, W: float) -> void:
 		var q: Dictionary = G.s.q.get(G.s.track, {})
 		if q.is_empty(): return
 		var s := Quests.cur(q)
 		if s.is_empty(): return
-		txt(q.n, Vector2(W - 380, 44), 19, UI.GOLD)
 		var f := UI.font(false)
 		var t: String = s.txt + ("  %d/%d" % [q.cnt, s.n] if s.has("n") else "")
-		draw_multiline_string_outline(f, Vector2(W - 380, 68), t, HORIZONTAL_ALIGNMENT_LEFT, 350, 17, 3, 5, Color(0.05, 0.03, 0.02, 0.85))
-		draw_multiline_string(f, Vector2(W - 380, 68), t, HORIZONTAL_ALIGNMENT_LEFT, 350, 17, 3, UI.CREAM)
+		var th := minf(f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, 320, 17, 3).y, 78)
+		var hh := 62 + th
+		var e := _st("quest", Rect2(W - 402, 4, 398, hh + 30), "")
+		if e[1]:  # a sheet of parchment hanging from a gilded rod
+			var a: Stage = e[0]
+			var g := Geo.new()
+			g.solid = false
+			var c := a.at(Vector2(199, 14 + hh * 0.5))
+			var w := 3.6
+			var h := hh * 0.01
+			g.set_mat(39, Color(0.95, 0.84, 0.62), 0, 2.0)
+			g.box(c + Vector3(0, 0, -0.08), Vector3(w, h, 0.03), Basis.IDENTITY, true)
+			g.set_mat(39, Color(0.68, 0.52, 0.32), 0, 2.0)
+			for sg: float in [-1.0, 1.0]: g.box(c + Vector3(sg * (w * 0.5 - 0.03), 0, -0.07), Vector3(0.06, h, 0.04), Basis.IDENTITY, true)
+			for sg: float in [-1.0, 1.0]:
+				g.xf = Transform3D(Basis(Vector3.BACK, -PI / 2), c + Vector3(-w * 0.5 - 0.06, sg * h * 0.5, 0))
+				g.set_mat(39, Color(0.85, 0.7, 0.48), 0, 2.0)
+				g.cyl(Vector3(0, 0.08, 0), 0.085, 0.085, w - 0.04, 12)
+				g.set_mat(31, GILT, 0.06, 0.4)
+				for y: float in [0.0, w + 0.06]: g.cyl(Vector3(0, y, 0), 0.11, 0.11, 0.07, 12)
+				g.xf = Transform3D.IDENTITY
+			g.set_mat(32, Color(0.75, 0.08, 0.07), 0.05, 0.5)
+			g.ball(c + Vector3(w * 0.5 - 0.3, -h * 0.5 + 0.02, 0.09), Vector3(0.15, 0.15, 0.05), 12, 6)
+			a._mi(g, a.board)
+		draw_string(UI.font(true), Vector2(W - 366, 46), q.n, HORIZONTAL_ALIGNMENT_LEFT, 326, 20, Color(0.42, 0.1, 0.05))
+		draw_multiline_string(f, Vector2(W - 366, 70), t, HORIZONTAL_ALIGNMENT_LEFT, 320, 17, 3, UI.INK)
 	func _msgs(W: float, H: float) -> void:
 		var y := 150.0
 		for x: Array in ui.toasts:
@@ -2449,7 +2637,7 @@ class Hud extends Control:
 			if not G.inside and v[1] == "out":
 				var to: Vector3 = v[2] - p.global_position
 				var a := wrapf(atan2(-to.x, -to.z) - p.yaw, -PI, PI)
-				if absf(a) < 1.35: draw_circle(Vector2(W * 0.5 - a / 1.4 * 260.0, 55), 5, Color(0.45, 0.72, 1))
+				if absf(a) < 1.32: draw_circle(Vector2(W * 0.5 - sin(a) / 0.97 * 260.0, 66), 5, Color(0.45, 0.72, 1))
 		if not n.asks.is_empty():
 			var q: Array = n.asks[0]
 			var t: String = {"party": "%s invites you to a party", "guild": "%s invites you to the guild " + str(q[3]).replace("%", ""), "trade": "%s wants to trade", "duel": "%s challenges you to a duel", "ready": "Your %s is ready. Go now?", "war": "The guild %s declares war on yours. Accept?"}.get(q[0], "%s") % q[2]

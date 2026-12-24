@@ -1,0 +1,3 @@
+# check the code first, run the scenes only when it is clean.  usage: go.sh scene...
+cd "$(dirname "$0")/.."; e=$(bash tools/check.sh 12); if [ -n "$e" ]; then echo "$e"; bash tools/err.sh $(git diff --name-only | grep "\.gd$" | grep -o "[a-z0-9]*\.gd" | sed 's/\.gd//' | sort -u); exit 1; fi
+bash tools/two.sh "$@" 2>&1 | grep -v "leaked\|WARN"
