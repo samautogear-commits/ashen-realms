@@ -322,3 +322,27 @@ func s_title() -> void:  # 8 s behind the name of the game: the hero before the 
 	await roll(8.0, func(_t: float, u: float) -> void:
 		var p := G.player.global_position
 		eye(gy(p - d * lerpf(4.0, 9.0, u) + d.cross(Vector3.UP) * 1.2, 1.5), p + d * 20 + Vector3(0, 5.0, 0), 58))
+func soar(p: Dictionary, back: float, high: float, t: float, hr: float, fast: bool, side: float) -> void:  # the hero flies over a place
+	var d := Vector3(0.35, 0, -1).normalized()
+	await q.go(p.pos - d * back)
+	G.s.time = hr
+	G.world.weather = "clear"
+	await q.wait(1.5)
+	var h := G.player
+	h.global_position = gy(p.pos - d * back, high)
+	h.take_off()
+	h.soar_y = h.global_position.y
+	h.yaw = atan2(-d.x, -d.z)
+	Input.action_press("fwd")
+	if fast: Input.action_press("sprint")
+	await q.wait(0.9)
+	var s := d.cross(Vector3.UP)
+	await roll(t, func(_t: float, u: float) -> void:
+		h.yaw = atan2(-d.x, -d.z)
+		h.pitch = -0.05
+		var c := h.global_position + Vector3(0, 0.6, 0)
+		var a := lerpf(-0.9, 0.7, smoothstep(0, 1, u)) * side
+		eye(c - d * cos(a) * 5.2 + s * sin(a) * 5.2 + Vector3(0, 1.3, 0), c + d * 2.0 - Vector3(0, 0.5, 0), 62))
+func s_fly1() -> void: await soar(Quests.city(3), 150, 62, 4.8, 9.5, false, 1.0)
+func s_fly2() -> void: await soar(q.find("castle", 0), 120, 55, 3.2, 10.0, false, -1.0)
+func s_fly3() -> void: await soar(q.find("town", 5), 420, 45, 3.2, 17.4, true, 0.4)
