@@ -2608,3 +2608,4 @@ func t_mouth() -> void:  # the doors into the deep, from close by
 		await shot("mo_" + str(p.sub))
 		print("INFO mouth ", p.sub, " ", p.name)
 func t_film() -> void: await load("res://film.gd").new().run(self)  # the trailer
+func t_looks() -> void: await load("res://looks.gd").new().run(self)  # before and after
