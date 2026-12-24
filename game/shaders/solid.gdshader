@@ -53,7 +53,7 @@ void fragment(){
 	vec4 t=textureGrad(tex,vec3(q,l),u1,u2); if(t.a<0.4) discard;
 	vec4 nr=textureGrad(nrm,vec3(q,l),u1,u2); if(D>0.0) cav=mix(0.55,1.0,smoothstep(0.0,0.5,nr.a));
 	vec3 c=(face?mix(vec3(1.0),t.rgb,0.55):t.rgb)*pow(max(COLOR.rgb,vec3(0.0)),vec3(1.75));
-	vec2 n=nr.xy*2.0-1.0; float ro=nr.b, sp=0.35, me=0.0; mt=vec4(0.0); float bump=1.0;
+	if(l>57.5&&l<61.5) c*=0.78; vec2 n=nr.xy*2.0-1.0; float ro=nr.b, sp=0.35, me=0.0; mt=vec4(0.0); float bump=1.0;
 	bool stone=l==16.0||l==55.0||l==3.0||l==9.0||l==57.0||l==58.0||l==64.0||l==11.0||(l>58.5&&l<61.5), wood=l==17.0||l==26.0||l==54.0||l==14.0||l==22.0||l==15.0, roof=l==18.0||l==19.0, plaster=l==20.0||l==52.0;
 	if(weather>0.0&&l!=21.0&&UV2.y==0.0){ // years of rain, sun and moss
 		float along=abs(wn.x)>abs(wn.z)?wp.z:wp.x; float wall=1.0-smoothstep(0.35,0.75,abs(wn.y));
@@ -81,7 +81,7 @@ void fragment(){
 	float dry=1.0;
 	if(outdoor>0.5){ float w=w_wet*(0.55+0.45*clamp(wn.y+0.4,0.0,1.0)); c*=1.0-0.38*w*(1.0-me); ro=mix(ro,ro*0.32,w); sp=mix(sp,0.5,w);
 		if(w_wet>0.05&&wn.y>0.9){ float pd=w_wet*smoothstep(0.50,0.62,vn2(wp.xz*0.55)*0.65+vn2(wp.xz*2.0)*0.2+(1.0-nr.a)*0.28); ro=mix(ro,0.05,pd); c*=1.0-0.45*pd; N=normalize(mix(N,normalize(NORMAL),pd)); W=normalize(mix(W,wn,pd)); }
-		if(w_snow>0.004){ float s=smoothstep(0.0,0.16,W.y*0.5+wn.y*0.5-0.78+w_snow*0.36+(vn2(wp.xz*1.7)-0.5)*0.22-(nr.a-0.5)*0.12)*smoothstep(0.0,0.3,w_snow); vec4 sn=texture(tex,vec3(wp.xz*0.4,4.0)); c=mix(c,sn.rgb*0.95,s); ro=mix(ro,0.7,s); me*=1.0-s; mt*=1.0-s; } }
+		if(w_snow>0.004){ float s=smoothstep(0.0,0.16,W.y*0.5+wn.y*0.5-0.78+(roof||l==14.0||l==15.0||l==29.0?0.24*smoothstep(0.25,0.5,wn.y):0.0)+w_snow*0.36+(vn2(wp.xz*1.7)-0.5)*0.22-(nr.a-0.5)*0.12)*smoothstep(0.0,0.3,w_snow); vec4 sn=texture(tex,vec3(wp.xz*0.4,4.0)); c=mix(c,sn.rgb*0.70,s); ro=mix(ro,0.7,s); me*=1.0-s; mt*=1.0-s; } }
 	NORMAL=N; float e=UV2.y>=0.0?UV2.y:-UV2.y*w_night;
 	ALBEDO=mix(c,flash.rgb,flash.a); METALLIC=me; ROUGHNESS=clamp(ro,0.05,1.0); SPECULAR=sp; AO=cav; AO_LIGHT_AFFECT=0.45;
 	vec3 V=normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz); vec3 am=hemi(W); IRRADIANCE=vec4(am+(w_sky*0.7+w_low)*pow(1.0-clamp(dot(N,VIEW),0.0,1.0),3.5)*(W.y*0.35+0.65)*(mt.y+mt.z*0.6+mt.w*0.8)*0.9,1.0);

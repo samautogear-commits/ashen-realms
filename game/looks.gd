@@ -28,6 +28,7 @@ func run(qa: Node) -> void:
 		W.wind = w[3]
 		if a[1] == "in":
 			await G.game.enter({"itype": a[0], "key": "qa_" + a[0], "name": "Test", "lv": 5, "out": G.player.global_position, "yaw": 0.0, "region": a[2], "who": "bandit"})
+			G.player.cam.current = true
 			await q.wait(3.0)
 			await q.shot("lo_%s_%s" % [pre, a[0]])
 			await G.game.leave()

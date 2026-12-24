@@ -24,11 +24,11 @@ void fragment(){
 	vec4 t=texture(tex,vec3(UV,lay)); float dist=length(VERTEX); ALPHA=leafy>0.5?t.a:1.0;
 	if(leafy>0.5){ if(t.a<0.12) discard; ALPHA_SCISSOR_THRESHOLD=0.40; ALPHA_ANTIALIASING_EDGE=0.30; ALPHA_TEXTURE_COORDINATE=UV*512.0; } else { ALPHA_SCISSOR_THRESHOLD=0.1; ALPHA_ANTIALIASING_EDGE=0.0; ALPHA_TEXTURE_COORDINATE=vec2(0.0); }
 	if(drops>0.5&&w_bare>0.01){ vec2 q=floor(UV*(near_lod>0.0?21.0:5.0)); if(fract(sin(dot(q,vec2(91.7,47.3))+tint.x*37.0)*4375.5)<w_bare*0.86) discard; }
-	vec4 nr=texture(nrm,vec3(UV,lay)); vec3 c=t.rgb*pow(max(COLOR.rgb,vec3(0.0)),vec3(2.2))*tint*(leafy>0.5?0.66:0.9); if(drops>0.5) c*=w_season; else if(leafy>0.5) c*=mix(vec3(1.0),w_season,0.3);
+	vec4 nr=texture(nrm,vec3(UV,lay)); vec3 c=t.rgb*pow(max(COLOR.rgb,vec3(0.0)),vec3(2.2))*tint*(leafy>0.5?0.45:0.9); if(leafy>0.5){ c*=1.0/(1.0+max(c.g-0.16,0.0)*2.2); if(lay==28.0||lay==56.0) c*=vec3(1.45,1.02,0.55); if(near_lod<0.0) c*=1.35; } if(drops>0.5) c*=w_season; else if(leafy>0.5) c*=mix(vec3(1.0),w_season,0.3);
 	vec3 p1=dFdx(VERTEX),p2=dFdy(VERTEX); vec2 u1=dFdx(UV),u2=dFdy(UV); vec3 T=normalize(p1*u2.y-p2*u1.y+1e-7), B=normalize(p2*u1.x-p1*u2.x+1e-7); float hand=u1.x*u2.y-u1.y*u2.x<0.0?-1.0:1.0;
 	vec3 N=normalize((VIEW_MATRIX*vec4(wn,0.0)).xyz); if(leafy<0.5&&!FRONT_FACING) N=-N; vec2 n=nr.xy*2.0-1.0; N=normalize(N+(T*n.x+B*n.y)*hand*(leafy>0.5?0.75:1.0)*(1.0-smoothstep(60.0,160.0,dist))); vec3 W=normalize((INV_VIEW_MATRIX*vec4(N,0.0)).xyz);
 	if(near_lod>0.0&&leafy<0.5&&lay!=50.0){ float mo=smoothstep(0.52,0.72,texture(noi,wp.xz*0.21+wp.y*0.09).b*0.8+W.y*0.18+smoothstep(2.6,0.0,hgt)*0.16+W.z*0.07); c=mix(c,vec3(0.055,0.078,0.022)*(0.6+nr.a),mo*0.72); }
-	float s=smoothstep(0.35,0.75,W.y*0.55+0.25+w_snow*0.35+(nr.a-0.5)*0.2)*w_snow*(leafy>0.5?0.85:0.95); c=mix(c,vec3(0.84,0.88,0.94),s);
+	float s=smoothstep(0.35,0.75,W.y*0.55+0.25+w_snow*0.35+(nr.a-0.5)*0.2)*w_snow*(leafy>0.5?0.85:0.95); c=mix(c,vec3(0.62,0.66,0.72),s);
 	float ro=mix(leafy>0.5?0.72:nr.b,0.7,s); c*=1.0-0.28*w_wet; ro=mix(ro,ro*0.45,w_wet);
 	ALBEDO=c; ROUGHNESS=ro; SPECULAR=leafy>0.5?0.16:0.3; EMISSION=c*max(UV2.y,0.0); AO=leafy>0.5?mix(0.62,1.0,clamp(COLOR.g*0.9,0.0,1.0)):mix(0.5,1.0,nr.a); AO_LIGHT_AFFECT=0.4;
 	mt=vec4(leafy*(1.0-s*0.6),0.0,0.0,0.0); sh=vec4(0.0,1.0,0.0,clouds(wp)); IRRADIANCE=vec4(hemi(W)*(leafy>0.5?1.06:1.0),1.0); NORMAL=N;
