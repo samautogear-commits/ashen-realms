@@ -1495,7 +1495,7 @@ func t_book_list() -> void: # writes down every line of the campaign for the voi
 	var L := Camp.book()
 	for x: Array in L:
 		var k := Voice.key(x[0], x[1])
-		var p := d + k.md5_text() + ".ima"
+		var p := d + Voice.tag(k) + ".ima"
 		if not FileAccess.file_exists(p):
 			f[n % 2].store_line(p.replace("/", "\\") + "\t" + k)
 			n += 1
@@ -1507,7 +1507,7 @@ func t_book_pack() -> void:
 	var all := PackedByteArray()
 	var miss := 0
 	for x: Array in Camp.book():
-		var id := Voice.key(x[0], x[1]).md5_text()
+		var id := Voice.tag(Voice.key(x[0], x[1]))
 		var b := FileAccess.get_file_as_bytes(d + id + ".ima")
 		if b.size() < 200:
 			miss += 1
@@ -2440,3 +2440,32 @@ func t_wet() -> void:
 		cam_at(c, p)
 		await wait(0.9)
 		await shot("wa%d" % k)
+func t_inky() -> void:  # the same places plain, with ink, with traced light, and with both
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 10.0
+	G.ui.hud.visible = false
+	var P: Array = []
+	for t in ["town", "city", "castle", "camp"]:
+		for q: Dictionary in G.world.places:
+			if q.type == t:
+				P.append(Vector3(q.x, 0, q.z))
+				break
+	P = P.slice(0, 3)
+	for k in P.size():
+		var p: Vector3 = P[k]
+		p.y = G.world.height(p.x, p.z)
+		await go(p + Vector3(14, 1, 14))
+		var c := p + Vector3(34, 9, 34)
+		c.y = maxf(c.y, G.world.height(c.x, c.z) + 5)
+		if k == 0:
+			c = G.player.global_position + Vector3(2.2, 2.1, 2.6)
+			p = G.player.global_position - Vector3(0, 2.8, 0)
+		cam_at(c, p + Vector3(0, 4, 0))
+		await wait(3)
+		for m in 4:
+			G.cfg.ink = m % 2 == 1
+			G.cfg.rays = m >= 2
+			G.world.set_quality()
+			await wait(4.0 if m >= 2 else 1.5)
+			await shot("lk%d_%d" % [k, m])

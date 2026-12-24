@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
+global uniform float w_ink;
 uniform sampler2DArray tex : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D hmap : filter_nearest, repeat_disable; uniform sampler2D gmap : filter_nearest, repeat_disable; uniform vec2 dim = vec2(4352.0,4224.0); uniform float range = 96.0;
 global uniform vec3 w_eye; global uniform float w_wind; global uniform vec3 w_season; global uniform float w_snow;
@@ -19,3 +20,8 @@ void vertex(){
 	VERTEX=vec3(p.x-b.x+v.x,y+v.y-0.04-MODEL_MATRIX[3].y,p.y-b.y+v.z); NORMAL=vec3(0,1,0);
 }
 void fragment(){ vec4 t=texture(tex,vec3(UV,lay)); if(t.a<0.35) discard; vec3 c=t.rgb*tint*tint; if(lay==46.0) c*=w_season*1.25; c*=mix(0.55,1.1,1.0-UV.y); ALBEDO=mix(c,vec3(0.85,0.9,0.95),w_snow*0.6); ROUGHNESS=1.0; SPECULAR=0.0; BACKLIGHT=c*0.4; NORMAL=normalize((VIEW_MATRIX*vec4(0,1,0,0)).xyz); }
+
+void light(){ // smooth by daylight, or in three clear steps when the ink is on
+	float nl0=clamp(dot(NORMAL,LIGHT),0.0,1.0); float st=smoothstep(0.02,0.07,nl0)*0.34+smoothstep(0.30,0.35,nl0)*0.30+smoothstep(0.66,0.71,nl0)*0.36; float a=ATTENUATION; float nl=mix(nl0,st,w_ink*0.0);
+	DIFFUSE_LIGHT+=(vec3(nl)+vec3(clamp(-dot(NORMAL,LIGHT),0.0,1.0))*0.55)*a*LIGHT_COLOR/PI;
+}

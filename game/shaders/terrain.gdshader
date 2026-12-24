@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float w_ink;
 uniform sampler2DArray tex : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray nrm : filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform sampler2D hmap : filter_linear, repeat_disable; uniform sampler2D gmap : filter_nearest, repeat_disable;
@@ -31,4 +32,9 @@ void fragment(){
 	if(wp.y<0.6) c*=mix(1.0,0.55,smoothstep(0.6,-0.2,wp.y));
 	c*=1.0-0.3*w_wet;
 	ALBEDO=c; EMISSION=c*vec3(1.0,0.55,0.35)*glow*1.7; ROUGHNESS=mix(layer==12.0?0.25:0.95,0.5,w_wet*0.8); SPECULAR=0.25; NORMAL=normalize((VIEW_MATRIX*vec4(N,0.0)).xyz);
+}
+
+void light(){ // smooth by daylight, or in three clear steps when the ink is on
+	float nl0=clamp(dot(NORMAL,LIGHT),0.0,1.0); float st=smoothstep(0.02,0.07,nl0)*0.34+smoothstep(0.30,0.35,nl0)*0.30+smoothstep(0.66,0.71,nl0)*0.36; float a=ATTENUATION; float nl=mix(nl0,st,w_ink*1.0);
+	DIFFUSE_LIGHT+=(vec3(nl))*a*LIGHT_COLOR/PI;
 }

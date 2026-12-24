@@ -24,7 +24,7 @@ const AXIS := {"left": [JOY_AXIS_LEFT_X, -1], "right": [JOY_AXIS_LEFT_X, 1], "fw
 func _ready() -> void:
 	G.game = self
 	G.rng.randomize()
-	G.cfg = {"quality": 2, "pixel": 1, "vol": 0.8, "music": 0.6, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0, "mine": true}
+	G.cfg = {"quality": 2, "pixel": 1, "vol": 0.8, "music": 0.6, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0, "mine": true, "ink": true, "rays": false}
 	var f := FileAccess.open("user://settings.dat", FileAccess.READ)
 	if f:
 		G.cfg.merge(f.get_var(), true)

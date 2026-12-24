@@ -564,6 +564,8 @@ func settings(back: Callable) -> void:
 		g.add_child(s)
 	opt.call("Graphics quality", "quality", ["Low", "Medium", "High", "Ultra"])
 	opt.call("Retro pixels", "pixel", ["Off", "Fine", "Chunky"])
+	opt.call("Comic look with ink lines", "ink", ["Off", "On"])
+	opt.call("Traced light (slower, very real)", "rays", ["Off", "On"])
 
 	opt.call("Vertical sync", "vsync", ["Off", "On"])
 	sl.call("Field of view", "fov", 60, 105)

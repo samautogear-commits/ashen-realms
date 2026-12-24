@@ -1,0 +1,14 @@
+﻿// Prepares the people who lend their voices: reads the recordings, cuts the silence, makes them 24 kHz, measures the pitch and puts the women first.   usage: Cast.exe <folder with p###_023_enhanced.wav> <out folder>
+using System;using System.IO;using System.Linq;using System.Collections.Generic;
+static class C{
+  static double Hz(float[] x,int sr){var l=new List<double>();int w=sr/25;for(int s=0;s+w*2<x.Length;s+=w){double e=0;for(int i=0;i<w;i++)e+=x[s+i]*x[s+i];if(e/w<.002)continue;double best=0;int bl=0;for(int lag=sr/380;lag<sr/65;lag++){double c=0,e2=0;for(int i=0;i<w;i++){c+=x[s+i]*x[s+i+lag];e2+=x[s+i+lag]*x[s+i+lag];}c/=Math.Sqrt(e*e2+1e-9);if(c>best*1.03){best=c;bl=lag;}}if(best>.6)l.Add((double)sr/bl);}l.Sort();return l.Count==0?0:l[l.Count/2];}
+  static void Main(string[] a){Directory.CreateDirectory(a[1]);var L=new List<Tuple<double,string,float[]>>();
+    foreach(var f in Directory.GetFiles(a[0],"*.wav").OrderBy(q=>q)){var b=File.ReadAllBytes(f);int p=12,sr=0,ch=1,bits=16,at=0,len=0,fmt=1;while(p+8<=b.Length){string id=System.Text.Encoding.ASCII.GetString(b,p,4);int n=BitConverter.ToInt32(b,p+4);if(id=="fmt "){fmt=BitConverter.ToInt16(b,p+8);ch=BitConverter.ToInt16(b,p+10);sr=BitConverter.ToInt32(b,p+12);bits=BitConverter.ToInt16(b,p+22);}if(id=="data"){at=p+8;len=Math.Min(n<0?int.MaxValue:n,b.Length-at);break;}p+=8+n+(n&1);}
+      int by=bits/8*ch,m=len/by;var x=new float[m];for(int i=0;i<m;i++)x[i]=bits==16?BitConverter.ToInt16(b,at+i*by)/32768f:bits==24?((b[at+i*by]|b[at+i*by+1]<<8|(sbyte)b[at+i*by+2]<<16)/8388608f):BitConverter.ToSingle(b,at+i*by);
+      double r=sr/24000.0;int k=(int)(m/r)-1;var y=new float[k];int h=Math.Max(1,(int)Math.Ceiling(r));for(int i=0;i<k;i++){double u=i*r;int c=(int)u;double s=0,g=0;for(int j=-h;j<=h;j++){int q=c+j;if(q<0||q>=m)continue;double v=1-Math.Abs(q-u)/(h+1);s+=x[q]*v;g+=v;}y[i]=(float)(s/g);}
+      int z0=0,z1=k;while(z0<z1&&Math.Abs(y[z0])<.02)z0++;while(z1>z0&&Math.Abs(y[z1-1])<.02)z1--;z0=Math.Max(0,z0-1200);z1=Math.Min(k,z1+2400);y=y.Skip(z0).Take(Math.Min(z1-z0,240000)).ToArray();float pk=y.Max(v=>Math.Abs(v));for(int i=0;i<y.Length;i++)y[i]*=.8f/pk;
+      L.Add(Tuple.Create(Hz(y,24000),Path.GetFileName(f).Substring(0,4),y));}
+    int N=0;using(var t=new StreamWriter(Path.Combine(a[1],"cast.txt")))foreach(var q in L.OrderBy(v=>v.Item1<155?1:0).ThenBy(v=>v.Item2)){using(var w=new BinaryWriter(File.Create(Path.Combine(a[1],N.ToString("000")+".wav")))){int n=q.Item3.Length*2;w.Write("RIFF".ToCharArray());w.Write(36+n);w.Write("WAVEfmt ".ToCharArray());w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(24000);w.Write(48000);w.Write((short)2);w.Write((short)16);w.Write("data".ToCharArray());w.Write(n);foreach(var v in q.Item3)w.Write((short)(v*32000));}
+      t.WriteLine("{0} {1} {2:0} Hz {3:0.0} s",N++,q.Item2,q.Item1,q.Item3.Length/24000.0);}
+  }}
+

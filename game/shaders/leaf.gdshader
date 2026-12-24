@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+global uniform float w_ink;
 // Trees and bushes. near_lod: +R keeps instances closer than R, -R keeps those farther than R.
 uniform sampler2DArray tex : source_color, filter_nearest_mipmap, repeat_enable;
 uniform float near_lod = 300.0;
@@ -22,6 +23,11 @@ void fragment(){
 	if(drops>0.5&&w_bare>0.01){ vec2 q=floor(UV*(near_lod>0.0?21.0:5.0)); if(fract(sin(dot(q,vec2(91.7,47.3))+tint.x*37.0)*4375.5)<w_bare*0.86) discard; }
 	vec3 c=t.rgb*pow(max(COLOR.rgb,vec3(0.0)),vec3(2.2))*tint; if(drops>0.5) c*=w_season; else if(leafy>0.5) c*=mix(vec3(1.0),w_season,0.3);
 	c=mix(c,vec3(0.86,0.9,0.95),clamp(up*0.6+0.35,0.0,1.0)*w_snow*(0.5+0.5*leafy));
-	ALBEDO=c; ROUGHNESS=0.95; SPECULAR=0.1; EMISSION=c*max(UV2.y,0.0);
+	ALBEDO=c; ROUGHNESS=1.0; SPECULAR=0.1; EMISSION=c*max(UV2.y,0.0);
 	if(leafy>0.5){ if(!FRONT_FACING) NORMAL=-NORMAL; BACKLIGHT=c*0.55; }
+}
+
+void light(){ // smooth by daylight, or in three clear steps when the ink is on
+	float nl0=clamp(dot(NORMAL,LIGHT),0.0,1.0); float st=smoothstep(0.02,0.07,nl0)*0.34+smoothstep(0.30,0.35,nl0)*0.30+smoothstep(0.66,0.71,nl0)*0.36; float a=ATTENUATION; float nl=mix(nl0,st,w_ink*1.0);
+	DIFFUSE_LIGHT+=(vec3(nl)+vec3(clamp(-dot(NORMAL,LIGHT),0.0,1.0))*0.55)*a*LIGHT_COLOR/PI;
 }

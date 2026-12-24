@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float w_ink;
 // Everything built from the pixel texture array: buildings, props, creatures, gear.
 uniform sampler2DArray tex : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray nrm : filter_nearest_mipmap_anisotropic, repeat_enable;
@@ -40,4 +41,10 @@ void fragment(){
 	ALBEDO=mix(c,flash.rgb,flash.a);
 	float e=UV2.y>=0.0?UV2.y:-UV2.y*w_night; EMISSION=c*e+flash.rgb*flash.a*0.5;
 	BACKLIGHT=vec3(0.0); }
+}
+
+void light(){ // smooth by daylight, or in three clear steps when the ink is on
+	float nl0=clamp(dot(NORMAL,LIGHT),0.0,1.0); float st=smoothstep(0.02,0.07,nl0)*0.34+smoothstep(0.30,0.35,nl0)*0.30+smoothstep(0.66,0.71,nl0)*0.36; float a=ATTENUATION; float nl=mix(nl0,st,w_ink*1.0);
+	DIFFUSE_LIGHT+=(vec3(nl))*a*LIGHT_COLOR/PI;
+	if(SPECULAR_AMOUNT>0.0){ float h=clamp(dot(NORMAL,normalize(LIGHT+VIEW)),0.0,1.0); float g=mix(6.0,90.0,1.0-ROUGHNESS); float s=pow(h,g)*(g+8.0)*0.02; s=mix(s,step(0.35,s)*0.9,w_ink); SPECULAR_LIGHT+=s*nl0*ATTENUATION*LIGHT_COLOR*mix(0.12,1.0,METALLIC); }
 }

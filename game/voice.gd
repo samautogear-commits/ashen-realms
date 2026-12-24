@@ -52,10 +52,10 @@ func _helper() -> bool:
 static func fem(m: Actor) -> bool:
 	return m != null and bool(m.rig.look.get("fem", false)) if m and m.rig else false
 # people known by name have a voice of their own: person, pace, pitch
-const CAST := {"Maera Thornfield": [4, 0.92, 0.97], "Bram Oakhand": [58, 0.95, 0.9], "Tamsin Reed": [3, 1.05, 1.03], "Orrin Vale": [49, 0.9, 0.93], "Corin Ashby": [54, 1.06, 1.02], "Jarl Hrodwyn Ice-Mantle": [48, 0.9, 0.86], "Lady Sylmira of the Boughs": [6, 0.9, 1.0], "Reeve Odrick Mire": [58, 0.92, 0.95], "Queen Ysolde of Aldermere": [0, 0.93, 0.95], "Forgemaster Kaelra": [7, 0.96, 0.92], "Harbourmaster Brannoc": [52, 0.98, 0.9], "Thane Durgrim Deepdelver": [50, 0.9, 0.84], "Commander Ilse Varn": [1, 1.0, 0.96], "Lord Aurelio Goldmantle": [53, 0.98, 1.0], "Chief Skarra Stormborn": [5, 0.97, 0.9], "Nythrax": [47, 0.8, 0.7], "Isolde": [2, 1.0, 1.06], "Thromgar": [60, 0.78, 0.68], "Mother of Webs": [12, 0.8, 0.84], "Drowned Lord": [66, 0.82, 0.8], "Azareth": [57, 0.9, 0.92], "Colossus": [48, 0.72, 0.66], "Hollow King": [51, 0.8, 0.78], "Varkhul": [56, 0.8, 0.72]}
-static func tone(m: Actor) -> Array:  # which of the 99 people, how fast, how high
+const CAST := {"Maera Thornfield": [18, 1.0, 0.98], "Bram Oakhand": [62, 1.0, 0.98], "Tamsin Reed": [27, 1.0, 1.02], "Orrin Vale": [72, 1.0, 0.96], "Corin Ashby": [79, 1.0, 1.02], "Jarl Hrodwyn Ice-Mantle": [85, 1.0, 0.94], "Lady Sylmira of the Boughs": [24, 1.0, 1.0], "Reeve Odrick Mire": [65, 1.0, 1.0], "Queen Ysolde of Aldermere": [0, 1.0, 0.96], "Forgemaster Kaelra": [13, 1.0, 0.95], "Harbourmaster Brannoc": [91, 1.0, 0.97], "Thane Durgrim Deepdelver": [86, 1.0, 0.88], "Commander Ilse Varn": [8, 1.0, 0.98], "Lord Aurelio Goldmantle": [70, 1.0, 1.02], "Chief Skarra Stormborn": [43, 1.0, 0.93], "Nythrax": [97, 1.0, 0.74], "Isolde": [20, 1.0, 1.03], "Thromgar": [100, 1.0, 0.73], "Mother of Webs": [31, 1.0, 0.84], "Drowned Lord": [93, 1.0, 0.8], "Azareth": [81, 1.0, 0.93], "Colossus": [62, 1.0, 0.7], "Hollow King": [70, 1.0, 0.8], "Varkhul": [72, 1.0, 0.75]}
+static func tone(m: Actor) -> Array:  # which of the 106 speakers (59 women, then 47 men), 1, how high
 	if m == null:
-		return [47, 0.9, 0.94]
+		return [66, 1.0, 0.98]
 	if CAST.has(m.nm): return CAST[m.nm]
 	var id: String = m.npc.id if m is Mob and m.npc.has("id") else m.nm
 	if m is Mob and m.npc.has("region") and m.npc.role in ["priest", "smith", "apothecary"] and m.npc.has("place") and G.world.places[int(m.npc.place)].type == "city": id = "%s of %d" % [m.npc.role, m.npc.region]
@@ -64,9 +64,8 @@ static func tone(m: Actor) -> Array:  # which of the 99 people, how fast, how hi
 static func _tone(id: String, f: bool, big := false, short := false) -> Array:
 	var h := absi(hash(id + "voice"))
 	var a := (h % 997) / 996.0
-	var b := (h / 997 % 991) / 990.0
-	var p := lerpf(0.94, 1.05, a) if f else lerpf(0.88, 1.06, a)
-	return [h / 988027 % 47 if f else 47 + h / 988027 % 52, snappedf(lerpf(0.9, 1.06, b), 0.01), snappedf(p * (0.84 if big else 0.92 if short else 1.0), 0.01)]
+	var p := lerpf(0.96, 1.05, a) if f else lerpf(0.93, 1.05, a)
+	return [h / 988027 % 59 if f else 59 + h / 988027 % 47, 1.0, snappedf(p * (0.82 if big else 0.95 if short else 1.0), 0.01)]
 static func fem_of(role: String, rg: int) -> bool:  # the people of a craft in the big cities are always the same ones
 	return absi(hash("%s of %d" % [role, rg])) % 2 == 0
 static func by_name(n: String) -> Array:
@@ -77,13 +76,14 @@ static func by_name(n: String) -> Array:
 static func me() -> Array:  # the voice that was chosen for the hero
 	return mine(int(G.s.get("voice", 0)), bool(G.s.get("look", {}).get("fem", false)))
 static func mine(i: int, f: bool) -> Array:
-	return [i * 3 % 47 if f else 47 + i * 3, 0.98, [1.0, 0.95, 1.03, 0.91][i % 4]]
+	return [i * 5 % 59 if f else 59 + i * 5 % 47, 1.0, 1.0]
 static func clean(t: String) -> String:
 	t = t.replace("\n", " ").replace("\t", " ").replace("◆", "").strip_edges()
 	var o: PackedStringArray = []
 	for w in t.split(" ", false):
 		o.append(w.to_lower() if w.length() > 2 and w == w.to_upper() and w != w.to_lower() else w)
 	return " ".join(o)
+static func tag(k: String) -> String: return ("pocket1|" + k).md5_text()  # lines made with older voices are not used again
 static func key(v: Array, text: String) -> String:
 	return "%d\t%.2f\t%.2f\t%s" % [v[0], v[1], v[2], clean(text)]
 func fetch(m: Actor, text: String, now := false, v := []) -> String:  # have a line made ready
@@ -92,7 +92,7 @@ func fetch(m: Actor, text: String, now := false, v := []) -> String:  # have a l
 	var s := key(v if not v.is_empty() else tone(m), text)
 	if clean(text).length() < 2:
 		return ""
-	var id := s.md5_text()
+	var id := tag(s)
 	if book.has(id): return "book:" + id
 	var f := dir + "/" + id + ".wav"
 	if FileAccess.file_exists(f) or (asked.has(f) and not now):
@@ -119,7 +119,7 @@ func say(m: Actor, text: String, weak := false, v := []) -> void:  # weak: a rem
 	if hero_t: near_.stop()  # your own words may finish first
 	else: hush()
 	rest = []
-	var id := key(v if not v.is_empty() else tone(m), text).md5_text()
+	var id := tag(key(v if not v.is_empty() else tone(m), text))
 	var p := parts(clean(text)) if not book.has(id) and not FileAccess.file_exists(dir + "/" + id + ".wav") else [text]
 	var f := fetch(m, p[0], true, v)
 	for i in range(1, p.size()): rest.append(fetch(m, p[i], false, v))

@@ -58,6 +58,7 @@ var tree_near := 300.0
 var sky_amb := Color.WHITE
 var ph_t := 0.0
 var cam_y := 0.0
+var ink: MeshInstance3D = null
 var fogc := Color.WHITE
 
 static func bin(n: String) -> PackedByteArray:
@@ -139,6 +140,29 @@ func set_quality() -> void:
 	env.ssr_enabled = q >= 3
 	env.ssil_enabled = q >= 3
 	env.ssil_intensity = 1.2
+	env.sdfgi_enabled = bool(G.cfg.get("rays", false))  # light that bounces, traced through a small copy of the world
+	env.sdfgi_use_occlusion = false
+	env.sdfgi_cascades = 5
+	env.sdfgi_min_cell_size = 0.3
+	env.sdfgi_energy = 1.15
+	env.sdfgi_read_sky_light = true
+	if env.sdfgi_enabled: env.ssr_enabled = true
+	var inky := bool(G.cfg.get("ink", true))
+	RenderingServer.global_shader_parameter_set("w_ink", 1.0 if inky else 0.0)
+	if ink == null:
+		ink = MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(2, 2)
+		ink.mesh = qm
+		var im := mat("ink")
+		im.render_priority = 100
+		ink.material_override = im
+		ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ink.custom_aabb = AABB(Vector3.ONE * -20000, Vector3.ONE * 40000)
+		add_child(ink)
+	ink.visible = inky
+	env.adjustment_saturation = 1.22 if inky else 1.05
+	env.adjustment_contrast = 1.1 if inky else 1.04
 	env.volumetric_fog_enabled = false
 	env.glow_enabled = q >= 1
 	sun.directional_shadow_max_distance = [70.0, 110.0, 160.0, 220.0][q]
@@ -545,8 +569,7 @@ func _sky() -> void:
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 2.2
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.05
-	env.adjustment_contrast = 1.04
+
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

@@ -5,4 +5,4 @@ shots/
 tools/voice/try/
 dl/
 tools/voice/out/
-tools/voice/Blend.exe
+tools/voice/*.exe
