@@ -85,9 +85,9 @@ void fragment(){
 		if(w_wet>0.05&&wn.y>0.9){ float pd=w_wet*smoothstep(0.50,0.62,vn2(wp.xz*0.55)*0.65+vn2(wp.xz*2.0)*0.2+(1.0-nr.a)*0.28); ro=mix(ro,0.05,pd); c*=1.0-0.45*pd; N=normalize(mix(N,normalize(NORMAL),pd)); W=normalize(mix(W,wn,pd)); }
 		if(w_snow>0.004){ float s=smoothstep(0.0,0.16,W.y*0.5+wn.y*0.5-0.78+(weather>0.5?0.30*smoothstep(0.2,0.45,wn.y):0.0)+w_snow*0.36+(vn2(wp.xz*1.7)-0.5)*0.22-(nr.a-0.5)*0.12)*smoothstep(0.0,0.3,w_snow); vec4 sn=texture(tex,vec3(wp.xz*0.4,4.0)); c=mix(c,sn.rgb*0.60,s); ro=mix(ro,0.7,s); me*=1.0-s; mt*=1.0-s; } }
 	NORMAL=N; float e=UV2.y>=0.0?UV2.y:-UV2.y*w_night;
-	ALBEDO=mix(c,flash.rgb,flash.a); METALLIC=me; ROUGHNESS=clamp(ro,0.05,1.0); SPECULAR=sp; AO=cav; AO_LIGHT_AFFECT=0.45;
+	ALBEDO=mix(c,flash.rgb,flash.a*0.55); METALLIC=me; ROUGHNESS=clamp(ro,0.05,1.0); SPECULAR=sp; AO=cav; AO_LIGHT_AFFECT=0.45;
 	vec3 V=normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz); vec3 am=hemi(W); IRRADIANCE=vec4(am+(w_sky*0.7+w_low)*pow(1.0-clamp(dot(N,VIEW),0.0,1.0),3.5)*(W.y*0.35+0.65)*(mt.y+mt.z*0.6+mt.w*0.8)*0.9,1.0);
 	if(outdoor<0.5||me>0.0) RADIANCE=vec4(hemi(reflect(-V,W))*mix(1.2,0.9,ro)*(outdoor<0.5?1.6:1.15),outdoor<0.5?1.0:0.35);
-	EMISSION=c*e*(e>0.0?1.15:1.0)+flash.rgb*flash.a*0.5;
+	EMISSION=c*e*(e>0.0?1.15:1.0)+flash.rgb*flash.a*0.14;
 	sh.w=self*(outdoor>0.5?clouds(wp):1.0); sh.xyz=(VIEW_MATRIX*vec4(hair,0.0)).xyz+1e-5; }
 }

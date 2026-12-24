@@ -24,5 +24,5 @@ void vertex(){
 }
 void fragment(){ vec4 t=texture(tex,vec3(UV,lay)); if(t.a<0.12) discard; ALPHA=t.a; ALPHA_SCISSOR_THRESHOLD=0.38; ALPHA_ANTIALIASING_EDGE=0.30; ALPHA_TEXTURE_COORDINATE=UV*512.0;
 	vec3 c=t.rgb*tint; if(lay==46.0) c*=w_season; c*=mix(0.42,1.28,hh); c=mix(c,vec3(0.82,0.86,0.92),w_snow*(0.35+0.5*hh)); c*=1.0-0.25*w_wet;
-	ALBEDO=c; ROUGHNESS=mix(0.62,0.35,w_wet); SPECULAR=0.22*hh; vec3 N=normalize((VIEW_MATRIX*vec4(gn,0.0)).xyz); NORMAL=N; AO=mix(0.45,1.0,hh); AO_LIGHT_AFFECT=0.5;
+	ALBEDO=c*0.82; ROUGHNESS=mix(0.62,0.35,w_wet); SPECULAR=0.22*hh; vec3 N=normalize((VIEW_MATRIX*vec4(gn,0.0)).xyz); NORMAL=N; AO=mix(0.45,1.0,hh); AO_LIGHT_AFFECT=0.5;
 	mt=vec4(0.75*hh,0.0,0.0,0.0); sh=vec4(0.0,1.0,0.0,clouds(wp)); IRRADIANCE=vec4(hemi(gn),1.0); }

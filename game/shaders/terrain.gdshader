@@ -45,7 +45,7 @@ void fragment(){
 	if(sum>0.0){ c/=sum; n/=sum; ro/=sum; hh/=sum; lava/=sum; ice/=sum; }
 	vec3 N=normalize(G+vec3(n.x,0.0,n.y)*0.95*(1.0-far*0.75));
 	// large soft hills and hollows of the colour, dry and lush places
-	float big=fb(p*0.0009,0.0), mid=fb(p*0.0071+0.3,0.0); c*=0.70+0.42*big+0.26*mid; c=mix(c,c*vec3(1.13,1.03,0.80),smoothstep(0.45,0.7,mid)*0.6);
+	float big=fb(p*0.0009,0.0), mid=fb(p*0.0071+0.3,0.0); c*=0.56+0.38*big+0.24*mid; c=mix(c,c*vec3(1.13,1.03,0.80),smoothstep(0.45,0.7,mid)*0.6);
 	if(cl>0.005){
 		vec3 tw=pow(abs(G),vec3(3.0))+1e-4; tw.y*=0.5; tw/=tw.x+tw.y+tw.z; float s=0.19; vec3 q=wp*s; q.y+=(fb(p*0.004,0.0)-0.5)*1.6; vec3 qx=dFdx(wp)*s, qy=dFdy(wp)*s; float l=rock;
 		vec3 a=textureGrad(tex,vec3(q.zy*vec2(1.0,-1.0),l),qx.zy,qy.zy).rgb*tw.x+textureGrad(tex,vec3(q.xy*vec2(1.0,-1.0),l),qx.xy,qy.xy).rgb*tw.z; if(tw.y>0.02) a+=textureGrad(tex,vec3(q.xz,l),qx.xz,qy.xz).rgb*tw.y; else a/=1.0-tw.y;

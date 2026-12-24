@@ -12,6 +12,7 @@
 - Tests: `--qa=looks` (env SET, PICK; `TAG=a` for a second copy at once), `--qa=sets` (speed of each set, R=1920x1080, PICK=0,2,4), `tools/shade.sh`, `tools/grid.ps1` (run it from the PowerShell tool). Text edits: `tools/rep.pl < patch`. No python here.
 
 ## Next
-1. Speed: High at 1080p gave 47 in the big city (probably the processor, Low gave 43), 63 at a camp. Goal 60.
-2. Tests `fly`, `dungeon`, `mouth`, `fight`, `ui`, `maker`, `save`, `menu`, `magic`; look at the pictures. Flying must stay exactly as it is.
+1. Speed is good: High at 1080p gives 75 in the big city and 68 at a camp (`--qa=cost`). `fight` and `magic` pictures looked at: good.
+2. Tests still to run: `fly`, `dungeon`, `mouth`, `ui`, `maker`, `save`, `menu`, `quest1`, `old`; look at the pictures. Flying must stay exactly as it is.
 3. `qax.sh`, `project.godot`, `export_presets.cfg`, version 0.7.0; new files packed, server build leaves them out. Merge `main`. Then exe, pack, ZIP, icon, upload, memory, report.
+4. Release plan: build in `ashen-realms-next/dist`, copy `voice`, `GUIDE.txt`, `README.txt`, `SERVER-GUIDE.txt` from `../ashen-realms/dist/AshenRealms-0.6.1`, test the exe with `qax.sh`, then copy the folder, ZIP and ico into `../ashen-realms/dist`, desktop icon pointing there. `publish.sh` pushes `main`: from this worktree push `HEAD:main` instead. `main` had no new commits at 18:05.
