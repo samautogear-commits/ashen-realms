@@ -22,7 +22,7 @@ var faces := PackedVector3Array()
 var src := {}  # the sculpture a person is cut from
 func set_mat(l: int, t := Color.WHITE, g := 0.0, tile := 2.0) -> Geo:
 	layer = l
-	tint = t
+	tint = Color(t.r, t.g, t.b)  # a colour times a number also fades: only a trodden edge may do that
 	glow = g
 	ts = tile
 	return self

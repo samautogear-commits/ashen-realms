@@ -200,7 +200,7 @@ static func build(s: Site) -> void:
 			one.call("guard", 5.0, 5.8, "talk", Vector3(5, 0, 4))
 	g.xf = Transform3D.IDENTITY
 	s.d.xf = Transform3D.IDENTITY
-	if s.homes.is_empty(): s.homes.append({"kind": "home", "out": P.call(-6.0, -7.0) if p.sub != "camp" else P.call(cos(0.6) * 6.6, sin(0.6) * 6.6), "key": "w%d" % p.id, "name": p.name})
+	if s.homes.is_empty(): s.homes.append({"kind": "home", "out": {"wood": P.call(-4.0, -4.2), "flock": P.call(-8.5, -5.4), "pedlar": P.call(-2.6, -3.0), "watch": P.call(-2.6, 5.0)}.get(p.sub, P.call(cos(0.6) * 4.8, sin(0.6) * 4.8)), "key": "w%d" % p.id, "name": p.name})
 	for i in 14:  # stones, tufts and clods all round, so that nothing ends in a line
 		var a := r.randf() * TAU
 		var q: Vector3 = P.call(cos(a) * r.randf_range(9, 17), sin(a) * r.randf_range(9, 17))
