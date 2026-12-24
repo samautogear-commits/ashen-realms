@@ -464,12 +464,13 @@ func _beast(g: Geo) -> void:
 	var ts := maxf(0.5, L * 0.35)
 	var gl: float = look.get("glow", 0.0)
 	var sn: float = look.get("snout", 0.2)
+	var nod: float = look.get("nod", 0.0)
 	g.set_mat(la, c, gl, ts)
 	_t(g, [[Vector3(0, h + 0.02, hl), fat * 0.5, fat * 0.55, b.body], [Vector3(0, h, hl * 0.72), fat * 0.9, fat * 1.0, b.body], [Vector3(0, h - 0.01, hl * 0.2), fat * 0.88, fat * 0.92, b.body, b.chest, 0.5], [Vector3(0, h - 0.02, -hl * 0.35), fat * 1.05, fat * 1.2, b.chest], [Vector3(0, h + 0.03, -hl * 0.75), fat * 0.8, fat * 0.95, b.chest, b.n1, 0.5], [rest[b.n1] + Vector3(0, 0.02, -0.03), fat * 0.62 * nt, fat * 0.7 * nt, b.n1], [rest[b.n2], fat * 0.45 * nt, fat * 0.5 * nt, b.n1, b.n2, 0.6], [rest[b.head] + Vector3(0, 0, 0.02), hs * 0.75 * nt, hs * 0.75 * nt, b.n2, b.head, 0.6]], 9)
 	var hp := rest[b.head]
-	_t(g, [[hp + Vector3(0, 0.02, 0.05) * 1.0, hs * 0.7, hs * 0.7, b.head], [hp + Vector3(0, hs * 0.2, -hs * 0.7), hs * 0.95, hs * 0.85, b.head], [hp + Vector3(0, hs * 0.05, -hs * 1.6), hs * 0.6, hs * 0.5, b.head], [hp + Vector3(0, -hs * 0.05, -hs * 1.5 - sn), hs * 0.4, hs * 0.3, b.head]], 8)
+	_t(g, [[hp + Vector3(0, 0.02, 0.05) * 1.0, hs * 0.7, hs * 0.7, b.head], [hp + Vector3(0, hs * 0.2, -hs * 0.7), hs * 0.95, hs * 0.85, b.head], [hp + Vector3(0, hs * 0.05 - nod * hs * 0.9, -hs * 1.6), hs * 0.6, hs * 0.5, b.head], [hp + Vector3(0, -hs * 0.05 - nod * (hs * 0.8 + sn), -hs * 1.5 - sn), hs * 0.4, hs * 0.3, b.head]], 8)
 	g.set_mat(la, c * 0.8, gl, ts)
-	_t(g, [[hp + Vector3(0, -hs * 0.5, -hs * 0.5), hs * 0.5, hs * 0.25, b.jaw], [hp + Vector3(0, -hs * 0.45, -hs * 1.4 - sn * 0.85), hs * 0.32, hs * 0.14, b.jaw]], 6)
+	_t(g, [[hp + Vector3(0, -hs * 0.5, -hs * 0.5), hs * 0.5, hs * 0.25, b.jaw], [hp + Vector3(0, -hs * 0.45 - nod * (hs * 0.75 + sn * 0.85), -hs * 1.4 - sn * 0.85), hs * 0.32, hs * 0.14, b.jaw]], 6)
 	g.set_mat(34, Color.WHITE, 0, 0.3)
 	if look.get("teeth", true):
 		for i in 4:
@@ -502,12 +503,13 @@ func _beast(g: Geo) -> void:
 				_t(g, [[Vector3(rest[e].x + (i - 1) * lt * 0.7, lt * 0.4, rest[e].z - lt * 1.6), lt * 0.25, lt * 0.25, e], [Vector3(rest[e].x + (i - 1) * lt * 0.8, 0, rest[e].z - lt * 2.8), 0.003, 0.003, e]], 4)
 	var tl: float = look.get("tlen", 0.5)
 	var tw: float = look.get("tw", 0.05)
-	g.set_mat(la, c, gl, ts)
+	g.set_mat(la if not look.get("hoof", false) else 37, c if not look.get("hoof", false) else c * 0.4, gl, ts)
 	_t(g, [[rest[b.t1] - Vector3(0, 0, 0.1), tw * 1.3, tw * 1.3, b.body, b.t1, 0.5], [rest[b.t2], tw * 0.95, tw * 0.95, b.t1, b.t2, 0.5], [rest[b.t3], tw * 0.65, tw * 0.65, b.t2, b.t3, 0.5], [rest[b.t3] + Vector3(0, -0.05, tl * 0.4), tw * 0.12, tw * 0.12, b.t3]], 7)
 	if look.get("mane", 0.0) > 0:
-		g.set_mat(37, c * 0.55, 0, 0.5)
-		for i in 7:
-			var u := i / 6.0
+		g.set_mat(37, c * (0.4 if nod > 0 else 0.55), 0, 0.5)
+		var mn := 13 if nod > 0 else 7
+		for i in mn:
+			var u := i / float(mn - 1)
 			var p := rest[b.n1].lerp(hp, u) + Vector3(0, fat * 0.55 * (1 - u * 0.35), 0.04)
 			_t(g, [[p, 0.03, 0.08, b.n1 if u < 0.4 else b.n2], [p + Vector3(0, look.mane, 0.05), 0.006, 0.03, b.n1 if u < 0.4 else b.n2]], 4)
 	if look.get("spines", 0.0) > 0:

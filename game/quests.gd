@@ -61,7 +61,7 @@ static func cur(q: Dictionary) -> Dictionary:
 static func at(s: Dictionary) -> Vector3:
 	if s.get("t", "") == "talk":  # lead to the person, if they are out and about
 		for a in G.actors:
-			if a is Mob and not a.gone and a.npc.get("place", -1) == s.place and String(a.npc.role).trim_suffix("_in") == s.who and (not s.has("npc") or s.npc == a.npc.id):
+			if a is Mob and not a.gone and a.npc.get("place", -1) == s.place and String(a.npc.role).trim_suffix("_in") == s.who and (not s.has("npc") or s.npc == a.npc.id) and (not s.has("k") or s.k == a.npc.get("k", -1)):
 				return a.global_position
 	if s.get("t", "") == "talk" and not G.inside:  # lead to the right door once the town is near
 		var st: Site = G.world.sites.get(int(s.place))
@@ -98,6 +98,8 @@ static func finish(q: Dictionary) -> void:
 	G.sfx("level", Vector3.INF, -3, 0.8)
 	if G.s.track == q.id:
 		G.s.track = ""
+	Plight.ended(q)
+	Learn.done(q)
 	for a: Dictionary in G.s.allies:
 		a.like = a.get("like", 0) + 4
 	if q.has("fac"):
@@ -188,7 +190,7 @@ static func on(ev: String, x: Variant) -> void:
 static func talk_stage(n: Dictionary) -> Dictionary:  # quest waiting on this person
 	for q: Dictionary in G.s.q.values():
 		var s := cur(q)
-		if s.get("t", "") == "talk" and s.place == n.get("place", -1) and s.who == String(n.role).trim_suffix("_in") and (not s.has("npc") or s.npc == n.id):
+		if s.get("t", "") == "talk" and s.place == n.get("place", -1) and s.who == String(n.role).trim_suffix("_in") and (not s.has("npc") or s.npc == n.id) and (not s.has("k") or s.k == n.get("k", -1)):
 			return q
 	return {}
 static func side(at_: Vector3, r: RandomNumberGenerator, o := {}) -> Dictionary:  # one generated job

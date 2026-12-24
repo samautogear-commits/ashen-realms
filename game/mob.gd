@@ -196,6 +196,7 @@ func rouse(f: Actor, spread := true) -> void:
 func hurt_by(f: Actor, _dm: float) -> void:
 	if fx.has("calm"):
 		fx.erase("calm")
+	if has_meta("spar"): return
 	if f and is_instance_valid(f) and f != self:
 		if npc.has("role") and f == G.player and ally.is_empty():
 			G.game.crime("assault", 40, self)
@@ -871,6 +872,24 @@ func _npc(dt: float) -> Vector3:
 			return Vector3.ZERO
 		face(v, dt)
 		return _dir(pl.global_position) * 4.6
+	if npc.role in ["needy", "driver", "ostler"]:  # out in the open, looking about for somebody
+		var w := (npc.post as Vector3) - global_position
+		w.y = 0
+		if w.length() > 1.2:
+			face(w, dt, 4)
+			return w.normalized() * 1.5
+		var open_: bool = npc.role != "needy" or get_meta("mk", 0) > 0
+		if v.length() < (16.0 if open_ else 5.0):
+			face(v, dt, 4)
+			rig.talk = open_ and npc.role == "needy" and v.length() > 3.4
+			if open_ and v.length() > 3.4 and v.length() < 15 and said <= 0:
+				said = G.rng.randf_range(14, 24)
+				G.ui.bark(self, G.pick(Plight.CALL) if npc.role == "needy" else "Wagon! Dry seats, honest prices!" if npc.role == "driver" else "Horses! Good legs, all four of them!")
+		else:
+			var u := float(npc.get("yaw", 0.0)) + sin(Time.get_ticks_msec() * 0.0006 + uid) * 1.1
+			rotation.y = lerp_angle(rotation.y, u, minf(1.0, dt * 2.5))
+			rig.talk = open_ and npc.role == "needy" and fmod(Time.get_ticks_msec() * 0.001 + uid * 1.7, 9.0) < 3.0
+		return Vector3.ZERO
 	if npc.has("fix"):  # inside, at a counter or a table
 		rig.sit = npc.role == "patron"
 		if v.length() < 4 and not rig.sit:

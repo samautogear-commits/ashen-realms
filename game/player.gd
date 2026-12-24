@@ -21,6 +21,7 @@ var air := false
 var fall_v := 0.0
 var swim := false
 var mount: Rig
+var cart: Buggy  # sitting on a hired wagon
 var mkind := ""
 var fov := 75.0
 var st := {}
@@ -238,7 +239,7 @@ func _process(dt: float) -> void:
 		var bb := sin(bob) * 0.025
 		cam.global_transform = Transform3D(b, o + Vector3(0, bb, 0) + b * (sh * 0.5))
 	else:
-		var ds := dist + (2.2 if mount else 0.0) + (12.0 if fly else 0.0) + (minf(velocity.length() * 0.012, 5.0) if soar else 0.0) + (3.5 if G.ui.boss and is_instance_valid(G.ui.boss) and G.ui.boss.tall > 3.2 else 0.0)
+		var ds := dist + (2.2 if mount or cart else 0.0) + (12.0 if fly else 0.0) + (minf(velocity.length() * 0.012, 5.0) if soar else 0.0) + (3.5 if G.ui.boss and is_instance_valid(G.ui.boss) and G.ui.boss.tall > 3.2 else 0.0)
 		var side := 0.55 if not mount else 0.0
 		if draw > 0:
 			ds = 2.2
@@ -268,6 +269,7 @@ func _process(dt: float) -> void:
 		r.swim = swim
 		r.soar = soar
 		r.ride = mount != null and r == rig
+		r.sit = cart != null and r == rig
 		r.speed = Vector2(velocity.x, velocity.z).length() if not mount else 0.0
 	if mount:
 		rig.position.y = lerpf(rig.position.y, 1.05 if mkind != "wing" else 2.5, 0.3)
@@ -301,6 +303,18 @@ func _physics_process(dt: float) -> void:
 	tick_fx(dt)
 	if dead:
 		return
+	if cart:
+		if not is_instance_valid(cart): cart = null
+		else:
+			var t := cart.seat()
+			global_position = t.origin
+			velocity = Vector3.ZERO
+			safe = 1.0
+			yaw += wrapf(cart.global_rotation.y - rotation.y, -PI, PI) if cart.t > 0.1 else 0.0
+			rotation.y = cart.global_rotation.y
+			if Input.is_action_just_pressed("interact") and cart.t > 0.5: cart.t = 99.0
+			if Input.is_action_just_pressed("view"): third = not third
+			return
 	var ui: bool = G.ui.open_win or G.game.cut > 0
 	var iv := Vector2.ZERO if ui else Input.get_vector("left", "right", "fwd", "back")
 	if not ui:
@@ -796,7 +810,7 @@ func ride() -> void:
 		G.say("You cannot call a mount here.")
 		return
 	if G.s.mounts.is_empty():
-		G.say("You do not own a mount. Horses are sold in every town square.")
+		G.say("You do not own a mount. The horse dealer stands by the stable in every town.")
 		return
 	mkind = G.s.mount if G.s.mount in G.s.mounts else G.s.mounts[0]
 	mount = Rig.new()

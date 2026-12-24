@@ -500,7 +500,8 @@ static func castle(s: Site) -> void:
 	g.xf = Transform3D.IDENTITY
 	s.spots.append({"pos": base * Vector3(0, 1.6, dz + 0.2), "label": "Enter the keep", "kind": "door", "itype": "fort", "key": "p%d_k" % s.place.id, "name": s.place.name, "lv": s.place.lv, "out": base * Vector3(0, 0.3, dz + 3.0), "yaw": yaw, "region": s.place.region, "who": s.place.sub})
 	s.chests.append([base * Vector3(-R * 0.4, 0, R * 0.5), yaw + PI])
-	Burg._stable(s, base * Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-R * 0.66, 0, R * 0.22)), s.r)
+	s.horses = base * Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-R * 0.66, 0, R * 0.22))
+	Burg._stable(s, s.horses, s.r)
 	for i in 3:
 		Kit.at(g, base * Vector3(R * 0.55, 0, R * (0.12 + i * 0.09)), yaw - PI / 2)
 		if i % 2 == 0: Burg.target(g)

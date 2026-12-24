@@ -498,6 +498,8 @@ static func book() -> Array:  # everything that is said in the campaign, with th
 		var q := Quests.main(i) if NEXT.has(i) or i == 23 else {}
 		if not q.is_empty(): qs.append(q)
 	for k: String in ["fangs", "iron", "flame", "oil", "star", "name", "cog", "st1", "st5", "st7", "st8"]: qs.append(Saga.sub(k))
+	for x: Array in Plight.book(): put.call(x[0], x[1])
+	for t: String in Learn.HELLO + Learn.BYE + [Learn.QUICK] + Learn.ORDER.map(func(k: String) -> String: return Learn.S[k][2]): put.call(Voice.CAST[Learn.WHO], t)
 	for q: Dictionary in qs:
 		for s: Dictionary in q.stages:
 			if not s.has("say"): continue

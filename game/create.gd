@@ -91,9 +91,14 @@ static func gear(c: Dictionary) -> Dictionary:
 		e[s] = Items.armor(s, m)
 		e[s].tint = w[s]
 	if w.cape != null: e.cape = w.cape
+	if c.get("guard", false): return guard()
 	for k: String in Player.BG[c.bg][1]:
 		if Items.WT.has(k) and not e.has("weapon"): e.weapon = Items.weapon(k, "Iron")
 		elif k == "shield": e.shield = Items.armor("shield", "Iron")
+	return e
+static func guard() -> Dictionary:  # what the watch of the keep wears
+	var e := {"cape": Sites.CREST[3], "weapon": Items.weapon("sword", "Steel")}
+	for s: String in ["chest", "legs", "feet", "head", "hands", "shield"]: e[s] = Items.armor(s, "Steel")
 	return e
 static var tab := "People"
 static var turn := 0.25
@@ -123,8 +128,14 @@ static func open(u: UI) -> void:
 	var row := u.hbox()
 	v.add_child(row)
 	for q: Array in [["Back", u.chars_menu if u.online_new else u.main_menu], ["Surprise me", func() -> void:
+		var first: bool = not G.cfg.get("surprised", false)  # the very first time, and never again
 		u.cc = random(u.cc)
-		open(u)], ["Begin", u.begin]]:
+		if first:
+			u.cc.guard = true
+			G.cfg.surprised = true
+			G.game.apply_cfg()
+		open(u)
+		if first: u.toast("Lucky you! The armour of the keep guard. This happens only once.", Color(1, 0.86, 0.5))], ["Begin", u.begin]]:
 		var b := u.btn(q[0], q[1])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)

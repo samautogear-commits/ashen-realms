@@ -572,6 +572,7 @@ func cc_look() -> Dictionary:
 
 func begin() -> void:
 	var o := {"name": cc.name.strip_edges() if cc.name.strip_edges() != "" else "Traveller", "race": cc.race, "bg": cc.bg, "look": cc_look(), "voice": cc.voice, "wear": Create.wear(cc)}
+	if cc.get("guard", false): o.luck = 1
 	if online_new:
 		again = create
 		G.game.make_hero(o)
@@ -584,6 +585,7 @@ func begin() -> void:
 # ---------- the tabbed book ----------
 const TABS := [["inv", "Inventory"], ["magic", "Spells"], ["skills", "Skills"], ["map", "Map"], ["journal", "Journal"], ["char", "Character"]]
 func open_tab(t: String) -> void:
+	Learn.opened.call_deferred(t)
 	tab = t
 	var v := window(Vector2(1280, 800))
 	var row := hbox(6)
@@ -1194,6 +1196,9 @@ func talk(m: Mob) -> void:
 		_ally(m)
 		return
 	if not G.s.mem.has(n.id): G.s.mem[n.id] = {"met": 0, "disp": 0}
+	if n.role == "needy" and Quests.talk_stage(n).is_empty():
+		Plight.talk(m)
+		return
 	var mem: Dictionary = G.s.mem[n.id]
 	if mem.disp < -60:
 		say_win(m, "I have nothing to say to you.", [["Leave", close]])
@@ -1201,6 +1206,11 @@ func talk(m: Mob) -> void:
 	var q := Quests.talk_stage(n)
 	if not q.is_empty():
 		var s := Quests.cur(q)
+		if q.id == "learn" and q.st == 0:
+			say_win(m, s.say[0], [["Who are you?", func() -> void: say_win(m, s.say[1], [["Yes. Show me everything.", func() -> void:
+				close()
+				Quests.advance(q)], ["I know how to do all that. Where do I go?", func() -> void: Learn.leave(m)]])]])
+			return
 		if s.get("opts", []).is_empty():
 			convo(m, s.say, func() -> void:
 				close()
@@ -1233,7 +1243,21 @@ func talk(m: Mob) -> void:
 		"priest": hi = "The light finds everyone eventually."
 		"guildmaster": hi = Quests.FTXT[Quests.FAC[n.region]][0]
 		"pedlar": hi = "Mind the wheel. Rare goods, honest dirt."
+		"driver": hi = ["Climb up. She pulls to the left, so I lean to the right.", "Dry seats, a clean blanket, and I only sing if you ask me.", "Where to? If there is a road, I know somebody who fell off it."][hs % 3]
+		"ostler": hi = ["Look at those legs. The horse, not me.", "Every one of them is honest. I am a horse dealer, so take that as you like.", "Let them smell your hand first. That is manners."][hs % 3]
+		"veteran": hi = "Still in one piece? Good. That is most of it."
 	var o: Array = []
+	if n.role == "veteran" and Learn.active(): o.append(["I know the rest already. Where do I go?", func() -> void: Learn.leave(m)])
+	if n.role == "driver": o.append(["Take me somewhere.", func() -> void: carriage(m)])
+	if n.role == "ostler": o.append(["Show me your horses.", horses])
+	if n.role == "guard" and not G.on or n.role == "guard" and not m.remote: o.append(["Fancy a friendly fight? Just for sport.", func() -> void:
+		if G.s.bounty > 0:
+			say_win(m, "With you? There is a price on your head. Settle that first.", [["Fair.", close]])
+			return
+		var F := func(k: int) -> Callable: return func() -> void:
+			close()
+			G.game.spar(m, k)
+		say_win(m, ["Ha! I was hoping somebody would ask. My feet have gone to sleep. How hard shall I hit?", "A friendly fight? Finally. Nobody dies, nobody tells the captain. How do you want it?", "With pleasure. Swords, manners, and no biting. How hard?"][hs % 3], [["Go easy on me.", F.call(0)], ["A fair fight.", F.call(1)], ["Show me everything you have.", F.call(2)], ["Another time.", close]])])
 	var tale := Tales.offer(n)
 	if not tale.is_empty():
 		o.append(["You look as if something is on your mind.   ◆ %s" % tale.n, func() -> void:
@@ -1300,7 +1324,7 @@ func talk(m: Mob) -> void:
 			G.s.gold -= c
 			close()
 			G.game.learn(Magic.random_spell(G.s.lv + 2, G.rng))])
-	if n.role not in ["guard", "ruler", "survivor", "pedlar", "guildmaster"]:
+	if n.role not in ["guard", "ruler", "survivor", "pedlar", "guildmaster", "driver", "ostler", "veteran"]:
 		var k := "job_" + String(n.id)
 		if int(G.s.flags.get(k, -9)) + 3 <= G.day(): o.append(["Do you need help with anything?", func() -> void:
 			var qq := Quests.side(m.global_position if not G.inside else G.game.stack[0].out, G.rng, {"npc": n.id})
@@ -1325,6 +1349,7 @@ func talk(m: Mob) -> void:
 
 func _news(m: Mob) -> String:
 	var a: Array = [G.pick(RUMOR)]
+	for t: Dictionary in Tales.open_at(int(m.npc.get("place", -1))): a.append("The %s has something on their mind. You can see it from across the street. Ask about it." % Tales.ROLE.get(t.who, t.who))
 	if G.s.flags.has("crown"): a.append("Goldenreach has bent the knee to Aldermere. My cousin there spits when he says it.")
 	if G.s.flags.has("free"): a.append("The Free Cities march beside the Queen, not behind her. There will be trouble over that. Later.")
 	if G.s.flags.has("notes"): a.append("The healers have something new for the grey fever. Nobody will say where it came from.")
@@ -1456,24 +1481,34 @@ func board(id: int) -> void:
 			Quests.start(q)))
 	v.add_child(btn("Close", close))
 
-func carriage() -> void:
+func carriage(m: Mob = null) -> void:
 	tab = "carriage"
-	var v := window(Vector2(620, 660), "Where to?")
+	var from: int = int(m.npc.place) if m else -1
+	var v := window(Vector2(660, 680), "Where to?")
 	var l := vbox(4)
 	v.add_child(scroll(l))
-	var ps: Array = G.world.places.filter(func(p: Dictionary) -> bool: return p.type == "city" and p.sub != "under")
-	for p: Dictionary in ps:
-		var c := 15 + int(G.player.global_position.distance_to(p.pos) / 90.0)
-		l.add_child(btn("%s, %s     %d gold" % [p.name, G.REG[p.region], c], func() -> void:
-			G.s.gold -= c
-			close()
-			G.game.travel(G.game.gate(p), G.player.global_position.distance_to(p.pos) / 1400.0), G.s.gold >= c, CREAM, true))
+	var me := G.player.global_position
+	var nearer := func(a: Dictionary, b: Dictionary) -> bool: return a.pos.distance_squared_to(me) < b.pos.distance_squared_to(me)
+	var ps: Array = G.world.places.filter(func(p: Dictionary) -> bool: return p.type in ["town", "castle"] and p.sub != "under" and p.id != from)
+	ps.sort_custom(nearer)
+	ps.resize(mini(ps.size(), 8))
+	var cs: Array = G.world.places.filter(func(p: Dictionary) -> bool: return p.type == "city" and p.sub != "under" and p.id != from)
+	cs.sort_custom(nearer)
+	for q: Array in [["Near here", ps], ["The great cities", cs]]:
+		l.add_child(label(q[0], 24, GOLD, true))
+		for p: Dictionary in q[1]:
+			var c := 4 + int(me.distance_to(p.pos) / 120.0)
+			l.add_child(btn("%s, %s     %d gold" % [p.name, G.REG[p.region], c], func() -> void:
+				G.s.gold -= c
+				close()
+				if m: G.game.hire(m, p)
+				else: G.game.travel(G.game.gate(p), me.distance_to(p.pos) / 1400.0), G.s.gold >= c, CREAM, true))
 	v.add_child(btn("Not today", close))
 
 func horses() -> void:
 	tab = "horse"
 	var v := window(Vector2(520, 460), "Stable")
-	for a: Array in [["bay", "Bay horse", 250], ["grey", "Grey horse", 320], ["black", "Black horse", 400], ["gold", "Golden horse", 650], ["elk", "Great elk", 1100]]:
+	for a: Array in [["bay", "Bay horse", 120], ["grey", "Grey horse", 240], ["black", "Black horse", 380], ["gold", "Golden horse", 650], ["elk", "Great elk", 1100]]:
 		var own: bool = a[0] in G.s.mounts
 		v.add_child(btn("%s     %s" % [a[1], "owned" if own else "%d gold" % a[2]], func() -> void:
 			G.s.gold -= a[2]
@@ -2216,7 +2251,7 @@ class Hud extends Control:
 		var p := G.player
 		var show: bool = is_instance_valid(p) and G.game.playing and (not ui.open_win or ui.tab == "")
 		for n: String in st3:
-			if not show or n == "boss" and not is_instance_valid(ui.boss) or n == "quest" and G.s.q.get(G.s.track, {}).is_empty(): st3[n][0].visible = false
+			if not show or n == "boss" and not is_instance_valid(ui.boss) or n == "keys" and (ui.open_win or not Learn.S.has(Learn.now())) or n == "quest" and G.s.q.get(G.s.track, {}).is_empty(): st3[n][0].visible = false
 	func _slab(g: Geo, a: Vector3, b: Vector3, z := 0.0, l := 16) -> void:  # cut stone with a gilded lip
 		var c := (a + b) * 0.5
 		var w := absf(b.x - a.x)
@@ -2329,7 +2364,31 @@ class Hud extends Control:
 			for i in 6: draw_rect(Rect2(i * 14, i * 14, W - i * 28, H - i * 28), Color(0.6, 0.03, 0.02, a * (1 - i / 6.0)), false, 16)
 		_barks(p)
 		if not ui.open_win or ui.tab == "": _core(p, W, H)
+		if not ui.open_win: _keys(W, H)
 		_msgs(W, H)
+	func _keys(W: float, H: float) -> void:  # the first level: big stone keys that say what to press
+		var k := Learn.now()
+		if not Learn.S.has(k): return
+		var K: Array = Learn.S[k][0]
+		var w := 0.0
+		for t: String in K: w += maxf(64, 26 + t.length() * 15) + 10
+		var e := _st("keys", Rect2(W * 0.5 - 260, H - 322, 520, 100), k)
+		if e[1]:
+			var a: Stage = e[0]
+			var x := 260 - w * 0.5
+			for t: String in K:
+				var kw := maxf(64, 26 + t.length() * 15)
+				var g := Geo.new()
+				g.solid = false
+				_slab(g, a.at(Vector2(x, 14)), a.at(Vector2(x + kw, 78)), 0.0)
+				a._mi(g, a.board)
+				var m := MeshInstance3D.new()
+				m.mesh = Stage.text(t, 26 if t.length() < 3 else 20)
+				m.material_override = Stage.paint(UI.CREAM)
+				m.position = a.at(Vector2(x + kw * 0.5, 46)) + Vector3(0, 0, 0.02)
+				a.board.add_child(m)
+				x += kw + 10
+		txt(Learn.S[k][1], Vector2(W * 0.5, H - 216), 24, Color(1, 0.88, 0.6), true)
 	func _core(p: Player, W: float, H: float) -> void:
 		# bars
 		hp_l = maxf(p.hp / p.mhp, hp_l - get_process_delta_time() * 0.35)
@@ -2509,6 +2568,16 @@ class Hud extends Control:
 			if d > 480 or pl.sub == "under": continue
 			var q: float = place.call(atan2(-v.x, -v.z))
 			if q > 0: draw_circle(Vector2(q, 66), 5.0 - d / 160.0, UI.GOLD if G.s.disc.has(str(pl.id)) else Color(0.7, 0.7, 0.7, 0.8))
+		for ma in G.actors:  # people who need somebody
+			if ma is Mob and ma.get_meta("mk", 0) > 0 and not ma.gone:
+				var v: Vector3 = ma.global_position - me
+				var d := Vector2(v.x, v.z).length()
+				if d > 130: continue
+				var q: float = place.call(atan2(-v.x, -v.z))
+				if q < 0: continue
+				var r := 7.0 - d / 45.0
+				draw_colored_polygon(PackedVector2Array([Vector2(q, 66 - r - 1), Vector2(q + r, 66), Vector2(q, 66 + r + 1), Vector2(q - r, 66)]), Color(0.1, 0.06, 0.02))
+				draw_colored_polygon(PackedVector2Array([Vector2(q, 67 - r), Vector2(q + r - 1.4, 66), Vector2(q, 65 + r), Vector2(q - r + 1.4, 66)]), Color(1, 0.8, 0.3) if ma.get_meta("mk") == 1 else Color(0.55, 0.85, 1))
 		var tq: Dictionary = G.s.q.get(G.s.track, {})
 		if not tq.is_empty():
 			var at := Quests.at(Quests.cur(tq))
@@ -2573,13 +2642,16 @@ class Hud extends Control:
 			if not a is Mob or a == ui.boss or a.dead: continue
 			var m: Mob = a
 			var d := m.global_position.distance_to(p.global_position)
-			if d > 26: continue
+			if m.npc.has("role") and d < 130 and (Engine.get_process_frames() + m.uid) % 40 == 0:  # who wants something from you: 2 your quest, 1 a new one
+				m.set_meta("mk", 0 if m.gone or m.foe != null else 2 if not Quests.talk_stage(m.npc).is_empty() else 1 if Plight.open(m.npc) or not Tales.offer(m.npc).is_empty() else 0)
+			var mk: int = m.get_meta("mk", 0)
+			if d > (26 if mk == 0 else 110): continue
 			var at := m.global_position + Vector3(0, m.tall + 0.35, 0)
 			if p.cam.is_position_behind(at): continue
 			var s := p.cam.unproject_position(at)
 			if m.npc.has("role") and not m.gone and m.foe == null:
-				var due := not Quests.talk_stage(m.npc).is_empty()
-				if due or not Tales.offer(m.npc).is_empty():
+				var due := mk == 2
+				if mk > 0:
 					var t := Time.get_ticks_msec() * 0.003
 					var c := s + Vector2(0, -20 + sin(t) * 3)
 					var w := 9.0 * absf(cos(t * 0.6)) + 2.0

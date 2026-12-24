@@ -828,10 +828,5 @@ func _hollow() -> void:
 	Kit.at(g, town.pos, 0)
 	Kit.statue(g, 41, 2.4)
 	g.xf = Transform3D.IDENTITY
-	town.spots.append({"pos": town.pos + Vector3(4, 1.4, 4), "label": "Read notice board", "kind": "board", "id": src.place})
-	Kit.at(g, town.pos + Vector3(4, 0, 4), 0)
-	g.set_mat(17)
-	g.box(Vector3(0, 1.4, 0), Vector3(1.7, 1.2, 0.1))
-	g.box(Vector3(0, 0.6, 0), Vector3(0.2, 1.2, 0.1))
-	g.xf = Transform3D.IDENTITY
+
 	spots.append_array(town.spots)

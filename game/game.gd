@@ -132,23 +132,32 @@ func make_hero(o: Dictionary) -> void:
 			learn(k, true)
 		else:
 			give(Items.stack(k, {"arrow": 40, "pick": 8, "hp1": 3, "bread": 3}.get(k, 1)), true)
-	for i: Dictionary in s.inv:
-		_auto(i)
+	if s.has("luck"):  # the first surprise: dressed like the guards of the keep
+		s.erase("luck")
+		s.inv = s.inv.filter(func(i: Dictionary) -> bool: return i.get("k", "") not in ["armor", "weapon"] or i.get("t", "") in ["bow", "staff"])
+		s.equip = {}
+		var e := Create.guard()
+		s.wear = {"cape": e.cape}
+		for sl: String in ["weapon", "shield", "chest", "legs", "feet", "head", "hands"]: give(e[sl], true)
+		for i: Dictionary in s.inv:
+			if i.get("k", "") == "armor" or i.get("t", "") == "sword": _auto(i)
+	else:
+		for i: Dictionary in s.inv: _auto(i)
 	for k: String in b[2]:
 		s.skills[k] = [1 + b[2][k], 0.0]
 	if s.spells.is_empty():
 		learn("Mend", true)
 	give(Items.stack("hp1", 2), true)
 	var r := Quests.ruin()
-	s.time = 5.7
+	s.time = 6.4
 	s.pos = r.pos + Vector3(6, 0.5, 9)
 	s.yaw = 0.5
 	s.disc[str(r.id)] = 1
 	s.last_town = r.id
 func opening() -> void:
 	var s := G.s
-	Quests.start(Quests.main(0))
-	G.ui.story_text("HARROW'S REST", ["You wake to heat on your face and the sound of wings going away.", "The inn is gone. Most of the village is gone. It is very quiet. Down by the well, somebody is still standing."])
+	Quests.start(Quests.main(0) if Learn.skip else Learn.quest())
+	G.ui.story_text("HARROW'S REST", ["You wake to heat on your face and the sound of wings going away.", "The inn is gone. Most of the village is gone. It is very quiet. An old man with a sword is looking down at you."])
 	var dr := Mob.make("dragon", 20, s.pos + Vector3(30, 34, -60), {})
 	dr.set_script_fly()
 	add_child(dr)
@@ -379,6 +388,8 @@ func _process(dt: float) -> void:
 	G.world.tick(dt, p.global_position if not p.cam.is_inside_tree() else p.cam.global_position)
 	if p.dead:
 		return
+	Learn.tick(dt)
+	_spar(dt)
 	qt -= dt
 	if qt <= 0:
 		qt = 0.5
@@ -441,6 +452,10 @@ func scaled(l: int) -> int:
 func populate(st: Site) -> void:
 	if not playing and not loading:
 		return
+	if st.node and not st.node.has_meta("scene"):
+		st.node.set_meta("scene", true)
+		Plight.scene(st)
+		Buggy.scene(st)
 	if G.on and not st.mine:  # ask first: someone else may already be running this place
 		G.net.claim("@%d" % st.place.id)
 		return
@@ -461,6 +476,8 @@ func populate(st: Site) -> void:
 		var n := person("survivor", 777, p, st.ground(p.pos + Vector3(2.2, 0, 1.6)), {"fix": true, "name": "Maera Thornfield"})
 		add_child(n)
 		st.actors.append(n)
+	Plight.put(st)
+	Buggy.put(st)
 	for q: Dictionary in G.s.q.values():
 		var s := Quests.cur(q)
 		if s.get("t", "") == "talk" and Camp.NAMED.has(s.who) and int(s.place) == p.id: cast.call_deferred(s)
@@ -582,8 +599,19 @@ func person(role: String, sd: int, p: Dictionary, at: Vector3, o := {}) -> Mob:
 		if lk.fem:
 			lk.beard = 0
 	if role in ["priest", "smith", "apothecary"] and p.type == "city": lk.fem = Voice.fem_of(role, rg)
+	if o.has("fem"): lk.fem = o.fem
 	if lk.fem: lk.beard = 0
+	if o.has("tint"): cl.call("Cloth", o.tint)
 	match role:
+		"veteran":
+			lk = {"fem": false, "skin": Color(0.76, 0.58, 0.46), "hair": Color(0.66, 0.65, 0.63), "style": 3, "beard": 3, "eyes": Color(0.4, 0.5, 0.55), "age": 0.8, "scar": 1, "bulk": 1.12}
+			cl.call("Leather", Color(0.4, 0.3, 0.2))
+			e.weapon = Items.weapon("sword", "Iron")
+			e.cape = Color(0.24, 0.3, 0.2)
+		"driver":
+			lk.hat = true
+		"ostler":
+			e.hands = {"m": "Leather"}
 		"tamsin":
 			lk = {"fem": true, "skin": Color(0.82, 0.62, 0.48), "hair": Color(0.42, 0.28, 0.16), "style": 9, "eyes": Color(0.45, 0.45, 0.25), "freckle": 1.0, "smile": 0.5, "nose": 0.95, "muscle": 0.4}
 			cl.call("Leather", Color(0.6, 0.2, 0.16))
@@ -1062,6 +1090,7 @@ func leave() -> void:
 func travel(to: Vector3, hours: float) -> void:
 	loading = true
 	await G.ui.fade(true)
+	G.player.cart = null
 	while G.inside:
 		for a: Variant in G.inside.actors:
 			if is_instance_valid(a):
@@ -1085,6 +1114,111 @@ func travel(to: Vector3, hours: float) -> void:
 	G.ui.fade(false)
 func gate(p: Dictionary) -> Vector3:
 	return Burg.arrive(p)
+# ---------- a friendly fight with a guard ----------
+var rival: Mob
+var spar_t := 0.0
+func spar(m: Mob, k: int) -> void:
+	rival = m
+	spar_t = -3.0
+	m.set_meta("spar", k)
+	m.set_meta("was", [m.mhp, m.hp])
+	m.mhp = G.player.mhp * [0.9, 1.6, 2.6][k]
+	m.hp = m.mhp
+	m.fx.clear()
+	var n := 3
+	for i in n: get_tree().create_timer(i).timeout.connect(func() -> void: if rival: G.ui.banner(str(3 - i), "A friendly fight"))
+	get_tree().create_timer(3.0).timeout.connect(func() -> void: if rival: G.ui.banner("Fight!", "First one to yield loses"))
+	G.sfx("quest")
+func _spar(dt: float) -> void:
+	if rival == null: return
+	if not is_instance_valid(rival) or rival.dead or not rival.has_meta("spar"):
+		rival = null
+		return
+	var was := spar_t
+	spar_t += dt
+	if spar_t < 0:
+		rival.face(G.player.global_position - rival.global_position, dt)
+	elif was < 0:
+		rival.foe = G.player
+		rival.alert = 8
+	elif G.inside or G.player.dead or G.player.soar or rival.global_position.distance_to(G.player.global_position) > 45 or spar_t > 180: spar_end(0)
+	else:
+		rival.foe = G.player
+		rival.alert = 8
+func spar_end(won: int) -> void:  # 1 the hero, -1 the guard, 0 nobody
+	var m := rival
+	rival = null
+	if m == null or not is_instance_valid(m): return
+	var k: int = m.get_meta("spar")
+	var w: Array = m.get_meta("was")
+	m.remove_meta("spar")
+	m.mhp = w[0]
+	m.hp = m.mhp
+	m.foe = null
+	m.alert = 0
+	m.pend = {}
+	m.fx.clear()
+	m.look_for()
+	G.player.lock = null
+	G.player.pend = {}
+	fight_t = 0
+	if won == 0:
+		m.speak("Had enough? No shame in it. Another day.")
+		return
+	G.player.hp = maxf(G.player.hp, G.player.mhp * 0.6)
+	G.sfx("level" if won > 0 else "bell" if G.snd.has_method("bell") else "quest", Vector3.INF, -4, 0.9)
+	if won > 0:
+		m.rig.play("stagger", 0.8)
+		G.ui.banner("You win", "A good clean fight")
+		m.speak(["I yield! I yield! Where did you learn that? No, do not tell me. Let me wonder.", "Ha! Down I go. That was a pleasure. My captain must never hear of it.", "Enough! You are good. If you ever want a cape and bad pay, come to us."][m.uid % 3])
+		var f := "spar%s_%d" % [m.npc.id, k]
+		remember(m.npc.id, 12)
+		G.player.xp(12 + G.s.lv * 5 * (k + 1))
+		if not G.s.flags.has(f):
+			G.s.flags[f] = 1
+			var g: int = [15, 35, 80][k] + G.s.lv * 4 * (k + 1)
+			G.s.gold += g
+			G.ui.toast("The guards bet on this. Your share: %d gold" % g, Color(1, 0.86, 0.5))
+	else:
+		G.ui.banner("You yield", "No harm done")
+		m.speak(["Up you get. Nothing broken? Good. Keep your guard higher next time.", "You are quick. I am older, and I cheat. Come back and try again.", "A fine try. Drink something, and mind that left foot."][m.uid % 3])
+		remember(m.npc.id, 4)
+# ---------- a ride in a wagon ----------
+func hire(m: Mob, to: Dictionary) -> void:
+	var st: Site = G.world.sites.get(int(m.npc.place))
+	var far := G.player.global_position.distance_to(to.pos)
+	var b: Buggy = st.node.get_meta("buggy") if st and st.node and st.node.has_meta("buggy") else null
+	if b == null or not is_instance_valid(b) or b.going:
+		travel(gate(to), far / 1400.0)
+		return
+	var home_ := b.global_transform
+	if G.player.mount: G.player.dismount()
+	if G.player.mount: return
+	m.visible = false
+	b.driver = Rig.new()
+	b.add_child(b.driver)
+	b.driver.build(m.rig.look, m.rig.eq)
+	b.driver.position = Vector3(0, 0.95, -0.5)
+	b.line = Buggy.road(st, b.global_position, to.pos)
+	b.along = 0.0
+	b.v = 0.0
+	b.t = 0.0
+	b.going = true
+	G.player.cart = b
+	G.player.yaw = b.global_rotation.y
+	G.player.pitch = -0.12
+	G.say("Sit back and look around.   Press E to be there at once.", Color(1, 0.86, 0.5))
+	G.sfx("growl", b.global_position, -6, 1.7)
+	b.gone = func() -> void:
+		await travel(gate(to), far / 1400.0)
+		if is_instance_valid(b):
+			b.going = false
+			b.global_transform = home_
+			if b.driver: b.driver.queue_free()
+			b.driver = null
+		if is_instance_valid(m): m.visible = true
+		G.player.cart = null
+		G.player.rig.sit = false
 func recall() -> void:
 	travel(gate(G.world.places[maxi(0, int(G.s.last_town))]), 0.0)
 # ---------- using things ----------
@@ -1120,8 +1254,9 @@ func find_focus() -> Dictionary:
 		if a.dead:
 			if not a.looted and not a.loot.is_empty():
 				ck.call(a.global_position + Vector3(0, 0.4, 0), 3.0 + a.rad, {"label": "Search " + a.nm, "kind": "corpse", "mob": a})
-		elif a.npc.has("role") and a.foe == null:
+		elif a.npc.has("role") and a.foe == null and not a.has_meta("spar"):
 			ck.call(a.mid(), 3.4, {"label": ("Pickpocket " if p.sneak and a.ally.is_empty() else "Talk to ") + a.nm, "kind": "npc", "mob": a})
+	if Learn.now() == "dog" and is_instance_valid(Learn.dog): ck.call(Learn.dog.global_position + Vector3(0, 0.4, 0), 3.4, {"label": "Pat Button", "kind": "dog"})
 	for q: Dictionary in G.s.q.values():
 		var s := Quests.cur(q)
 		if s.get("t", "") == "place" and not G.inside:
@@ -1221,12 +1356,10 @@ func use(f: Dictionary) -> void:
 			give(Items.stack(f.item))
 			if f.owned:
 				crime("theft", 5 + Items.D[f.item].v, null)
-		"board":
-			G.ui.board(f.id)
-		"carriage":
+		"dog":
+			Learn.pat()
+		"carriage":  # a boat
 			G.ui.carriage()
-		"horse":
-			G.ui.horses()
 		"station":
 			G.ui.craft(f.st)
 		"bed":
@@ -1580,7 +1713,7 @@ func mount_look(k: String) -> Dictionary:
 		l.memb = Color(0.45, 0.4, 0.45)
 		l.saddle = true
 		return l
-	var h := {"plan": "beast", "s": 1.12, "len": 1.75, "h": 1.12, "neck": 0.72, "w": 0.19, "fat": 0.3, "leg": 0.075, "head": 0.14, "snout": 0.22, "tlen": 0.75, "tw": 0.06, "mane": 0.13, "ears": 0.08, "teeth": false, "hoof": true, "saddle": true, "eyes": Color(0.1, 0.07, 0.05), "eyeglow": 0.0}
+	var h := {"plan": "beast", "s": 1.12, "len": 1.6, "h": 1.1, "neck": 0.6, "nu": 1.12, "nf": 0.8, "nt": 1.3, "nod": 0.62, "w": 0.19, "fat": 0.32, "leg": 0.082, "head": 0.135, "snout": 0.24, "tlen": 0.6, "tw": 0.085, "mane": 0.14, "ears": 0.08, "teeth": false, "hoof": true, "saddle": true, "eyes": Color(0.1, 0.07, 0.05), "eyeglow": 0.0}
 	h.skin = {"bay": Color(0.42, 0.25, 0.15), "black": Color(0.15, 0.14, 0.15), "grey": Color(0.62, 0.62, 0.64), "gold": Color(0.75, 0.56, 0.3), "elk": Color(0.5, 0.42, 0.32)}.get(k, Color(0.42, 0.25, 0.15))
 	if k == "elk":
 		h.horns = 0.7

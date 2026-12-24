@@ -8,6 +8,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)  # tests must not catch the keys of whoever sits at this computer
+	Learn.skip = true
 	var n: String = OS.get_cmdline_user_args()[0].get_slice("=", 1)
 	await wait(1.0)
 	await call("t_" + n)
@@ -1826,3 +1827,334 @@ func t_climb() -> void:  # walk up the winding stair of towers in a city, a town
 			var up: float = G.player.global_position.y - x.origin.y
 			ok(up > t[3] - 0.6, "tower %d of %s climbed: %.1f of %.1f, stuck %d" % [k, p.name, up, t[3], stuck])
 			await shot("cl_%d_%d" % [i, k])
+func pick_(t: String) -> bool:  # press the answer that begins like this
+	if not G.ui.win: return false
+	for b: Button in G.ui.win.find_children("*", "Button", true, false):
+		if b.text.begins_with(t) or b.text.get_slice(".  ", 1).begins_with(t):
+			b.pressed.emit()
+			return true
+	return false
+func answers() -> Array:
+	var o: Array = []
+	if G.ui.win:
+		for b: Button in G.ui.win.find_children("*", "Button", true, false): o.append(b.text)
+	return o
+func mobs(role: String, pl := -1) -> Array:
+	return G.actors.filter(func(a: Variant) -> bool: return a is Mob and a.npc.get("role", "") == role and (pl < 0 or a.npc.place == pl))
+func t_needy() -> void:  # people in trouble stand in the open; help one from the first word to the thanks
+	await start("Human", "Soldier", 12)
+	god_on()
+	G.s.time = 10.0
+	var rg := int(OS.get_environment("REG")) if OS.has_environment("REG") else 3
+	var total := 0
+	for p: Dictionary in G.world.places: total += Plight.count(p)
+	print("INFO people in trouble in the whole world: ", total, "  kinds ", Plight.T.size())
+	ok(total > 700, "very many people need help")
+	var seen := 0
+	for ty: String in ["town", "city", "castle"]:
+		var p: Dictionary = Quests.city(rg) if ty == "city" else find(ty, rg)
+		await go(Burg.arrive(p))
+		await wait(1.5)
+		var L := mobs("needy", p.id)
+		ok(L.size() >= Plight.count(p) - 1, "%s: %d people ask for help" % [p.name, L.size()])
+		for m: Mob in L:
+			var f := -m.global_basis.z
+			G.player.global_position = m.home + f * 6.0 + Vector3(0, 0.3, 0)
+			G.ui.hud.visible = false
+			cam_at(m.home + f * 5.4 + Vector3(0, 2.1, 0) + f.cross(Vector3.UP) * 1.2, m.home + Vector3(0, 0.9, 0))
+			await wait(0.5)
+			ok(m.global_position.distance_to(m.home) < 2.5 and absf(m.global_position.y - G.world.height(m.home.x, m.home.z)) < 1.5, "%s stands there (%s)" % [m.nm, Plight.T[m.npc.i][1]])
+			if seen < 15:
+				await shot("needy%d" % seen)
+				seen += 1
+		if ty == "town":
+			G.ui.hud.visible = true
+			G.player.cam.current = true
+			var m: Mob = L[0]
+			G.player.global_position = m.home - m.global_basis.z * 20.0 + Vector3(0, 0.5, 0)
+			var v := m.home - G.player.global_position
+			G.player.yaw = atan2(-v.x, -v.z)
+			await wait(1.5)
+			await shot("needy_mark")
+			for a: Mob in L:
+				if String(Plight.T[a.npc.i][7]) in ["letter", "ore", "petal", "hide", "glowcap", "venom", "silk", "bonedust", "wolf", "spider", "bear", "boar", "skeleton", "goblin"]: m = a
+			G.ui.talk(m)
+			await wait(0.4)
+			await shot("needy_talk")
+			ok(pick_("What happened"), "ask what happened")
+			await wait(0.2)
+			ok(pick_("I will do it"), "take the work")
+			await wait(0.2)
+			var id: String = m.npc.job
+			ok(G.s.q.has(id), "the work is in the journal: " + str(G.s.q.get(id, {}).get("n")))
+			var n := 0
+			while G.s.q.has(id) and Quests.cur(G.s.q[id]).t != "talk" and n < 5:
+				n += 1
+				var s := Quests.cur(G.s.q[id])
+				if s.t in ["have"]: G.game.give(Items.stack(s.item, s.n), true)
+				elif s.t == "goto": Quests.advance(G.s.q[id])
+				elif s.t in ["kill", "fetch"]:
+					for i in int(s.n):
+						if G.s.q.has(id) and Quests.cur(G.s.q[id]) == s:
+							var w := Mob.make(s.mob if s.has("mob") else s.mobs[0], 1, G.player.global_position + Vector3(3, 0.3, 0))
+							G.game.add_child(w)
+							await wait(0.05)
+							w.take(9999, "phys", G.player, {"nob": true})
+				await wait(0.8)
+			ok(G.s.q.has(id) and Quests.cur(G.s.q[id]).t == "talk", "done, now go back and tell them")
+			var gold: int = G.s.gold
+			G.ui.talk(m)
+			await wait(0.3)
+			await shot("needy_thanks")
+			for i in 4:
+				if not G.s.q.has(id): break
+				if not pick_("I understand"): pick_("Continue")
+				await wait(0.2)
+			ok(G.s.done.has(id) and G.s.gold > gold, "thanked and paid %d" % (G.s.gold - gold))
+			G.ui.talk(m)
+			await wait(0.2)
+			ok(not pick_("What happened"), "and they do not ask twice")
+			G.ui.close()
+			ok(Plight.round_(p.id, m.npc.k) == -1, "nobody new today")
+			G.s.time += 26.0
+			ok(Plight.round_(p.id, m.npc.k) == 1, "tomorrow somebody else")
+			G.s.time -= 26.0
+func t_spar() -> void:  # ask a guard for a friendly fight: win one, lose one, nobody dies, no crime
+	await start("Human", "Soldier", 8)
+	G.s.time = 11.0
+	var p: Dictionary = Quests.city(3)
+	await go(Burg.arrive(p))
+	await wait(1.0)
+	var L := mobs("guard", p.id)
+	ok(L.size() > 0, "guards: %d" % L.size())
+	var m: Mob = L[0]
+	for i in 2:
+		m = L[i]
+		G.player.global_position = m.global_position - m.global_basis.z * 2.5 + Vector3(0, 0.4, 0)
+		await wait(0.4)
+		G.ui.talk(m)
+		await wait(0.4)
+		if i == 0: await shot("spar_talk")
+		ok(pick_("Fancy a friendly"), "ask for a friendly fight")
+		await wait(0.3)
+		if i == 0: await shot("spar_ask")
+		ok(pick_("A fair fight"), "a fair fight")
+		var was := G.player.hp
+		await wait(3.4)
+		ok(G.game.rival == m and m.foe == G.player, "the guard comes for you")
+		if i == 0:
+			G.player.hp = G.player.mhp
+			for k in 60:
+				if G.game.rival == null: break
+				var v := m.global_position - G.player.global_position
+				G.player.yaw = atan2(-v.x, -v.z)
+				if v.length() > 2.0: G.player.global_position += v.normalized() * (v.length() - 1.8)
+				if G.player.hp < G.player.mhp * 0.4: G.player.hp = G.player.mhp
+				await tapa("attack", 0.08)
+				await wait(0.35)
+				if k == 3: await shot("spar_fight")
+			ok(G.game.rival == null and not m.dead, "you win, the guard lives")
+			ok(G.s.flags.has("spar%s_1" % m.npc.id), "and there is a prize")
+		else:
+			for k in 160:
+				if G.game.rival == null: break
+				G.player.hp = minf(G.player.hp, G.player.mhp * 0.5)
+				await wait(0.25)
+			ok(G.game.rival == null and not G.player.dead and G.player.hp > was * 0.3, "you lose, and live")
+			await shot("spar_lost")
+		await wait(1.0)
+		ok(G.s.bounty == 0, "no crime")
+		ok(m.foe == null and not m.has_meta("spar") and m.hp > 0, "friends again")
+func t_cart() -> void:  # horses to buy, wagons to ride
+	await start("Human", "Soldier", 8)
+	god_on()
+	G.s.time = 11.0
+	G.s.gold = 2000
+	for ty: String in ["town", "city", "castle"]:
+		var p: Dictionary = Quests.city(3) if ty == "city" else find(ty, 3)
+		await go(Burg.arrive(p))
+		await wait(1.5)
+		var D := mobs("driver", p.id)
+		var O := mobs("ostler", p.id)
+		ok(D.size() == 1 and O.size() == 1, "%s has a driver and a horse dealer (%d %d)" % [p.name, D.size(), O.size()])
+		if D.is_empty() or O.is_empty(): continue
+		var d: Mob = D[0]
+		var h: Mob = O[0]
+		G.ui.hud.visible = false
+		for q: Array in [[h, "horse"], [d, "wagon"]]:
+			var a: Mob = q[0]
+			G.player.global_position = a.global_position - a.global_basis.z * 3 + Vector3(0, 0.3, 0)
+			cam_at(a.home - a.global_basis.z * 7.5 + Vector3(0, 2.6, 0) + a.global_basis.x * 2, a.home + Vector3(0, 1.0, 0))
+			await wait(0.7)
+			await shot("cart_%s_%s" % [ty, q[1]])
+		G.ui.hud.visible = true
+		G.player.cam.current = true
+		if ty == "town":
+			G.ui.talk(h)
+			await wait(0.3)
+			ok(pick_("Show me your horses"), "see the horses")
+			await wait(0.3)
+			await shot("cart_shop")
+			ok(pick_("Bay horse") and "bay" in G.s.mounts, "buy one")
+			G.ui.close()
+			G.player.global_position = d.global_position + Vector3(4, 0.5, 6)
+			await wait(0.3)
+			G.player.ride()
+			await wait(0.6)
+			ok(G.player.mount != null, "ride it")
+			await shot("cart_ride")
+		var from := G.player.global_position
+		G.ui.talk(d)
+		await wait(0.3)
+		ok(pick_("Take me somewhere"), "ask for a ride")
+		await wait(0.3)
+		if ty == "town": await shot("cart_list")
+		var A := answers()
+		var to := ""
+		for t: String in A:
+			if t.ends_with("gold"):
+				to = t
+				break
+		ok(to != "" and pick_(to), "choose " + to)
+		await wait(4.0)
+		ok(G.player.cart != null, "sitting on the wagon")
+		print("INFO rolled ", from.distance_to(G.player.global_position), " fps ", Engine.get_frames_per_second())
+		await shot("cart_go_" + ty)
+		if ty != "town":
+			await wait(4.0)
+			await shot("cart_go2_" + ty)
+			await tapa("interact")
+		var n := 0
+		while (G.player.cart != null or G.game.loading) and n < 160:
+			n += 1
+			await wait(0.2)
+		ok(G.player.cart == null and not G.player.rig.sit, "arrived")
+		var near := 1e9
+		for q: Dictionary in G.world.places:
+			if to.begins_with(q.name): near = minf(near, q.pos.distance_to(G.player.global_position) - q.rad)
+		ok(near < 40, "at the right place, %d m from it" % near)
+func t_learn() -> void:  # the first level, played with the keys like a new player would
+	Learn.skip = false
+	await start("Human", "Soldier", 1)
+	var p := G.player
+	await wait(1.0)
+	ok(G.s.q.has("learn") and not G.s.q.has("main0"), "the first level begins")
+	ok(is_instance_valid(Learn.bram), "Bram is there")
+	await shot("learn_0")
+	G.ui.talk(Learn.bram)
+	await wait(0.4)
+	await shot("learn_talk")
+	ok(pick_("Who are you"), "who are you")
+	await wait(0.2)
+	ok(pick_("Yes. Show me"), "teach me")
+	for k: String in Learn.ORDER:
+		var n := 0
+		await wait(0.5)
+		if not Learn.now() == k:
+			ok(false, "expected %s, is at %s" % [k, Learn.now()])
+			break
+		if k in ["look", "walk", "dog", "hit", "block", "foe"]:
+			if k in ["hit", "foe", "dog"]:
+				var v := Learn.up(Learn.AT.straw if k == "hit" else Learn.AT[k]) - p.global_position
+				p.yaw = atan2(-v.x, -v.z)
+				await wait(0.3)
+			await shot("learn_" + k)
+		if k in ["foe"] and OS.has_environment("SLOW"): await wait(3)
+		while Learn.now() == k and n < 60:
+			n += 1
+			match k:
+				"look": p.yaw += 0.35
+				"walk", "run":
+					Input.action_press("fwd")
+					if k == "run": Input.action_press("sprint")
+				"jump": await tapa("jump")
+				"view":
+					await tapa("view")
+					await wait(0.3)
+				"dog":
+					var to := Learn.up(Learn.AT.dog)
+					var v := to - p.global_position
+					p.yaw = atan2(-v.x, -v.z)
+					if v.length() > 2.6: Input.action_press("fwd")
+					else:
+						Input.action_release("fwd")
+						p.pitch = -0.5
+						await wait(0.4)
+						if n > 3: await shot("learn_dog2")
+						await tapa("interact")
+				"hit", "heavy":
+					var to := Learn.up(Learn.AT.straw)
+					var v := to - p.global_position
+					p.yaw = atan2(-v.x, -v.z)
+					p.pitch = -0.1
+					if v.length() > 2.2:
+						Input.action_press("fwd")
+					else:
+						Input.action_release("fwd")
+						await tapa("attack", 0.08 if k == "hit" else 0.8)
+						await wait(0.5)
+				"block": Input.action_press("block")
+				"dodge": await tapa("dodge")
+				"cast": await tapa("cast")
+				"foe":
+					for a in G.actors:
+						if a is Mob and a.has_meta("looter") and not a.dead:
+							var v: Vector3 = a.global_position - p.global_position
+							p.yaw = atan2(-v.x, -v.z)
+							await tapa("attack", 0.07)
+							await wait(0.3)
+				"flask": await tapa("flask1")
+				"inv": await tap(KEY_I)
+				"map": await tap(KEY_M)
+			await wait(0.2)
+		for a: String in ["fwd", "sprint", "block"]: if k != "walk" or a != "fwd": Input.action_release(a)
+		if Learn.now() == k: print("INFO stuck at ", p.global_position - Learn.home(), " a ", Learn.a, " b ", Learn.b, " straw ", p.global_position.distance_to(Learn.up(Learn.AT.straw)), " open ", G.ui.open_win, " foe ", G.game.fight_t)
+		ok(Learn.now() != k, "learned: " + k)
+		if G.ui.open_win:
+			await shot("learn_" + k)
+			G.ui.close()
+	await wait(0.6)
+	G.player.global_position = Learn.bram.global_position + Vector3(1.5, 0.3, 1.5)
+	await wait(0.5)
+	await shot("learn_end")
+	G.ui.talk(Learn.bram)
+	for i in 5:
+		await wait(0.3)
+		if not G.s.q.has("learn"): break
+		if not pick_("Continue"): pick_("I understand")
+	ok(G.s.done.has("learn") and G.s.q.has("main0"), "the lesson is over, the story begins")
+	await wait(1.0)
+	await shot("learn_story")
+func t_luck() -> void:  # the first Surprise me gives the armour of a guard, once
+	while G.ui == null or G.world.places.is_empty(): await wait(0.2)
+	await wait(1.0)
+	G.cfg.erase("surprised")
+	G.ui.cc = {}
+	Create.open(G.ui)
+	await wait(0.5)
+	ok(pick_("Surprise me"), "press it")
+	await wait(0.8)
+	ok(G.ui.cc.get("guard", false), "guard armour")
+	await shot("luck1")
+	var c: Dictionary = G.ui.cc.duplicate(true)
+	pick_("Surprise me")
+	await wait(0.5)
+	ok(not G.ui.cc.get("guard", false), "never again")
+	await shot("luck2")
+	for i in 5: pick_("Surprise me")
+	ok(not G.ui.cc.get("guard", false), "really never again")
+	G.ui.cc = c
+	G.ui.begin()
+	var t := 0
+	while (not G.game.playing or G.game.loading) and t < 200:
+		t += 1
+		await wait(0.1)
+	await wait(1.0)
+	var on: Array = G.s.equip.keys()
+	print("INFO wears ", on, " armour ", G.player.armor)
+	ok(on.has("head") and on.has("chest") and on.has("shield") and on.has("weapon"), "dressed like a guard in the game")
+	ok(not on.has("off"), "one sword, one shield")
+	G.ui.close()
+	G.player.yaw += PI
+	await wait(1.0)
+	await shot("luck3")

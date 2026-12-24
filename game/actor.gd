@@ -45,6 +45,7 @@ static func foes(a: Actor, b: Actor) -> bool:
 		var o := b if h == a else a
 		if o.team == "player" and G.net.info.get(G.net.pid_of(o), {}).get("guild", "") == h.get_meta("guard"):
 			return false
+	if a.has_meta("spar") and b == G.player or b.has_meta("spar") and a == G.player: return true
 	if a == b or a.fx.has("charm") != b.fx.has("charm") and a.team == b.team:
 		return a != b
 	return b.team not in FRIEND.get(a.team, [a.team])
@@ -147,6 +148,7 @@ func take(d: float, type := "phys", from: Actor = null, o := {}) -> float:
 		d *= 1.0 + fx.mark.v
 	if pl:
 		d *= [0.6, 1.0, 1.5][G.cfg.get("diff", 1)] if not G.on else 1.0
+	if pl and from and from.has_meta("spar"): d = minf(d, mhp * [0.07, 0.11, 0.17][from.get_meta("spar")] * (1.5 if o.get("heavy", false) else 1.0))
 	if shield_hp > 0:
 		var a := minf(shield_hp, d)
 		shield_hp -= a
@@ -170,6 +172,14 @@ func take(d: float, type := "phys", from: Actor = null, o := {}) -> float:
 	var pw: float = d / mhp * (2.4 if o.get("heavy", false) else 1.0) / poise
 	if hp > 0 and (pw > 0.24 or (o.get("heavy", false) and boss == "" and tall < 2.6)):
 		stagger(0.65)
+	if has_meta("spar") and hp < mhp * 0.12:  # a friendly fight ends while everybody is still standing
+		hp = mhp * 0.12
+		G.game.spar_end(1)
+		return d
+	if pl and G.game.rival and G.game.spar_t > 0 and hp < mhp * 0.15:
+		hp = mhp * 0.15
+		G.game.spar_end(-1)
+		return d
 	hurt_by(from, d)
 	if pl and hp <= 0 and G.on and G.net.duel != 0 and G.net.pid_of(from) == G.net.duel:  # a duel ends before anyone dies
 		hp = mhp * 0.25
