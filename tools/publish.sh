@@ -2,7 +2,7 @@
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never; set -e; cd "$(dirname "$0")/.."; V=$1; Z=dist/AshenRealms-$V.zip; [ -f "$Z" ] || { echo "$Z is missing"; exit 1; }
 if grep -rliE "users.${USERNAME}|@gmail" game tools README.md --exclude-dir=.godot --exclude-dir=try --exclude=publish.sh; then echo "private details in the files above, nothing uploaded"; exit 1; fi
 git add -A; git diff --cached --quiet || git commit -qm "Ashen Realms $V: $2" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
-git push -q -u origin main
+git push -q origin HEAD:main
 gh release view "v$V" >/dev/null 2>&1 && { echo "release v$V exists, not overwritten"; exit 1; }
 gh release create "v$V" --draft --target main --title "Ashen Realms $V" --notes "$2"
 gh release upload "v$V" "$Z"; gh release edit "v$V" --draft=false --latest; gh release view "v$V" --json url,isDraft,assets --jq '.url, .isDraft, (.assets[]|"\(.name) \(.size)")'

@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="Ashen Realms"
-config/version="0.6.1"
+config/version="0.7.0"
 run/main_scene="res://main.tscn"
 run/main_scene.ashen_server="res://server.tscn"
 config/icon="res://icon.png"
