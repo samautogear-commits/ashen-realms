@@ -113,6 +113,7 @@ func _ready() -> void:
 	layer = 5
 	box.leather = paper(Color(0.13, 0.095, 0.07, 0.97), GOLD, 3)
 	box.paper = paper(Color(0.83, 0.74, 0.55), Color(0.5, 0.36, 0.18), 8)
+	box.note = flat(Color(0.42, 0.25, 0.08, 0.10), Color(0.3, 0.17, 0.07, 0.8), 14)
 	var t := Theme.new()
 	t.default_font = font(false)
 	t.default_font_size = 19
@@ -177,7 +178,17 @@ func _ready() -> void:
 	v.add_child(load_txt)
 
 # ---------- small builders ----------
+var book := false  # the notebook is out: only Escape and the pack do that, and all that is opened from in there
+var inky := false  # what is written now goes on a page of old paper
+var on_page := ""
+func ink(c: Color) -> Color:  # the same meaning, as ink on paper
+	if not inky or c.a < 0.05 or c.v < 0.42: return c
+	if c.s < 0.3: return INK if c.v > 0.75 else Color(0.37, 0.27, 0.17)
+	if c.h > 0.06 and c.h < 0.17: return Color(0.45, 0.13, 0.05) if c.s > 0.45 else Color(0.33, 0.2, 0.08)
+	return Color.from_hsv(c.h, maxf(c.s, 0.85), 0.42 if c.h < 0.25 or c.h > 0.6 else 0.34, c.a)
+static var hexes: RegEx = null
 func label(t: String, size := 19, c := CREAM, bold := false, mid := false, wrap := false) -> Label:
+	c = ink(c)
 	var l := Label.new()
 	l.text = t
 	l.add_theme_font_size_override("font_size", size)
@@ -235,8 +246,11 @@ func rich(t: String, c := CREAM) -> RichTextLabel:
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
 	r.fit_content = true
+	if inky:
+		if hexes == null: hexes = RegEx.create_from_string("color=(#[0-9a-fA-F]{6,8})")
+		for m: RegExMatch in hexes.search_all(t): t = t.replace(m.get_string(1), "#" + ink(Color(m.get_string(1))).to_html(false))
 	r.text = t
-	r.add_theme_color_override("default_color", c)
+	r.add_theme_color_override("default_color", ink(c))
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
@@ -278,6 +292,7 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 		root.add_child(stage)
 		root.move_child(stage, win.get_index())
 		stage.size = root.size
+	inky = stage != null and book
 	if stage:
 		stage.clear()
 		_blur(Rect2(((sc - size) * 0.5 if pos == Vector2.INF else pos), size), style)
@@ -287,17 +302,30 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 	p.size = size
 	win.add_child(p)
 	if stage:
-		stage.panel(Rect2(p.position, size), style, pos == Vector2.INF)
+		stage.panel(Rect2(p.position, size), style, pos == Vector2.INF, book)
 		stage.on(true)
 		if not open_win:
 			win.modulate.a = 0.0
 			var tw := win.create_tween()
-			tw.tween_interval(0.12)
+			tw.tween_interval(0.5 if book else 0.12)
 			tw.tween_property(win, "modulate:a", 1.0, 0.18)
+		elif book and on_page != title + tab:  # the next page of the notebook
+			stage.flip()
+			G.sfx("page", Vector3.INF, -12)
+			win.modulate.a = 0.0
+			var tw := win.create_tween()
+			tw.tween_interval(0.1)
+			tw.tween_property(win, "modulate:a", 1.0, 0.2)
+		var th := Theme.new()
+		if inky:
+			th.set_color("font_color", "Label", INK)
+			th.set_color("default_color", "RichTextLabel", INK)
+		win.theme = th
+	on_page = title + tab
 	var v := vbox()
 	p.add_child(v)
 	if title != "":
-		v.add_child(label(title, 30, GOLD if style == "leather" else INK, true, true))
+		v.add_child(label(title, 30, GOLD if style == "leather" or book else INK, true, true))
 	if not open_win: G.sfx("page", Vector3.INF, -8)
 	open_win = true
 	closable = can_close
@@ -321,6 +349,7 @@ void fragment(){
 	float v=length(UV-0.5); c*=mix(1.0,0.78-0.35*v,k);
 	c=mix(c,c*0.22+vec3(0.012,0.016,0.028),step(d,0.0)*glass*k);
 	c*=1.0-0.45*smoothstep(46.0,0.0,d)*step(0.0,d)*k*glass;
+
 	COLOR=vec4(c,1.0); }"""
 		var m := ShaderMaterial.new()
 		m.shader = s
@@ -332,13 +361,14 @@ void fragment(){
 	var m := haze.material as ShaderMaterial
 	m.set_shader_parameter("page", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
 	m.set_shader_parameter("full", root.size)
-	m.set_shader_parameter("glass", 1.0 if style == "leather" else 0.35)
+	m.set_shader_parameter("glass", 0.0 if book else 1.0 if style == "leather" else 0.35)
 	if on and not haze.visible:
 		var tw := haze.create_tween()
 		tw.tween_method(func(x: float) -> void: m.set_shader_parameter("k", x), 0.0, 1.0, 0.28)
 	haze.visible = on
 
 func close() -> void:
+	book = false
 	if haze: haze.visible = false
 	if win:
 		win.queue_free()
@@ -448,6 +478,7 @@ func assign(i: int, v: String) -> void:
 
 # ---------- main menu ----------
 func main_menu() -> void:
+	book = false
 	tab = ""
 	var h := root.size.y
 	var v := window(Vector2(440, minf(h - 24, 820)), "", false, "none", false, Vector2(110, maxf(12, (h - 820) * 0.5)))
@@ -482,6 +513,7 @@ func main_menu() -> void:
 	v.add_child(label("Version " + G.game.VERSION + "  ·  alone or online", 15, CREAM, false, true))
 
 func pause_menu() -> void:
+	book = true
 	tab = "pause"
 	if G.on:
 		var w := window(Vector2(400, 480), G.net.srv_name)
@@ -680,8 +712,12 @@ func help(back: Callable) -> void:
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 40)
 	for a: Array in HELP:
-		g.add_child(label(a[0], 18))
-		g.add_child(label(a[1], 18, GOLD))
+		var l := label(a[0], 18, CREAM, false, false, true)
+		l.custom_minimum_size.x = 380
+		g.add_child(l)
+		l = label(a[1], 18, GOLD, false, false, true)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(l)
 	v.add_child(scroll(g))
 	v.add_child(btn("Back", back))
 
@@ -711,6 +747,7 @@ func begin() -> void:
 const TABS := [["inv", "Inventory"], ["magic", "Spells"], ["skills", "Skills"], ["map", "Map"], ["journal", "Journal"], ["char", "Character"]]
 func open_tab(t: String) -> void:
 	Learn.opened.call_deferred(t)
+	book = true
 	tab = t
 	var v := window(Vector2(1280, 800))
 	var row := hbox(6)
@@ -839,6 +876,8 @@ func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with 
 		st.shadow_color = Color(c.r, c.g, c.b, 0.22 if i.get("q", 0) >= 2 else 0.0)
 		st.shadow_size = 5
 		b.add_theme_stylebox_override(s[0], st)
+	var dark := inky  # these hollows are dark stone, not paper
+	inky = false
 	var t := label(Items.name(i).get_slice(" (", 0), 12, c, false, true)
 	t.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	t.offset_top = -21
@@ -851,6 +890,7 @@ func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with 
 		var m := label("worn" if w else "+%d" % i.up if i.get("up", 0) > 0 else str(int(i.c)), 15 if not w else 12, GOLD if w else CREAM, true)
 		m.position = Vector2(8, 3)
 		b.add_child(m)
+	inky = dark
 	b.tooltip_text = _plain(stats_text(i, rival(i)))
 	if stage: b.ready.connect(func() -> void: stage.pic(b, i, 70, "top"))
 
@@ -1026,7 +1066,7 @@ func _journal(v: VBoxContainer) -> void:
 	s.size_flags_horizontal = Control.SIZE_FILL
 	h.add_child(s)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box.paper)
+	p.add_theme_stylebox_override("panel", box.note if inky else box.paper)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(p)
 	var side := vbox(10)
@@ -1167,6 +1207,7 @@ func stock(id: String, role: String, lv: int) -> Dictionary:
 	return c
 
 func shop(m: Mob, role: String) -> void:
+	book = false
 	tab = "shop"
 	talking = m
 	var c := stock(m.npc.id, role, m.lv)
@@ -1217,6 +1258,7 @@ func shop(m: Mob, role: String) -> void:
 	v.add_child(btn("Done", func() -> void: talk(m)))
 
 func stash() -> void:
+	book = false
 	tab = "stash"
 	var v := window(Vector2(1100, 700), "Your Chest")
 	var h := hbox(18)
@@ -1270,6 +1312,7 @@ func _unface() -> void:
 		G.player.rig.visible = true
 
 func say_win(m: Mob, text: String, opts: Array, name_ := "", vo := []) -> void:
+	book = false
 	talking = m
 	_face(m)
 	tab = ""
@@ -1561,6 +1604,7 @@ func story_text(name_: String, say: Array) -> void:
 	pages(null, say, close, name_)
 
 func story(q: Dictionary) -> void: # a decision made alone
+	book = false
 	if not G.game.playing or not G.s.q.has(q.id): return
 	var s := Quests.cur(q)
 	if not s.has("opts"):
@@ -1606,6 +1650,7 @@ func read(title: String, t: String) -> void:
 
 # ---------- services ----------
 func board(id: int) -> void:
+	book = false
 	tab = "board"
 	var k := "board%d" % id
 	var b: Dictionary = G.s.stock.get(k, {})
@@ -1630,6 +1675,7 @@ func board(id: int) -> void:
 	v.add_child(btn("Close", close))
 
 func carriage(m: Mob = null) -> void:
+	book = false
 	tab = "carriage"
 	var from: int = int(m.npc.place) if m else -1
 	var v := window(Vector2(660, 680), "Where to?")
@@ -1667,6 +1713,7 @@ func horses() -> void:
 	v.add_child(btn("Close", close))
 
 func sleep(waiting := false) -> void:
+	book = false
 	tab = "sleep"
 	if G.game.in_fight():
 		close()
@@ -1704,6 +1751,7 @@ func rest_menu() -> void:
 	say_win(null, "You are whole again, and your flasks are full. If you fall, you will wake here.   Memory Seeds: %d" % sd, o, "Memory Fire")
 
 func death() -> void:
+	book = false
 	tab = ""
 	var v := window(Vector2(480, 360), "You have fallen", false, "leather", false)
 	v.add_child(label("The echoes scatter. Somewhere, someone remembers you.", 19, DIM, false, true, true))
@@ -1732,6 +1780,7 @@ func cost_text(c: Dictionary) -> String:
 	return ", ".join(a)
 
 func craft(st: String, page := "") -> void:
+	book = false
 	tab = "craft"
 	var title: String = {"forge": "Forge", "alchemy": "Alchemy", "cook": "Cooking", "enchant": "Enchanting"}[st]
 	var v := window(Vector2(980, 720), title)
@@ -1823,6 +1872,7 @@ func craft(st: String, page := "") -> void:
 
 # ---------- lock picking: stop the sweeping pick inside the notch, once per pin ----------
 func lockpick(lv: int) -> bool:
+	book = false
 	tab = "lock"
 	var v := window(Vector2(560, 420), ["", "Simple", "Sturdy", "Cunning", "Master"][clampi(lv, 1, 4)] + " Lock", true)
 	var w := LockView.new()

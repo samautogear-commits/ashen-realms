@@ -85,7 +85,7 @@ func sign_(b: Button) -> void:  # a wooden plank that swings out when the mouse 
 	var n := Node3D.new()
 	vp.add_child(n)
 	n.visible = false
-	signs.append({"b": b, "n": n, "s": "", "sz": Vector2.ZERO, "h": 0.0, "v": 0.0, "r": 0.0, "born": t + minf(signs.size() * 0.03, 0.4), "t": null, "clip": cl})
+	signs.append({"b": b, "n": n, "s": "", "sz": Vector2.ZERO, "h": 0.0, "v": 0.0, "r": 0.0, "born": t + minf(signs.size() * 0.02, 0.3) + ((1.0 - rise) * 0.46 if cover else 0.0), "t": null, "clip": cl})
 func hero(c: Control, look: Dictionary, eq: Dictionary) -> void:
 	if is_instance_valid(rig):
 		rig.queue_free()
@@ -183,8 +183,138 @@ func hall() -> void:  # a great hall of stone: windows, columns, banners, torche
 		tm.scale = Vector3.ONE * 1.7
 		_glow(tm.position + Vector3(-s * 0.5, 0.6, 0.9), 3.0, room)
 		_glow(Vector3(s * W * 0.32, 0.5, -5.6), 3.4, room)
-func panel(r: Rect2, style: String, deep := false) -> void:
-	var k := "%s%s%s%s" % [r, style, size, deep]
+static var paper_shader: Shader = null
+var leaves: Array = []  # the sheets of the page that is up
+var turning: MeshInstance3D = null
+var turned := 0.0
+func _leaf(ctr: Vector3, w: float, h: float, seed_: float, age := 0.0, ink := 1.0) -> MeshInstance3D:
+	if paper_shader == null: paper_shader = load("res://shaders/paper.gdshader")
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.orientation = PlaneMesh.FACE_Z
+	pm.size = Vector2(w, h)
+	pm.subdivide_width = 40
+	pm.subdivide_depth = 31
+	m.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = paper_shader
+	for a: Array in [["half_size", Vector2(w, h) * 0.5], ["seed", seed_], ["age", age], ["ink", ink]]: sm.set_shader_parameter(a[0], a[1])
+	m.material_override = sm
+	m.position = ctr
+	m.extra_cull_margin = 8.0
+	board.add_child(m)
+	return m
+func _limb(g: Geo, a: Vector3, b: Vector3, r0: float, r1: float) -> void:  # a rounded piece of an arm or a finger
+	var y := (b - a).normalized()
+	var x := y.cross(Vector3.BACK).normalized()
+	g.xf = Transform3D(Basis(x, y, x.cross(y)), a)
+	g.cyl(Vector3.ZERO, r0, r1, a.distance_to(b), 12, false)
+	g.xf = Transform3D.IDENTITY
+	g.ball(a, Vector3.ONE * r0, 12, 8)
+	g.ball(b, Vector3.ONE * r1, 12, 8)
+func _hand(p: Vector3, s: float) -> MeshInstance3D:  # your own hand, holding the page at its edge: the thumb in front, the fingers behind. s = 1 right, -1 left
+	var skin: Array = [36, Color(0.85, 0.65, 0.52), 0, ""]
+	var cloth: Array = [32, Color(0.62, 0.56, 0.46), 0, ""]
+	if G.player and is_instance_valid(G.player.rig):
+		skin = G.player.rig._skin("hands")
+		cloth = G.player.rig._skin("chest")
+	if cloth[0] == skin[0]: cloth = [32, Color(0.36, 0.25, 0.17), 0, ""]
+	var g := Geo.new()
+	g.solid = false
+	var v := func(x: float, y: float, z: float) -> Vector3: return p + Vector3(x * s, y, z)
+	g.set_mat(65 if skin[0] == 36 else skin[0], skin[1], skin[2], 0.6)
+	for i in 4:  # fingers, seen past the edge of the page
+		var y := 0.34 - i * 0.155
+		var l: float = [0.0, 0.05, 0.03, -0.03][i]
+		_limb(g, v.call(0.30, y - 0.02, -0.16), v.call(0.12 - l, y + 0.03, -0.24), 0.083, 0.075)
+	_limb(g, v.call(0.26, 0.22, -0.14), v.call(0.32, -0.36, -0.06), 0.15, 0.19)  # the back of the hand
+	_limb(g, v.call(0.26, -0.26, 0.02), v.call(0.12, 0.02, 0.10), 0.135, 0.092)  # the thumb
+	_limb(g, v.call(0.12, 0.02, 0.10), v.call(-0.03, 0.20, 0.06), 0.09, 0.070)
+	g.set_mat(65 if skin[0] == 36 else skin[0], (skin[1] as Color).lerp(Color(1.0, 0.84, 0.76), 0.35), 0.15, 0.6)
+	g.xf = Transform3D(Basis(Vector3.BACK, s * 0.7), v.call(-0.035, 0.205, 0.115))
+	g.ball(Vector3.ZERO, Vector3(0.042, 0.06, 0.022), 10, 6)  # its nail
+	g.xf = Transform3D.IDENTITY
+	g.set_mat(65 if skin[0] == 36 else skin[0], skin[1], skin[2], 0.6)
+	_limb(g, v.call(0.32, -0.34, -0.04), v.call(0.46, -0.85, 0.0), 0.165, 0.17)
+	g.set_mat(cloth[0], cloth[1], cloth[2], 0.7)
+	_limb(g, v.call(0.42, -0.72, 0.0), v.call(2.2, -6.6, 0.3), 0.25, 0.62)
+	g.set_mat(33, Color(0.30, 0.18, 0.10), 0, 0.5)
+	_limb(g, v.call(0.415, -0.70, 0.0), v.call(0.45, -0.84, 0.0), 0.268, 0.275)  # a leather cuff
+	return _mi(g, board)
+var cover: Node3D = null
+var other: MeshInstance3D = null  # the left hand, which comes to take the cover as it falls open
+func page(r: Rect2) -> void:  # your own old notebook: Escape and the pack open it, and nothing else does
+	var c := at(r.get_center())
+	var ex := clampf(minf(r.position.x, size.x - r.end.x) * 0.01 + 0.02, 0.12, 0.42)
+	var ey := clampf(minf(r.position.y, size.y - r.end.y) * 0.01 + 0.02, 0.12, 0.36)
+	var w := r.size.x * 0.01 + ex * 2.0
+	var h := r.size.y * 0.01 + ey * 2.0
+	var L := c.x - w * 0.5
+	var T := c.y + h * 0.5
+	leaves.clear()
+	turning = null
+	var sd := fposmod(r.size.x * 0.013 + r.size.y * 0.007, 9.0)
+	for i in 3:  # the pages under it stick out a little
+		var q := _leaf(Vector3(c.x + [0.0, 0.05, -0.04][i], c.y + [0.0, -0.05, 0.03][i], -0.15 - i * 0.05), w, h, sd + i * 2.3, i * 0.45, 1.0 if i == 0 else 0.0)
+		q.rotation.z = [0.0, -0.011, 0.014][i]
+		leaves.append(q)
+	var g := Geo.new()
+	g.solid = false
+	g.set_mat(33, Color(0.27, 0.15, 0.08), 0, 0.8)  # the leather back, sewn with thread
+	g.box(Vector3(L - 0.02, c.y, -0.17), Vector3(0.24, h * 0.985, 0.17))
+	g.set_mat(32, Color(0.86, 0.78, 0.6), 0, 0.4)
+	var n := int(h / 0.42)
+	for i in n:
+		var y := c.y + (i - (n - 1) * 0.5) * 0.42
+		_limb(g, Vector3(L - 0.07, y - 0.07, -0.075), Vector3(L + 0.05, y + 0.07, -0.075), 0.015, 0.015)
+	g.set_mat(44, Color(0.55, 0.07, 0.06), 0, 0.8)  # a ribbon to keep the place
+	var rx := c.x + w * 0.36
+	g.box(Vector3(rx, T + 0.02, -0.10), Vector3(0.17, 0.34, 0.02))
+	g.box(Vector3(rx + 0.02, c.y - h * 0.5 - 0.12, -0.33), Vector3(0.17, 0.5, 0.02), Basis(Vector3.BACK, 0.08))
+	if ex > 0.2:  # red wax with a crown pressed into it
+		var s := Vector3(c.x + w * 0.5 - 0.20, T - 0.20, -0.08)
+		g.set_mat(30, Color(0.62, 0.05, 0.04), 0.12, 0.8)
+		g.ball(s, Vector3(0.215, 0.205, 0.05), 18, 6)
+		for i in 7: g.ball(s + Vector3(cos(i * 0.9), sin(i * 0.9), 0) * (0.17 + G.h1(i, 3) * 0.05), Vector3(0.07, 0.06, 0.045), 9, 5)
+		g.set_mat(30, Color(0.40, 0.025, 0.02), 0.12, 0.8)
+		g.cyl(s + Vector3(0, -0.055, 0.045), 0.0, 0.0, 0.01, 6)
+		g.box(s + Vector3(0, -0.055, 0.05), Vector3(0.17, 0.035, 0.03))
+		for x: float in [-0.065, 0.0, 0.065]: g.box(s + Vector3(x, 0.012, 0.05), Vector3(0.028, 0.10 + (0.03 if x == 0.0 else 0.0), 0.03))
+	_mi(g, board)
+	cover = Node3D.new()  # the leather cover, hinged on the left
+	cover.position = Vector3(L - 0.04, c.y, -0.12)
+	board.add_child(cover)
+	var cg := Geo.new()
+	cg.solid = false
+	cg.set_mat(33, Color(0.30, 0.125, 0.05), 0, 2.6)
+	cg.box(Vector3(w * 0.5, 0, 0.17), Vector3(w + 0.06, h + 0.06, 0.07))
+	cg.set_mat(31, Color(1.0, 0.76, 0.38), 0.03, 0.6)
+	for s: float in [-1.0, 1.0]:
+		cg.box(Vector3(w * 0.5, s * (h * 0.5 - 0.22), 0.212), Vector3(w - 0.4, 0.035, 0.02))
+		cg.box(Vector3(w * 0.5 + s * (w * 0.5 - 0.22), 0, 0.212), Vector3(0.035, h - 0.4, 0.02))
+		for x: float in [0.10, w - 0.10]: cg.box(Vector3(x, s * (h * 0.5 - 0.10), 0.19), Vector3(0.34, 0.34, 0.07))
+	cg.box(Vector3(w * 0.5, 0, 0.212), Vector3(1.0, 1.0, 0.02), Basis(Vector3.BACK, PI / 4))
+	cg.set_mat(44, Color(0.5, 0.06, 0.05), 0, 0.8)
+	cg.box(Vector3(w * 0.5, 0, 0.224), Vector3(0.78, 0.78, 0.02), Basis(Vector3.BACK, PI / 4))
+	_mi(cg, cover)
+	var lining := _leaf(Vector3.ZERO, w - 0.08, h - 0.08, sd + 5.1, 0.55)
+	lining.get_parent().remove_child(lining)
+	cover.add_child(lining)
+	lining.position = Vector3(w * 0.5, 0, 0.10)
+	lining.rotation.y = PI
+	var y := maxf(c.y - h * 0.5 + minf(h * 0.24, 1.7), -size.y * 0.005 + 0.75)
+	_hand(Vector3(c.x + w * 0.5 - 0.10, y + 0.12, -0.05), 1.0)
+	if L - w > -size.x * 0.005 - 0.5: other = _hand(Vector3(L - w + 0.06, y - 0.12, -0.25), -1.0)
+	for s: float in [-1.0, 1.0]: _glow(Vector3(c.x + s * (w * 0.5 - 0.3), c.y + h * 0.40, 2.6), 0.7)
+func flip() -> void:  # turn over to the next page of the notebook
+	if leaves.is_empty() or not is_instance_valid(leaves[0]): return
+	if is_instance_valid(turning): turning.queue_free()
+	var f: MeshInstance3D = leaves[0]
+	var z: Vector2 = (f.mesh as PlaneMesh).size
+	turning = _leaf(f.position + Vector3(0, 0, 0.32), z.x, z.y, 4.4)
+	turned = 0.01
+func panel(r: Rect2, style: String, deep := false, book := false) -> void:
+	var k := "%s%s%s%s%s" % [r, style, size, deep, book]
 	if k == board_key and board.get_child_count() > 0:
 		return
 	var fresh := board_key == "" or not visible
@@ -192,9 +322,15 @@ func panel(r: Rect2, style: String, deep := false) -> void:
 	for c in board.get_children() + room.get_children():
 		c.queue_free()
 	fires.clear()
+	leaves.clear()
+	cover = null
+	other = null
 	if style == "none":
 		return
-
+	if book:
+		page(r)
+		if fresh: rise = 0.0
+		return
 	var c := at(r.get_center())
 	var w := r.size.x * 0.01
 	var h := r.size.y * 0.01
@@ -305,14 +441,29 @@ func _process(dt: float) -> void:
 		var f: Array = fires[i]
 		if is_instance_valid(f[0]):
 			f[0].light_energy = f[1] * (0.85 + 0.15 * sin(t * 11 + i * 2) * sin(t * 7.3 + i) + 0.08 * sin(t * 23 + i))
-	rise = minf(1.0, rise + dt * 3.2)
-	var u := 1.0 - rise
-	board.position = Vector3(0, u * u * 1.4, -u * 2.5)
-	board.rotation.x = -u * u * 0.5
+	if is_instance_valid(cover):  # the closed book comes in from the right, then falls open
+		rise = minf(1.0, rise + dt * 1.6)
+		var u := 1.0 - smoothstep(0.0, 0.6, rise)
+		board.position = Vector3(u * size.x * 0.0125, -u * 1.6, u * 0.6)
+		board.rotation = Vector3(0, -u * 0.5, -u * 0.35)
+		cover.rotation.y = -smoothstep(0.42, 1.0, rise) * PI
+		if is_instance_valid(other): other.position = Vector3(-1.0, -1.6, 0) * 2.6 * (1.0 - smoothstep(0.55, 1.0, rise))
+	else:
+		rise = minf(1.0, rise + dt * 3.2)
+		var u := 1.0 - rise
+		board.position = Vector3(0, u * u * 1.4, -u * 2.5)
+		board.rotation = Vector3(-u * u * 0.5, 0, 0)
+	if is_instance_valid(turning):
+		turned += dt * 2.6
+		(turning.material_override as ShaderMaterial).set_shader_parameter("turn", smoothstep(0.0, 1.0, turned))
+		if turned >= 1.0:
+			turning.queue_free()
+			turning = null
 	for q: Dictionary in pics:
 		_pic(q, dt, mo)
 	for q: Dictionary in signs:
 		_sign(q, dt, mo)
+	if is_instance_valid(rig): rig.visible = rise > 0.9 or not is_instance_valid(cover)
 	if is_instance_valid(rig) and is_instance_valid(rig_c) and rig_c.is_inside_tree():
 		var r := Rect2(rig_c.global_position - global_position, rig_c.size)
 		var k := r.size.y * 0.01 / 2.05
@@ -337,6 +488,7 @@ func _pic(q: Dictionary, dt: float, mo: Vector2) -> void:
 	if is_instance_valid(q.clip):
 		var cr := Rect2((q.clip as Control).global_position - global_position, (q.clip as Control).size)
 		k = clampf(minf(p.y - cr.position.y, cr.end.y - p.y) / (sz * 0.5), 0, 1)
+	if is_instance_valid(cover): k *= smoothstep(0.75, 1.0, rise)
 	q.n.visible = k > 0.05
 	if k <= 0.05:
 		return
@@ -413,7 +565,7 @@ func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
 		var bx := m.mesh.get_aabb()
 		var fit := minf(1.0, (w - pad - e * 1.5) / maxf(bx.size.x, 0.01))
 		m.scale = Vector3.ONE * fit
-		m.material_override = paint(col if not b.disabled else Color(0.32, 0.27, 0.22))
+		m.material_override = paint(col if not b.disabled else Color(0.55, 0.52, 0.48))
 		m.position = Vector3(-w * 0.5 + pad - bx.position.x * fit if left else (pad - e * 1.5) * 0.5 - bx.get_center().x * fit, -bx.get_center().y * fit if wrap_ else 0.0, 0.04)
 		n.add_child(m)
 	var r := Rect2(b.global_position - global_position, z)
@@ -423,7 +575,7 @@ func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
 	q.v += ((tz - q.h) * 190.0 - q.v * 14.0) * dt  # a springy board
 	q.h += q.v * dt
 	var bo := clampf((t - q.born) * 3.5, 0, 1)
-	n.visible = true
+	n.visible = bo > 0.02 or not is_instance_valid(cover)
 	n.position = at(see.get_center(), 0.1 + q.h) + Vector3(0, (1 - bo) * (1 - bo) * 0.6, 0)
 	n.rotation = Vector3((1 - bo) * -1.2 + q.v * 0.03, (mo.x - r.get_center().x) / maxf(z.x, 1) * 0.22 * clampf(q.h * 2.4, 0, 1), sin(t * 1.3 + r.position.y) * 0.004)
 	var on_ := b.toggle_mode and down
