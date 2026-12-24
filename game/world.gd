@@ -719,6 +719,10 @@ func _task(key: Variant, f: Callable) -> void:
 	busy[key] = true
 	tasks.append(WorkerThreadPool.add_task(func() -> void: var r: Variant = f.call(); mx.lock(); done.append([key, r]); mx.unlock()))
 func tick(dt: float, cam: Vector3) -> void:
+	for id: int in sites:
+		if sites[id].bodies.size() > 0:
+			sites[id].more()
+			break
 	sky_tick(dt, cam)
 	if tasks.size() > 40:
 		_reap()
@@ -780,15 +784,19 @@ func stream(cam: Vector3) -> void:
 			_drop_far(k)
 	for p: Dictionary in places:
 		var d := Vector2(p.x - cam.x, p.z - cam.z).length()
-		var lim: float = {"city": 1700.0, "castle": 1500.0, "town": 1000.0, "arena": 1000.0, "ruin": 900.0}.get(p.type, 480.0)
+		var lim: float = {"city": 1500.0, "castle": 1200.0, "town": 900.0, "arena": 1000.0, "ruin": 900.0}.get(p.type, 480.0)
 		if d < lim and not sites.has(p.id):
-			_task(p.id, Sites.build.bind(p, self))
+			_task(p.id, _raise.bind(p))
 		elif sites.has(p.id):
 			if d > lim + 200:
 				sites[p.id].drop()
 				sites.erase(p.id)
 			else:
 				sites[p.id].tick(d)
+func _raise(p: Dictionary) -> Site:
+	var s := Sites.build(p, self)
+	s.bake()
+	return s
 func _drop_prop(k: Vector2i) -> void:
 	Flora.body_off(self, k)
 	for n: Node in props[k].nodes:
@@ -835,7 +843,11 @@ func settle(cam: Vector3) -> void:  # finish loading everything close by, used o
 	last = Vector3.INF
 	stream(cam)
 	var t := Time.get_ticks_msec()
-	while busy.size() > 0 and Time.get_ticks_msec() - t < 9000:
+	var waits := func() -> bool:  # what lies far off may come later
+		for k: Variant in busy:
+			if not k is int or Vector2(places[k].x - cam.x, places[k].z - cam.z).length() < 420: return true
+		return false
+	while waits.call() and Time.get_ticks_msec() - t < 12000:
 		while done.size() > 0:
 			mx.lock()
 			var r: Array = done.pop_front()
@@ -843,6 +855,8 @@ func settle(cam: Vector3) -> void:  # finish loading everything close by, used o
 			busy.erase(r[0])
 			_finish(r[0], r[1])
 		await get_tree().process_frame
+	for id: int in sites:
+		if sites[id].bodies.size() > 0 and Vector2(places[id].x - cam.x, places[id].z - cam.z).length() < 500: sites[id].more(true)
 	stream(cam)
 func _exit_tree() -> void:
 	for t in tasks:

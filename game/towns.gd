@@ -9,7 +9,7 @@ static func style(p: Dictionary, r: RandomNumberGenerator) -> Dictionary:
 	var o := {"w": b[0], "r": b[1], "wt": b[2], "rt": b[3], "pitch": 0.62 if b[1] == 18 else 0.5, "beam": true, "jut": 0.0, "round": 0.0, "porch": false, "stilt": 0.0, "horn": false, "shut": null, "door": Color.WHITE, "base": 16, "stripe": null}
 	var k: int = p.id % 6 if p.type == "town" else -1
 	# each land has its own ways, each town picks its own from them
-	match rg:
+	match rg if k >= 0 else -1:
 		0: o.merge([{"pitch": 1.0, "horn": true}, {"w": 17, "wt": Color(0.75, 0.7, 0.68), "pitch": 1.15, "horn": true}, {"round": 0.5, "r": 33, "rt": Color(0.6, 0.5, 0.45)}, {"pitch": 0.8, "rt": Color(0.9, 0.95, 1.05), "r": 4}, {"w": 26, "wt": Color(1.2, 1.1, 1.05), "pitch": 0.9, "porch": true}, {"pitch": 0.7, "shut": Color(0.3, 0.45, 0.7)}][k], true)
 		1: o.merge([{"round": 1.0}, {"pitch": 1.1, "rt": Color(0.45, 0.8, 0.4)}, {"stilt": 1.2, "porch": true}, {"w": 26, "wt": Color(1.3, 1.25, 1.0), "pitch": 1.3, "horn": true}, {"round": 0.4, "rt": Color(0.95, 0.75, 0.35)}, {"w": 20, "wt": Color(0.85, 1.0, 0.8), "pitch": 0.9, "porch": true}][k], true)
 		2: o.merge([{"stilt": 1.6, "porch": true}, {"round": 1.0, "stilt": 0.6}, {"stilt": 1.0, "w": 26, "wt": Color(1.1, 1.05, 0.85)}, {"round": 0.6, "rt": Color(0.5, 0.65, 0.4)}, {"stilt": 1.3, "pitch": 0.95}, {"w": 33, "wt": Color(0.62, 0.55, 0.42), "r": 18, "stilt": 0.7}][k], true)
@@ -157,12 +157,13 @@ static func landmark(g: Geo, rg: int, wl: int, cr: Color, s: Site) -> void:  # s
 			g.cyl(Vector3(0, -1, 0), 3.4, 2.3, 10, 8, false)
 			g.set_mat(18)
 			g.tube([[Vector3(0, 8.8, 0), 2.9, 2.9], [Vector3(0, 11.8, 0), 0.05, 0.05]], 8)
-			for i in 4:
-				var b := Basis(Vector3.BACK, i * PI / 2 + 0.4)
-				g.set_mat(26)
-				g.box(Vector3(0, 8.2, 2.8) + b * Vector3(0, 3.0, 0), Vector3(0.18, 6, 0.12), b, true)
-				g.set_mat(32, Color(0.95, 0.92, 0.85))
-				g.box(Vector3(0, 8.2, 2.86) + b * Vector3(0.55, 3.4, 0), Vector3(1.0, 4.8, 0.05), b, true)
+			for i in 3: Sites.window(g, Basis(Vector3.UP, i * 2.0 + 0.9) * Vector3(0, 3.6 + i * 1.6, 2.86 - i * 0.18), i * 2.0 + 0.9)
+			g.set_mat(22)
+			g.quad(Vector3(-0.6, 0.1, 3.42), Vector3(1.2, 0, 0), Vector3(0, 2.3, -0.24), true)
+			g.set_mat(55, Color(0.95, 0.93, 0.9), 0, 1.4)
+			for x: float in [-0.8, 0.8]: g.box(Vector3(x, 1.2, 3.36), Vector3(0.34, 2.5, 0.4))
+			g.box(Vector3(0, 2.55, 3.3), Vector3(2.0, 0.36, 0.45), Basis.IDENTITY, true)
+			s.sails.append([g.xf * Transform3D(Basis.IDENTITY, Vector3(0, 8.6, 3.5)), Color(0.95, 0.92, 0.85)])
 		5:  # lighthouse
 			for i in 4:
 				g.set_mat(23, Color.WHITE if i % 2 == 0 else Color(0.85, 0.25, 0.2))
@@ -229,6 +230,7 @@ static func _wins(g: Geo, z: float, w: float, h: float, n: int, rows: int) -> vo
 # ten kinds of keep, and no two of a kind alike.  The middle of the keep is at the middle, the door looks along +z.  Gives back where the door is.
 static func keep(s: Site, base: Transform3D, kind: int, r: RandomNumberGenerator, wl: int, wt: Color, rl: int, rt: Color, cr: Color, k := 1.0) -> float:
 	var g := s.g
+	if wl == 16: wl = 55
 	var w := r.randf_range(19, 25) * k
 	var d := r.randf_range(16, 20) * k
 	var h := r.randf_range(12, 18) * k
@@ -415,6 +417,7 @@ static func keep(s: Site, base: Transform3D, kind: int, r: RandomNumberGenerator
 			g.set_mat(33, Color(0.55, 0.42, 0.32))
 			g.quad(Vector3(-w * 0.45, h + 1.9, d * 0.2), Vector3(w * 0.6, 0, 0), Vector3(0, 1.4, -d * 0.6))
 	T.call(0, 0)
+	_dress(s, base, kind, w, d, h, wl, wt)
 	_door(g, F, 4.4 if kind not in [3, 1] else 3.1, cr, wl)
 	g.xf = base * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0))
 	if kind in [2, 9]: _wins(g, d / 2, w * 0.6, 4.6 if kind == 2 else 7.0, 4, 1 if kind == 2 else 2)
@@ -424,6 +427,70 @@ static func keep(s: Site, base: Transform3D, kind: int, r: RandomNumberGenerator
 	s.lights.append([base * Vector3(0, 3.4, F + 2.2), Color(1, 0.62, 0.3), 14.0, false])
 	g.xf = Transform3D.IDENTITY
 	return F
-static func _wins_at(g: Geo, base: Transform3D, z: float, w: float, h: float, n: int, rows: int) -> void:
+static func _dress(s: Site, base: Transform3D, kind: int, w: float, d: float, h: float, wl: int, wt: Color) -> void:  # depth: a battered foot, buttresses, courses, corner stones, windows on every side
+	var g := s.g
+	var f := s.d
+	g.xf = base
+	f.xf = base
+	if kind in [0, 5, 9]:
+		var W := w if kind != 9 else w * 0.8
+		var o := Vector3(0, 0, -1) if kind == 5 else Vector3(-w * 0.1, 0, 0) if kind == 9 else Vector3.ZERO
+		var H := h if kind != 5 else h * 0.7 + 1
+		g.set_mat(64, wt * 0.88, 0, 2.2)
+		g.box(o + Vector3(0, 0, 0), Vector3(W + 0.9, 3.0, d + 0.9))
+		g.set_mat(wl, wt * 1.04, 0, 2.4)
+		for sd: float in [-1.0, 1.0]:
+			for i in 3:
+				var z := (i - 1) * d * 0.3
+				g.box(o + Vector3(sd * (W / 2 + 0.5), H * 0.36, z), Vector3(1.2, H * 0.72, 1.3))
+				g.box(o + Vector3(sd * (W / 2 + 0.3), H * 0.76, z), Vector3(0.7, H * 0.16, 1.1), Basis(Vector3.BACK, sd * 0.3))
+				var x := (i - 1) * W * 0.3
+				g.box(o + Vector3(x, H * 0.36, -d / 2 - 0.5), Vector3(1.3, H * 0.72, 1.2))
+			for i in 2:
+				for j in maxi(1, int(H / 5.0)):
+					Sites.window(f, o + Vector3(sd * (W / 2 + 0.03), 4.4 + j * 4.4, (i - 0.5) * d * 0.3), sd * PI / 2, null, 1.4)
+					Sites.window(f, o + Vector3((i - 0.5) * W * 0.3, 4.4 + j * 4.4, -d / 2 - 0.03), PI, null, 1.4)
+			f.set_mat(wl, wt * 1.12, 0, 1.8)
+			for z: float in [-1.0, 1.0]:
+				for k in int(H / 0.9):
+					var q := k % 2 == 0
+					f.box(o + Vector3(sd * (W / 2 - (0.4 if q else 0.18)), 1.9 + k * 0.9, z * (d / 2 - (0.18 if q else 0.4))), Vector3(1.0 if q else 0.56, 0.62, 0.56 if q else 1.0))
+		f.set_mat(wl, wt * 1.1, 0, 2.0)
+		for y: float in [H * 0.42, H * 0.8]: f.box(o + Vector3(0, y, 0), Vector3(W + 0.36, 0.34, d + 0.36), Basis.IDENTITY, true)
+		if kind == 0:
+			g.set_mat(wl, wt, 0, 2.4)
+			for i in int(W / 1.9):
+				for z: float in [-1.0, 1.0]: g.box(Vector3((i + 0.5) * 1.9 - W / 2, h + 1.7, z * (d / 2 - 0.2)), Vector3(1.0, 1.5, 0.5))
+			for i in int(d / 1.9):
+				for x: float in [-1.0, 1.0]: g.box(Vector3(x * (W / 2 - 0.2), h + 1.7, (i + 0.5) * 1.9 - d / 2), Vector3(0.5, 1.5, 1.0))
+			f.set_mat(wl, wt * 1.1, 0, 1.6)
+			for i in int(W / 1.2):
+				for z: float in [-1.0, 1.0]: f.box(Vector3((i + 0.5) * 1.2 - W / 2, h + 0.6, z * (d / 2 + 0.16)), Vector3(0.4, 0.5, 0.45), Basis.IDENTITY, true)
+	elif kind == 1 or kind == 8:
+		var R := w * 0.52 if kind == 1 else w * 0.41
+		f.set_mat(wl, wt * 1.1, 0, 2.0)
+		for y: float in [h * 0.3, h * 0.62]:
+			for i in 24:
+				var a := (i + 0.5) * TAU / 24
+				f.box(Vector3(sin(a), 0, cos(a)) * (R + 0.12) + Vector3(0, y, 0), Vector3(TAU * R / 24 + 0.1, 0.36, 0.4), Basis(Vector3.UP, a), true)
+		for i in 7:
+			var a := i * TAU / 7 + 0.45
+			for y: float in [h * 0.38, h * 0.72]: Sites.window(f, Vector3(sin(a), 0, cos(a)) * (R + 0.06) + Vector3(0, y, 0), a, null, 1.4)
+		g.set_mat(64, wt * 0.88, 0, 2.2)
+		g.cyl(Vector3(0, -1, 0), R * 1.09, R * 1.05, 2.8, 16, false)
+	elif kind in [2, 7]:
+		g.set_mat(64, wt * 0.88, 0, 2.2)
+		g.box(Vector3(0, 0, 0), Vector3(w + 0.7 if kind == 2 else w * 0.8 + 0.7, 2.6, d + 0.7))
+		for sd: float in [-1.0, 1.0]:
+			for i in 5: Sites.window(f, Vector3(sd * (w / 2 if kind == 2 else w * 0.4), 2.6, (i - 2) * d * 0.16), sd * PI / 2, null, 1.2)
+		f.set_mat(26, Color(0.85, 0.75, 0.68))
+		for sd: float in [-1.0, 1.0]:
+			for i in 7: f.box(Vector3(sd * (w / 2 if kind == 2 else w * 0.4), 3.6, (i - 3) * d * 0.155), Vector3(0.36, 5.2, 0.34))
+	elif kind == 6:
+		for sd: float in [-1.0, 1.0]:
+			for j in 2: Sites.window(f, Vector3(sd * w * 0.1, 5.2 + j * 2.4, d * 0.3 + 0.03), 0, null, 1.2)
+	f.xf = Transform3D.IDENTITY
+static func _wins_at(
+g: Geo, base: Transform3D, z: float, w: float, h: float, n: int, rows: int) -> void:
 	g.xf = base
 	_wins(g, z, w, h, n, maxi(1, rows))

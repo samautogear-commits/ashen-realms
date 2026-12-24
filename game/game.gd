@@ -472,12 +472,15 @@ func populate(st: Site) -> void:
 		pts.append(q + Vector3(0, 0, 3))
 	pts.append(p.pos + Vector3(4, 0, 0))
 	pts.append(p.pos + Vector3(-4, 0, 3))
+	pts.append_array(st.walks)
+	var core := pts.filter(func(q: Vector3) -> bool: return Vector2(q.x - p.pos.x, q.z - p.pos.z).length() < 75) if p.type == "city" else pts
 	for f: Dictionary in st.folk:
 		var h: Dictionary = f.get("home", G.pick(st.homes))
-		var o := {"pts": pts, "door": h.out}
-		var at: Vector3 = G.pick(pts) if not night or f.role == "guard" else h.out
+		var L: Array = core if f.get("core", false) and core.size() > 4 else pts
+		var o := {"pts": L, "door": h.out}
+		var at: Vector3 = G.pick(L) if not night or f.role == "guard" else h.out
 		if f.role == "guard" and f.i < st.gates.size():
-			o.post = st.gates[f.i] + (p.pos - st.gates[f.i]).normalized() * 3
+			o.post = st.gates[f.i] + (p.pos - st.gates[f.i]).normalized().rotated(Vector3.UP, 1.2) * 3.4
 			at = o.post
 		if f.has("at"):
 			o.post = f.at
@@ -1081,8 +1084,7 @@ func travel(to: Vector3, hours: float) -> void:
 	loading = false
 	G.ui.fade(false)
 func gate(p: Dictionary) -> Vector3:
-	var o: float = p.rad * 0.22 if p.type in ["city", "town"] and p.sub != "under" else p.rad + 5.0
-	return p.pos + Vector3(o * 0.6, 0, o)
+	return Burg.arrive(p)
 func recall() -> void:
 	travel(gate(G.world.places[maxi(0, int(G.s.last_town))]), 0.0)
 # ---------- using things ----------

@@ -1764,3 +1764,65 @@ func t_wild() -> void:  # borders between lands, meeting streams, mountains, sea
 		G.s.time = [9.0, 12.0, 28.0 + 0.5, 39.0 - 5.5][s]
 		W.snowy = 1.0 if s == 3 else 0.0
 		await _look_at(b, b + Vector3(30, 12, 40), "w_season%d" % s)
+func t_burg() -> void:  # the new towns from above and from the street, and the climb up a tower
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.s.time = 11.0
+	G.ui.hud.visible = false
+	var L: Array = [Quests.city(int(OS.get_environment("REG")) if OS.has_environment("REG") else 3), find("town", int(OS.get_environment("REG")) if OS.has_environment("REG") else 3), find("castle", int(OS.get_environment("REG")) if OS.has_environment("REG") else 3)]
+	for i in 3:
+		var p: Dictionary = L[i]
+		var t := Time.get_ticks_msec()
+		var b := Burg.frame(p, G.world.height(p.pos.x, p.pos.z))
+		G.world.weather = "clear"
+		G.player.visible = false
+		await _look_at(b * Vector3(0, 0, 0), b * Vector3(p.rad * 0.2, p.rad * 0.75, p.rad * 1.15), "b%d_air" % i, 1.0)
+		var st: Site = G.world.sites[p.id]
+		print("INFO ", p.name, " ms ", Time.get_ticks_msec() - t, " homes ", st.homes.size(), " lights ", st.lights.size(), " fps ", Engine.get_frames_per_second(), " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var q := Burg.half(p)
+		var gz := Burg._cut(st.plan.poly, Vector2(0, 1)) if st.plan else 50.0
+		var V: Array = [[Vector3(q * 0.7, 2.0, q * 0.9), Vector3(-q * 0.3, 3.5, -q)], [Vector3(0.5, 2.0, q + 45), Vector3(0, 2.5, q)], [Vector3(q + 30, 2.0, 1.5), Vector3(q + 60, 2.6, -1)], [Vector3(q + 3.6, 1.9, q + 6), Vector3(q + 1, 2.2, q + 40)], [Vector3(4, 2.5, gz + 26), Vector3(0, 4, gz)], [Vector3(-3, 2.2, -q - 6), Vector3(0, 9, -q - 40)]]
+		if i == 2: V = [[Vector3(6, 2.5, p.rad + 14), Vector3(0, 5, 0)], [Vector3(14, 2.2, 32), Vector3(-6, 6, -10)]]
+		for k in V.size():
+			G.player.global_position = b * V[k][0]
+			cam_at(b * V[k][0], b * V[k][1])
+			await wait(0.7)
+			await shot("b%d_%d" % [i, k])
+			if k < 3: print("INFO view fps ", Engine.get_frames_per_second(), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+func t_climb() -> void:  # walk up the winding stair of towers in a city, a town and a castle, then out along the wall
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.s.time = 11.0
+	for i in 3:
+		var p: Dictionary = [Quests.city(3), find("town", 3), find("castle", 1)][i]
+		await go(p.pos + Vector3(0, 0, 6))
+		await wait(0.5)
+		var st: Site = G.world.sites[p.id]
+		print("INFO ", p.name, " towers ", st.towers.size())
+		for a: Mob in G.actors.filter(func(m: Variant) -> bool: return m is Mob and m.npc.is_empty()): a.remove()
+		for k in mini(3, st.towers.size()):
+			var t: Array = st.towers[k]
+			var x: Transform3D = t[2]
+			G.player.global_position = t[0] + Vector3(0, 0.5, 0)
+			G.player.velocity = Vector3.ZERO
+			G.player.fly = false if "fly" in G.player else false
+			await wait(0.3)
+			var pts: Array = [x.origin.lerp(t[0], 0.4), t[1]]
+			var n := int((t[6] - t[5]) / 0.35)
+			for j in range(1, n + 2):
+				var a: float = lerpf(t[5], t[6] + 0.5, j / float(n + 1))
+				pts.append(x * (Vector3(sin(a), 0, cos(a)) * t[4] * 0.62))
+			var stuck := 0
+			for q: Vector3 in pts:
+				var w := 0.0
+				while Vector2(q.x - G.player.global_position.x, q.z - G.player.global_position.z).length() > 0.45 and w < 1.5:
+					var v := q - G.player.global_position
+					G.player.yaw = atan2(-v.x, -v.z)
+					Input.action_press("fwd") if InputMap.has_action("fwd") else Input.action_press("forward")
+					await get_tree().physics_frame
+					w += 1.0 / 60
+				if w >= 1.5: stuck += 1
+			Input.action_release("fwd") if InputMap.has_action("fwd") else Input.action_release("forward")
+			var up: float = G.player.global_position.y - x.origin.y
+			ok(up > t[3] - 0.6, "tower %d of %s climbed: %.1f of %.1f, stuck %d" % [k, p.name, up, t[3], stuck])
+			await shot("cl_%d_%d" % [i, k])

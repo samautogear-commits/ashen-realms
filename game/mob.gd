@@ -374,6 +374,23 @@ func _cloak(dt: float) -> void:
 		fx.cloak.acc = 0.8
 		for a in Magic.near(global_position, 3.4, self):
 			Magic.strike(a, fx.cloak.v, fx.cloak.el, self, {"quiet": true})
+func _errand() -> Vector3:  # somewhere not too far away
+	var L: Array = npc.get("pts", [global_position])
+	var best: Vector3 = G.pick(L)
+	for i in 3:
+		var q: Vector3 = G.pick(L)
+		if q.distance_squared_to(global_position) < best.distance_squared_to(global_position): best = q
+	return best + Vector3(G.rng.randf_range(-1, 1), 0, G.rng.randf_range(-1, 1))
+var way: Array = []
+var way_to := Vector3.INF
+func _street(to: Vector3) -> Vector3:  # round the houses, along the streets
+	if G.inside or global_position.distance_to(to) < 4.0: return _dir(to)
+	if way_to.distance_to(to) > 1.0:
+		way_to = to
+		var st: Site = G.world.sites.get(int(npc.get("place", -1)))
+		way = st.route(global_position, to) if st else [to]
+	while way.size() > 1 and Vector2(way[0].x - global_position.x, way[0].z - global_position.z).length() < 0.9: way.pop_front()
+	return _dir(way[0] if way.size() > 0 else to)
 func _dir(to: Vector3) -> Vector3:
 	var q := to
 	if G.inside:
@@ -884,7 +901,7 @@ func _npc(dt: float) -> Vector3:
 		wait -= dt
 		if goal == Vector3.INF or wait <= 0:
 			wait = G.rng.randf_range(12, 32)
-			goal = G.pick(npc.get("pts", [global_position])) + Vector3(G.rng.randf_range(-3, 3), 0, G.rng.randf_range(-3, 3))
+			goal = _errand()
 		if global_position.distance_to(goal) < 1.6:
 			if npc.role == "farmer":
 				rig.work = true
@@ -894,7 +911,7 @@ func _npc(dt: float) -> Vector3:
 			return Vector3.ZERO
 	var w := goal - global_position
 	w.y = 0
-	var dr := _dir(goal)
+	var dr := _street(goal)
 	face(dr, dt, 4)
 	return dr * (1.5 if npc.role != "guard" else 1.7)
 func set_script_fly() -> void:  # the dragon seen leaving Harrow's Rest: scenery, not a fight

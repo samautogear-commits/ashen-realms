@@ -16,9 +16,9 @@ static func build(p: Dictionary, w: World) -> Site:
 			if p.sub == "under":
 				entrance(s, "hollow")
 			else:
-				town(s, true)
+				Burg.town(s, true)
 		"town":
-			town(s, false)
+			Burg.town(s, false)
 		"ruin":
 			burnt(s)
 		"castle":
@@ -40,8 +40,8 @@ static func build(p: Dictionary, w: World) -> Site:
 			s.spots.append({"pos": s.ground(p.pos) + Vector3(0, 1, 0), "label": "Pray at " + p.name, "kind": "shrine", "id": p.id})
 	s.g.xf = Transform3D.IDENTITY
 	if p.type in ["city", "town", "castle", "dungeon", "arena", "shrine", "ruin"]:
-		var o: float = p.rad * 0.22 if p.type in ["city", "town"] and p.sub != "under" else p.rad + 5.0
-		var q := s.ground(p.pos + Vector3(o * 0.6 - 3.5, 0, o + 2.5))
+		var q := s.ground(Burg.fire_at(p))
+		s.use(q)
 		Kit.at(s.g, q, 0)
 		Kit.memfire(s.g)
 		s.g.xf = Transform3D.IDENTITY
@@ -50,24 +50,38 @@ static func build(p: Dictionary, w: World) -> Site:
 	return s
 static func house(s: Site, c: Vector3, yaw: float, w: float, d: float, st: int, o: Dictionary, kind: String, nm: String) -> void:
 	var g := s.g
+	var f := s.d  # everything small: only drawn close by
+	var r := s.r
 	var y := s.gy.call(c) as float
 	for q: Vector2 in [Vector2(w, d), Vector2(-w, d), Vector2(w, -d), Vector2(-w, -d)]:
 		y = maxf(y, s.gy.call(c + Vector3(q.x, 0, q.y).rotated(Vector3.UP, yaw) * 0.5))
 	var up: float = o.stilt
-	var hut: bool = s.r.randf() < o.round and kind not in ["hall", "chapel", "tavern", "guild"]
-	if hut: d = w
+	var hut: bool = r.randf() < o.round and kind not in ["hall", "chapel", "tavern", "guild"] and minf(w, d) > 6.5
+	if hut:
+		w = minf(w, d)
+		d = w
+		st = 1
 	Kit.at(g, Vector3(c.x, y + up, c.z), yaw)
+	f.xf = g.xf
 	var h := 3.1 * st + 0.3
-	var wt: Color = o.wt * s.r.randf_range(0.88, 1.06)
-	var rt: Color = o.rt * s.r.randf_range(0.88, 1.08)
+	var wt: Color = o.wt * r.randf_range(0.84, 1.08)
+	if o.w == 20: wt = wt * [Color(1, 1, 1), Color(1.06, 0.95, 0.8), Color(0.88, 0.95, 1.0), Color(1.04, 0.86, 0.76), Color(0.93, 1.0, 0.86)][r.randi() % 5]
+	var rt: Color = o.rt * r.randf_range(0.82, 1.1)
+	var wood := Color(0.44, 0.35, 0.3) * r.randf_range(0.75, 1.25)
+	var trim: Color = Color(1.05, 1.02, 0.98) if o.w in [16, 24, 23, 25] else Color(0.95, 0.92, 0.88)
+	var wl: int = {20: 52, 16: 55}.get(o.w, o.w)
 	var dz := d / 2 + 0.02
 	var drop := 0.0
+	var ts := {52: 3.1, 55: 2.4}.get(wl, 2.0) as float
 	if up > 0.1:  # on legs, with steps up to the door
 		g.set_mat(26, Color(0.9, 0.85, 0.8))
 		for x: float in [-0.42, 0.0, 0.42]:
 			for z: float in [-0.42, 0.42]: g.box(Vector3(x * w, -up / 2 - 0.8, z * d), Vector3(0.4, up + 2.2, 0.4))
+		for z: float in [-0.42, 0.42]:
+			f.set_mat(26, Color(0.8, 0.75, 0.7))
+			f.box(Vector3(0, -up / 2, z * d), Vector3(w * 0.86, 0.14, 0.14), Basis(Vector3.BACK, 0.16), true)
 		g.set_mat(17)
-		g.box(Vector3(0, 0.12, 0.5), Vector3(w + 0.8, 0.3, d + 2.6))
+		g.box(Vector3(0, 0.12, 0.5), Vector3(w + 0.8, 0.3, d + 2.6), Basis.IDENTITY, true)
 		var run := up * 1.6 + 1.2  # a ramp that anybody can walk up
 		var ang := atan2(1.0, 1.6)
 		var half := run / 2
@@ -76,82 +90,212 @@ static func house(s: Site, c: Vector3, yaw: float, w: float, d: float, st: int, 
 		g.solid = false
 		for i in int(run / 0.5): g.box(Vector3(0, 0.29 - (i + 0.5) * 0.5 / 1.6, d / 2 + 1.8 + (i + 0.5) * 0.5), Vector3(2.2, 0.06, 0.1), Basis(Vector3.RIGHT, ang), true)
 		g.solid = true
+		f.set_mat(17, Color(0.6, 0.52, 0.46))
+		for x: float in [-1.0, 1.0]:  # a rail along the landing
+			f.box(Vector3(x * (w / 2 + 1.5) / 2 * 1.0, 1.15, d / 2 + 1.7), Vector3(w / 2 - 1.2, 0.1, 0.1), Basis.IDENTITY, true)
+			for k in 3: f.box(Vector3(x * lerpf(1.35, w / 2 + 0.25, k / 2.0), 0.7, d / 2 + 1.7), Vector3(0.1, 0.95, 0.1))
 	else:
-		g.set_mat(o.base, Color(0.8, 0.78, 0.76))
-		if hut: g.cyl(Vector3(0, -1.5, 0), w * 0.53, w * 0.53, 1.8, 10)
-		else: g.box(Vector3(0, -0.6, 0), Vector3(w + 0.3, 1.8, d + 0.3))
-	g.set_mat(o.w, wt, 0, 3.1 if o.w == 20 else 2.0)
+		g.set_mat(64, trim * 0.92, 0, 2.2)
+		if hut: g.cyl(Vector3(0, -1.5, 0), w * 0.53, w * 0.53, 2.35, 12)
+		else: g.box(Vector3(0, -0.35, 0), Vector3(w + 0.3, 2.3, d + 0.3))
+	g.set_mat(wl, wt, 0, ts)
+	var turn: bool = not hut and st < 3 and kind != "chapel" and o.pitch < 1.05 and r.randf() < 0.45  # the ridge runs along the street
+	var ph := 0.0
 	if hut:
-		g.cyl(Vector3(0, 0.2, 0), w * 0.5, w * 0.47, h, 10, false)
+		g.cyl(Vector3(0, 0.2, 0), w * 0.5, w * 0.47, h, 14, false)
 		g.box(Vector3(0, 1.55, d / 2 - 0.9), Vector3(2.4, 2.9, 1.8))
 		g.set_mat(o.r, rt)
 		var rh: float = w * (0.45 + o.pitch * 0.45)
-		g.tube([[Vector3(0, h - 0.1, 0), w * 0.64, w * 0.64], [Vector3(0, h + rh * 0.55, 0), w * 0.33, w * 0.33], [Vector3(0, h + rh, 0), 0.06, 0.06]], 10)
+		g.tube([[Vector3(0, h - 0.15, 0), w * 0.64, w * 0.64], [Vector3(0, h + rh * 0.3, 0), w * 0.47, w * 0.47], [Vector3(0, h + rh * 0.65, 0), w * 0.27, w * 0.27], [Vector3(0, h + rh, 0), 0.12, 0.12], [Vector3(0, h + rh + 0.35, 0), 0.2, 0.2]], 14)
+		f.set_mat(26, wood * 1.4)
+		for i in 10:
+			var a := (i + 0.5) * TAU / 10
+			if absf(angle_difference(a, 0.0)) > 0.4: f.box(Vector3(sin(a), 0, cos(a)) * w * 0.49 + Vector3(0, h / 2, 0), Vector3(0.24, h, 0.2), Basis(Vector3.UP, a))
+		for i in 4:
+			var a := 0.95 + i * 1.46
+			window(f, Vector3(sin(a), 0, cos(a)) * w * 0.485 + Vector3(0, 1.4, 0), a, o.shut)
 		s.smoke.append(g.xf * Vector3(0, h + rh, 0))
 	else:
 		g.box(Vector3(0, h / 2 + 0.2, 0), Vector3(w, h, d))
-		var j: float = o.jut if st > 1 else 0.0
-		if j > 0: g.box(Vector3(0, h - 1.35, 0), Vector3(w + j * 2, 3.1, d + j * 2), Basis.IDENTITY, true)
+		var j: float = maxf(o.jut, 0.28 if wl == 52 and s.place.type == "city" else 0.0) if st > 1 else 0.0
+		for k in range(1, st): if j > 0: g.box(Vector3(0, 3.1 * k + 1.85, 0), Vector3(w + j * 2 * (0.0 if s.place.type == "city" else 1.0), 3.1, d + j * 2), Basis.IDENTITY, true)
+		var jw := j * (0.0 if s.place.type == "city" else 1.0)
 		if o.stripe != null:
-			g.set_mat(o.base, o.stripe)
-			g.box(Vector3(0, h - 0.1, 0), Vector3(w + 0.14, 0.4, d + 0.14), Basis.IDENTITY, true)
-		if o.beam:
-			g.set_mat(17, Color(0.42, 0.34, 0.3))
+			g.set_mat(55, o.stripe)
+			g.box(Vector3(0, h - 0.1, 0), Vector3(w + 0.14 + jw * 2, 0.4, d + 0.14 + j * 2), Basis.IDENTITY, true)
+		var framed: bool = o.beam and wl in [52, 17, 26, 33]
+		if framed:
+			g.set_mat(17, wood)
 			for x: float in [-1.0, 1.0]:
 				for z: float in [-1.0, 1.0]:
-					g.box(Vector3(x * w / 2, h / 2 + 0.2, z * d / 2), Vector3(0.28, h, 0.28))
-			for k in st:
-				var e: float = 0.16 + (j * 2 if k > 0 else 0.0)
-				g.box(Vector3(0, 3.1 * (k + 1) + 0.2, 0), Vector3(w + e, 0.24, d + e), Basis.IDENTITY, true)
-		g.set_mat(o.r, rt)
-		g.gable(Vector3(0, h + 0.3, 0), w + j * 2, d + j * 2, w * o.pitch, 0.6, o.w, wt)
-		if o.horn:
+					g.box(Vector3(x * w / 2, 1.8, z * d / 2), Vector3(0.28, 3.4, 0.28))
+					if st > 1: g.box(Vector3(x * (w / 2 + jw), h / 2 + 1.8, z * (d / 2 + j)), Vector3(0.28, h - 3.2, 0.28))
+			for k in st: g.box(Vector3(0, 3.1 * (k + 1) + 0.2, 0), Vector3(w + 0.16 + (jw * 2 if k > 0 or j > 0 else 0.0), 0.26, d + 0.16 + (j * 2 if k > 0 or j > 0 else 0.0)), Basis.IDENTITY, true)
+			if wl == 52: _timber(f, w, d, st, j, jw, wood, r)
+		else:  # dressed corner stones and a course between the floors
+			f.set_mat(55, trim * 1.08, 0, 1.6)
+			for x: float in [-1.0, 1.0]:
+				for z: float in [-1.0, 1.0]:
+					for k in int(h / 0.62):
+						var q := k % 2 == 0
+						f.box(Vector3(x * (w / 2 - (0.24 if q else 0.1)), 0.95 + k * 0.62, z * (d / 2 - (0.1 if q else 0.24))), Vector3(0.62 if q else 0.34, 0.42, 0.34 if q else 0.62))
+			for k in range(1, st): f.box(Vector3(0, 3.1 * k + 0.25, 0), Vector3(w + 0.2, 0.22, d + 0.2), Basis.IDENTITY, true)
+			f.box(Vector3(0, h + 0.1, 0), Vector3(w + 0.26, 0.24, d + 0.26), Basis.IDENTITY, true)
+		if j > 0:
+			f.set_mat(17, wood)
+			for k in 5:
+				for z: float in [-1.0, 1.0]: f.box(Vector3((k - 2) * w * 0.22, 3.1, z * (d / 2 + j / 2)), Vector3(0.2, 0.26, j + 0.34), Basis.IDENTITY, true)
+		var rw := d + j * 2 if turn else w + jw * 2
+		var rd := w + jw * 2 if turn else d + j * 2
+		ph = rw * o.pitch
+		var was := g.xf
+		if turn: g.xf = was * Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO)
+		g.set_mat(o.r, rt, 0, 2.4)
+		g.gable(Vector3(0, h + 0.3, 0), rw, rd, ph, 0.6 if o.r != 18 else 0.75, wl, wt)
+		f.xf = g.xf
+		var sl: float = o.pitch * 2.0
+		var an := atan(sl)
+		var len := (rw / 2 + 0.6) / cos(an)
+		f.set_mat(17, wood * 1.1)
+		for z: float in [-1.0, 1.0]:  # barge boards and the ridge
+			for x: float in [-1.0, 1.0]: f.box(Vector3(x * (rw / 4 + 0.3), h + 0.3 + ph / 2 - 0.3 * sl - 0.06, z * (rd / 2 + 0.66)), Vector3(len, 0.3, 0.1), Basis(Vector3.BACK, -x * an), true)
+			if wl == 52 or wl in [17, 26, 33]:  # the frame in the gable
+				f.box(Vector3(0, h + 0.3 + ph * 0.46, z * (rd / 2 + 0.03)), Vector3(0.2, ph * 0.9, 0.12))
+				f.box(Vector3(0, h + 0.3 + ph * 0.42, z * (rd / 2 + 0.03)), Vector3(rw * 0.55, 0.18, 0.12), Basis.IDENTITY, true)
+			for x: float in [-1.0, 1.0]:
+				for k in int(rd / 0.95): f.box(Vector3(x * (rw / 2 + 0.3), h + 0.02 - 0.3 * sl + 0.12, -rd / 2 + 0.45 + k * 0.95), Vector3(0.62, 0.12, 0.1), Basis(Vector3.BACK, -x * an), true)
+		if o.r == 18:
+			f.set_mat(18, rt * 0.8, 0, 1.0)
+			f.box(Vector3(0, h + 0.36 + ph, 0), Vector3(0.62, 0.3, rd + 1.3), Basis(Vector3.BACK, PI / 4), true)
+		else:
+			f.set_mat(o.r, rt * 0.8, 0, 1.0)
+			for k in int(rd / 0.6) + 1: f.box(Vector3(0, h + 0.36 + ph, -rd / 2 - 0.4 + k * 0.6), Vector3(0.36, 0.2, 0.5), Basis(Vector3.BACK, PI / 4))
+		if ph > 2.2:
+			for z: float in [-1.0, 1.0]: window(f, Vector3(0, h + 0.75, z * (rd / 2 + 0.05)), 0.0 if z > 0 else PI, null, 0.75)
+		if ph > 2.6 and r.randf() < 0.55:  # a dormer looks out of the roof
+			var side := 1.0 if turn and true else (1.0 if r.randf() < 0.5 else -1.0)
+			if turn: side = -1.0
+			g.xf = g.xf * Transform3D(Basis(Vector3.UP, side * PI / 2), Vector3(side * rw * 0.27, h + 0.3 + ph * 0.46, 0))
+			g.set_mat(wl, wt, 0, ts)
+			g.box(Vector3(0, 0.1, -0.5), Vector3(1.6, 1.7, 2.4))
+			g.set_mat(o.r, rt, 0, 2.4)
+			g.gable(Vector3(0, 0.95, -0.7), 1.6, 2.6, 0.95, 0.25, wl, wt)
+			f.xf = g.xf
+			window(f, Vector3(0, -0.35, 0.72), 0.0)
+		g.xf = was
+		f.xf = was
+		if o.horn and not turn:
 			g.set_mat(26)
 			for z: float in [-1.0, 1.0]:
-				for x: float in [-1.0, 1.0]: g.box(Vector3(x * 0.5, h + 0.6 + w * o.pitch, z * (d / 2 + 0.6)), Vector3(0.16, 2.0, 0.16), Basis(Vector3.BACK, x * -0.62), true)
-		g.set_mat(16, Color(0.75, 0.72, 0.7))
-		g.box(Vector3(w * 0.28, h + w * o.pitch * 0.62, -d * 0.22), Vector3(0.8, w * 0.55, 0.8))
-		s.smoke.append(g.xf * Vector3(w * 0.28, h + w * (o.pitch * 0.62 + 0.3), -d * 0.22))
+				for x: float in [-1.0, 1.0]: g.box(Vector3(x * 0.5, h + 0.6 + ph, z * (rd / 2 + 0.6)), Vector3(0.16, 2.0, 0.16), Basis(Vector3.BACK, x * -0.62), true)
+		# a stack of stone up the back wall
+		var cx := w * (0.24 if r.randf() < 0.5 else -0.24)
+		var ct := h + ph + 0.9
+		g.set_mat(64, trim * 0.88, 0, 1.9)
+		g.box(Vector3(cx, h * 0.3 - 0.5, -d / 2 - 0.35), Vector3(1.7, h * 0.6 + 1.4, 0.95))
+		g.box(Vector3(cx, ct / 2, -d / 2 - 0.3 - j), Vector3(0.95, ct, 0.8))
+		f.set_mat(55, trim, 0, 1.4)
+		f.box(Vector3(cx, ct, -d / 2 - 0.3 - j), Vector3(1.2, 0.22, 1.05), Basis.IDENTITY, true)
+		f.set_mat(33, Color(0.9, 0.5, 0.36), 0, 0.8)
+		for q: float in [-0.22, 0.22]: f.tube([[Vector3(cx + q, ct + 0.1, -d / 2 - 0.3 - j), 0.15, 0.15], [Vector3(cx + q, ct + 0.62, -d / 2 - 0.3 - j), 0.12, 0.12]], 7)
+		if s.smoke.size() < 26: s.smoke.append(g.xf * Vector3(cx, ct + 0.6, -d / 2 - 0.3 - j))
 	g.set_mat(22, o.door)
 	g.quad(Vector3(-0.6, 0.3, dz + 0.05), Vector3(1.2, 0, 0), Vector3(0, 2.2, 0), true)
-	g.set_mat(17, Color(0.4, 0.32, 0.28))
-	for x: float in [-0.7, 0.7]:
-		g.box(Vector3(x, 1.4, dz + 0.04), Vector3(0.2, 2.4, 0.2))
-	g.box(Vector3(0, 2.6, dz + 0.04), Vector3(1.6, 0.2, 0.22), Basis.IDENTITY, true)
+	if wl in [55, 24, 23, 25]:
+		f.set_mat(55, trim * 1.05, 0, 1.4)
+		for x: float in [-0.78, 0.78]:
+			for k in 4: f.box(Vector3(x, 0.6 + k * 0.58, dz + 0.06), Vector3(0.44 if k % 2 else 0.3, 0.55, 0.3))
+		f.box(Vector3(0, 2.72, dz + 0.08), Vector3(2.0, 0.42, 0.34), Basis.IDENTITY, true)
+	else:
+		f.set_mat(17, wood)
+		for x: float in [-0.72, 0.72]: f.box(Vector3(x, 1.4, dz + 0.06), Vector3(0.22, 2.4, 0.26))
+		f.box(Vector3(0, 2.62, dz + 0.06), Vector3(1.75, 0.24, 0.3), Basis.IDENTITY, true)
+	if not o.porch and r.randf() < 0.55:  # a little roof over the door
+		f.set_mat(o.r, rt, 0, 1.6)
+		f.box(Vector3(0, 3.0, dz + 0.45), Vector3(2.1, 0.12, 1.15), Basis(Vector3.RIGHT, 0.45), true)
+		f.set_mat(17, wood)
+		for x: float in [-0.85, 0.85]: f.box(Vector3(x, 2.62, dz + 0.32), Vector3(0.1, 0.1, 0.95), Basis(Vector3.RIGHT, -0.75), true)
 	if up <= 0.1:
-		g.set_mat(o.base, Color(0.8, 0.8, 0.8))
-		g.box(Vector3(0, 0.1, dz + 0.5), Vector3(1.8, 0.36, 1.0))
+		g.set_mat(58, trim * 0.95, 0, 1.6)
+		g.box(Vector3(0, 0.1, dz + 0.42), Vector3(1.8, 0.36, 0.8))
+		f.set_mat(58, trim * 0.9, 0, 1.6)
+		f.box(Vector3(0, 0.02, dz + 0.92), Vector3(2.1, 0.22, 0.4))
 		drop = y + 0.28 - minf(s.gy.call(g.xf * Vector3(0, 0, dz + 2.0)), s.gy.call(g.xf * Vector3(0, 0, dz + 4.5)))
 		if drop > 0.9:  # the house stands on a slope: a landing and a ramp down
 			var run := drop * 1.6 + 1.0
 			var ang := atan2(1.0, 1.6)
+			g.set_mat(64, trim * 0.92)
 			g.box(Vector3(0, -0.72, dz + 1.05), Vector3(2.4, 2.0, 2.1))
 			g.box(Vector3(0, 0.13 - run / 3.2, dz + 2.05 + run / 2), Vector3(2.4, 0.3, run / cos(ang)), Basis(Vector3.RIGHT, ang), true)
 		else: drop = 0.0
 	if o.porch and not hut:
 		g.set_mat(26)
-		for x: float in [-1.0, 1.0]: g.box(Vector3(x * w * 0.46, 1.5, dz + 1.5), Vector3(0.18, 2.9, 0.18))
+		var pd := 1.05 if s.place.type == "city" else 1.5
+		for x: float in [-1.0, 1.0]: g.box(Vector3(x * w * 0.46, 1.5, dz + pd), Vector3(0.18, 2.9, 0.18))
 		g.set_mat(o.r, rt)
-		g.box(Vector3(0, 3.0, dz + 0.85), Vector3(w + 0.5, 0.14, 2.1), Basis(Vector3.RIGHT, 0.2), true)
+		g.box(Vector3(0, 3.0, dz + pd * 0.55), Vector3(w + 0.5, 0.14, pd + 0.6), Basis(Vector3.RIGHT, 0.2), true)
 	if not hut:
+		var box := r.randf() < 0.5
 		for k in st:
 			var wy := 1.3 + 3.1 * k
-			var e: float = o.jut if k > 0 and st > 1 else 0.0
+			var e: float = maxf(o.jut, 0.28 if wl == 52 and s.place.type == "city" else 0.0) if k > 0 and st > 1 else 0.0
+			var ew: float = 0.0 if s.place.type == "city" else e
 			for x: float in [-w * 0.32, w * 0.32]:
-				window(g, Vector3(x, wy, dz + e), 0.0, o.shut)
-				window(g, Vector3(x, wy, -dz - e), PI, o.shut)
+				window(f, Vector3(x, wy, dz + e), 0.0, o.shut)
+				window(f, Vector3(x, wy, -dz - e), PI, o.shut)
+				if box: _flowers(f, Vector3(x, wy - 0.16, dz + e + 0.22), r)
+			if k > 0: window(f, Vector3(0, wy, dz + e), 0.0, o.shut)
 			for sd: float in [-1.0, 1.0]:
-				window(g, Vector3(sd * (w / 2 + 0.02 + e), wy, 0), sd * PI / 2, o.shut)
-	g.set_mat(30, Color(0.3, 0.3, 0.3))
-	g.box(Vector3(1.05, 2.25, dz + 0.2), Vector3(0.08, 0.08, 0.4))
+				window(f, Vector3(sd * (w / 2 + 0.02 + ew), wy, 0), sd * PI / 2, o.shut)
+		# the glow of the windows far away, one plain sheet each
+		g.solid = false
+		g.set_mat(21, Color.WHITE, -1.5)
+		for k in st:
+			var e: float = maxf(o.jut, 0.28 if wl == 52 and s.place.type == "city" else 0.0) if k > 0 and st > 1 else 0.0
+			for x: float in [-w * 0.32, w * 0.32]:
+				g.quad(Vector3(x - 0.45, 1.3 + 3.1 * k, dz + e + 0.02), Vector3(0.9, 0, 0), Vector3(0, 1.1, 0), true)
+				g.quad(Vector3(x + 0.45, 1.3 + 3.1 * k, -dz - e - 0.02), Vector3(-0.9, 0, 0), Vector3(0, 1.1, 0), true)
+		g.solid = true
+		# what stands about by the wall
+		if up <= 0.1:
+			var qx := (w / 2 - 0.55) * (1.0 if r.randf() < 0.5 else -1.0)
+			f.xf = g.xf * Transform3D(Basis(Vector3.UP, r.randf() * 0.5), Vector3(qx, 0, dz + 0.55))
+			match r.randi() % 6:
+				0: Kit.barrel(f)
+				1: Kit.crate(f, 0.7)
+				2:
+					for i in 9:
+						f.set_mat(26, Color(1.1, 1.0, 0.9), 0, 0.8)
+						f.tube([[Vector3(-0.5, 0.14 + (i / 3) * 0.22, -0.2 + (i % 3) * 0.23), 0.11, 0.11], [Vector3(0.5, 0.14 + (i / 3) * 0.22, -0.2 + (i % 3) * 0.23), 0.11, 0.11]], 6)
+				3:
+					f.set_mat(33, Color(0.9, 0.55, 0.4), 0, 0.8)
+					f.tube([[Vector3.ZERO, 0.22, 0.22], [Vector3(0, 0.45, 0), 0.33, 0.33]], 8)
+					f.set_mat(0, Color(0.8, 1.15, 0.6))
+					f.blob(Vector3(0, 0.72, 0), Vector3(0.4, 0.4, 0.4), int(c.x))
+				4:
+					f.set_mat(33, Color(0.8, 0.68, 0.5), 0, 0.9)
+					for i in 3: f.blob(Vector3(-0.3 + i * 0.32, 0.26, (i % 2) * 0.12), Vector3(0.24, 0.34, 0.22), i, 0.12)
+			f.xf = g.xf
+	f.set_mat(30, Color(0.3, 0.3, 0.3))
+	f.box(Vector3(1.05, 2.25, dz + 0.2), Vector3(0.08, 0.08, 0.4))
+	g.solid = false
 	g.set_mat(42, Color(1, 0.85, 0.6), -2.6, 0.4)
 	g.box(Vector3(1.05, 2.0, dz + 0.36), Vector3(0.18, 0.28, 0.18))
-	if kind != "home" or s.homes.size() % 3 == 0: s.lights.append([g.xf * Vector3(1.05, 2.0, dz + 0.7), Color(1, 0.68, 0.34), 9.0, true])
+	g.solid = true
+	if kind != "home" or s.homes.size() % 5 == 0: s.lights.append([g.xf * Vector3(1.05, 2.0, dz + 0.7), Color(1, 0.68, 0.34), 9.0, true])
 	if kind != "home":
-		g.set_mat(17, Color(0.65, 0.5, 0.4))
-		g.box(Vector3(-1.5, 2.9, dz + 0.7), Vector3(0.08, 0.08, 1.4))
+		f.set_mat(17, Color(0.65, 0.5, 0.4))
+		f.box(Vector3(-1.5, 2.95, dz + 0.7), Vector3(0.08, 0.08, 1.4))
+		f.set_mat(30, Color(0.3, 0.3, 0.32))
+		for z: float in [0.65, 1.15]: f.box(Vector3(-1.5, 2.85, dz + z), Vector3(0.03, 0.2, 0.03))
+		g.solid = false
 		g.set_mat(45, {"tavern": Color(0.8, 0.5, 0.15), "smith": Color(0.4, 0.4, 0.45), "shop": Color(0.25, 0.5, 0.3), "chapel": Color(0.9, 0.9, 0.8), "alchemist": Color(0.5, 0.25, 0.6), "guild": Color(0.6, 0.15, 0.15), "hall": Color(0.8, 0.62, 0.15), "forsale": Color(0.3, 0.6, 0.8)}.get(kind, Color.WHITE), 0, 0.9)
-		g.box(Vector3(-1.5, 2.4, dz + 0.9), Vector3(0.06, 0.8, 0.8), Basis.IDENTITY, true)
+		g.box(Vector3(-1.5, 2.36, dz + 0.9), Vector3(0.07, 0.8, 0.8), Basis.IDENTITY, true)
+		g.solid = true
+		_emblem(f, Vector3(-1.5, 2.36, dz + 0.9), kind)
+		if kind == "shop" and not hut and up <= 0.1:  # goods laid out under an awning
+			g.set_mat(45, Color.from_hsv(r.randf(), 0.55, 0.6), 0, 1.0)
+			g.box(Vector3(w * 0.32, 2.75, dz + 0.55), Vector3(2.0, 0.08, 1.3), Basis(Vector3.RIGHT, 0.4), true)
 	var dp := g.xf * Vector3(0, 1.3, dz)
 	var key := "p%d_%d" % [s.place.id, s.spots.size()]
 	var outp := g.xf * Vector3(0, 0.4, dz + 1.5)
@@ -161,145 +305,90 @@ static func house(s: Site, c: Vector3, yaw: float, w: float, d: float, st: int, 
 	s.spots.append({"pos": dp, "label": nm, "kind": "door", "itype": kind, "key": key, "name": nm, "lv": s.place.lv, "out": outp, "yaw": yaw, "region": s.place.region})
 	s.homes.append({"kind": kind, "out": foot, "key": key, "name": nm})
 	if kind == "smith":
-		Kit.at(g, g.xf * Vector3(w / 2 + 2.0, 0.0, 0), yaw)
-		Kit.forge(g)
-		s.spots.append({"pos": g.xf * Vector3(0, 1, 0.6), "label": "Use forge", "kind": "station", "st": "forge"})
-		s.lights.append([g.xf * Vector3(0, 1.6, 1.2), Color(1, 0.45, 0.15), 8.0, false])
-		Kit.at(g, g.xf * Vector3(0.2, 0, 2.1), yaw)
+		var fx := g.xf  # the forge works in the open, at the front corner
+		Kit.at(g, fx * Vector3(-w / 2 + 1.1, 0.0, dz + 1.0), yaw)
 		Kit.anvil(g)
-		s.homes[-1].work = g.xf * Vector3(0, 0, 0.9)
+		s.spots.append({"pos": g.xf * Vector3(0, 1, 0.2), "label": "Use forge", "kind": "station", "st": "forge"})
+		g.xf = fx * Transform3D(Basis.IDENTITY, Vector3(-w / 2 + 2.3, 0.0, dz + 0.55))
+		g.set_mat(64, trim * 0.8, 0, 1.6)
+		g.box(Vector3(0, 0.4, 0), Vector3(0.95, 0.8, 0.8))
+		g.set_mat(7, Color.WHITE, 2.4, 1.2)
+		g.box(Vector3(0, 0.82, 0), Vector3(0.7, 0.08, 0.55))
+		Kit.fire(g, Vector3(0, 0.85, 0), 0.5)
+		s.lights.append([g.xf * Vector3(0, 1.5, 0.6), Color(1, 0.45, 0.15), 8.0, false])
+		s.homes[-1].work = fx * Vector3(-w / 2 + 1.1, 0, dz + 1.9)
 	g.xf = Transform3D.IDENTITY
-static func window(g: Geo, p: Vector3, a: float, shut = null) -> void:
+	f.xf = Transform3D.IDENTITY
+static func _timber(f: Geo, w: float, d: float, st: int, j: float, jw: float, wood: Color, r: RandomNumberGenerator) -> void:
+	var x_ := r.randf() < 0.5
+	for k in st:
+		var e := j if k > 0 else 0.0
+		var ew := jw if k > 0 else 0.0
+		var y := 3.1 * k + 0.3
+		for i in 4:
+			var b := Basis(Vector3.UP, i * PI / 2)
+			var L := (w + ew * 2) if i % 2 == 0 else (d + e * 2)
+			var D := ((d / 2 + e) if i % 2 == 0 else (w / 2 + ew)) + 0.03
+			f.set_mat(17, wood * r.randf_range(0.92, 1.08), 0, 1.8)
+			var bay: float = w * 0.32 if i % 2 == 0 else 0.0
+			for x: float in [-1.0, 1.0]:
+				f.box(b * Vector3(x * 1.08, y + 1.45, D), Vector3(0.18, 2.9, 0.12), b)
+				var out := L / 2 - 0.14
+				var a := 1.17 if i % 2 == 0 else 1.17
+				# a slanting brace beside the windows, and crossed ones beneath
+				if i % 2 == 1 and out - a > 0.9:
+					var ln := Vector2(out - a, 2.6).length()
+					f.box(b * Vector3(x * (a + out) / 2, y + 1.4, D - 0.01), Vector3(0.16, ln, 0.1), b * Basis(Vector3.BACK, x * atan2(out - a, 2.6) * (1 if x_ else -1)))
+				elif i % 2 == 0 and out - a > 0.9:
+					for q: float in ([-1.0, 1.0] if x_ else [x]):
+						f.box(b * Vector3(x * (a + out) / 2, y + 0.45, D - 0.01), Vector3(0.12, Vector2(out - a, 0.85).length(), 0.1), b * Basis(Vector3.BACK, q * atan2(out - a, 0.85)))
+			if i == 0 and k == 0:
+				for x: float in [-1.0, 1.0]: f.box(Vector3(x * (L / 2 + 1.0) / 2, y + 0.92, D), Vector3(L / 2 - 1.0, 0.16, 0.12), Basis.IDENTITY, true)
+			else: f.box(b * Vector3(0, y + 0.92, D), Vector3(L, 0.16, 0.12), b, true)
+			f.box(b * Vector3(0, y + 2.2, D - 0.02), Vector3(L, 0.12, 0.1), b, true) if not (i == 0 and k == 0) else null
+static func _flowers(f: Geo, p: Vector3, r: RandomNumberGenerator) -> void:
+	f.set_mat(17, Color(0.6, 0.48, 0.4), 0, 1.0)
+	f.box(p, Vector3(1.05, 0.2, 0.24), Basis.IDENTITY, true)
+	f.set_mat(0, Color(0.8, 1.2, 0.6), 0, 1.0)
+	f.blob(p + Vector3(0, 0.14, 0), Vector3(0.52, 0.14, 0.15), 3, 0.25, 6, 3)
+	var t := Color.from_hsv(G.pick([0.0, 0.93, 0.13, 0.6, 0.78], r), 0.75, 1.0)
+	f.set_mat(45, t, 0, 1.0)
+	for i in 5: f.box(p + Vector3(-0.4 + i * 0.2, 0.24 + (i % 2) * 0.06, 0.05), Vector3(0.11, 0.1, 0.11), Basis(Vector3.UP, i))
+static func _emblem(f: Geo, p: Vector3, kind: String) -> void:  # what is sold here, for those who cannot read
+	f.set_mat(31, Color.WHITE, 0, 0.8)
+	for sd: float in [-1.0, 1.0]:
+		var o := p + Vector3(sd * 0.05, 0, 0)
+		match kind:
+			"tavern":
+				f.box(o + Vector3(0, -0.03, 0.04), Vector3(0.05, 0.36, 0.28))
+				f.box(o + Vector3(0, 0, -0.18), Vector3(0.05, 0.22, 0.07))
+			"smith":
+				f.box(o + Vector3(0, 0.12, 0), Vector3(0.05, 0.16, 0.4))
+				f.box(o + Vector3(0, -0.1, 0), Vector3(0.05, 0.4, 0.09))
+			"chapel":
+				f.box(o, Vector3(0.05, 0.55, 0.1))
+				f.box(o + Vector3(0, 0.1, 0), Vector3(0.05, 0.1, 0.36))
+			"alchemist":
+				f.box(o + Vector3(0, -0.1, 0), Vector3(0.05, 0.28, 0.3))
+				f.box(o + Vector3(0, 0.14, 0), Vector3(0.05, 0.22, 0.1))
+			"forsale": f.box(o, Vector3(0.05, 0.12, 0.5), Basis(Vector3.RIGHT, 0.6))
+			_:
+				for k in 3: f.box(o + Vector3(0, -0.14 + k * 0.15, 0), Vector3(0.05, 0.1, 0.42 - k * 0.12))
+static func window(g: Geo, p: Vector3, a: float, shut = null, k := 1.0) -> void:  # set in a deep frame, with bars, a sill and a beam above
 	var b := Basis(Vector3.UP, a)
 	g.set_mat(21, Color.WHITE, -1.5)
-	g.quad(p + b * Vector3(-0.45, 0, 0.03), b.x * 0.9, Vector3(0, 1.1, 0), true)
-	g.set_mat(17, Color(0.42, 0.34, 0.3))
-	g.box(p + b * Vector3(0, -0.06, 0.08), Vector3(1.15, 0.12, 0.22), b)
-	if shut != null: g.set_mat(17, shut * 1.6)
-	for x: float in [-0.62, 0.62]:
-		g.box(p + b * Vector3(x, 0.55, 0.05), Vector3(0.26, 1.1, 0.06), b)
-static func town(s: Site, city: bool) -> void:
-	var p := s.place
-	var g := s.g
-	var c: Vector3 = p.pos
-	var sty := Towns.style(p, s.r)
-	var R: float = p.rad
-	var pk: Array = Towns.CITY.get(p.region, ["rings", 0]) if city else [Towns.PLAN[(p.id * 5 + 2) % 7], [0, 2, 3, 6, 4, 9, 1, 5, 7, 8][(p.id * 3 + p.region) % 10]]
-	var gates: Array[float] = []
-	var a0 := s.r.randf() * TAU
-	for i in 3 if city else 2:
-		gates.append(a0 + i * TAU / (3 if city else 2))
-	var roles: Array = ["tavern", "smith", "shop", "chapel", "alchemist", "guild", "forsale", "shop", "tavern", "forsale", "shop"] if city else ["tavern", "smith", "shop", "chapel", "forsale", "alchemist"]
-	var nms := {"tavern": ["The Prancing Boar", "The Drowsy Drake", "The Cracked Flagon", "The Laughing Giant", "The Ember & Ale", "The Silver Stag", "The Weary Wanderer"], "smith": ["Ironsong Smithy", "Hammerfall Forge", "The Red Anvil", "Blackcoal Smithy"], "shop": ["General Goods", "The Pedlar's Rest", "Curios & Wares", "Threadbare Trading"], "chapel": ["Temple of the First Light", "Chapel of the Dawn"], "alchemist": ["The Bubbling Retort", "Moonpetal Apothecary"], "guild": ["Guildhall"], "hall": ["Great Hall"], "forsale": ["Vacant House"]}
-	# the keep of the town stands between two gates, and looks at the square
-	var ka := a0 + (PI / 3 if city else PI / 2)
-	var ko := Vector3(cos(ka), 0, sin(ka)) * (R * 0.56 if city else R - 21.0)
-	var kq := s.ground(c + ko)
-	for i in 8: kq.y = maxf(kq.y, s.ground(c + ko + Vector3(cos(i * PI / 4), 0, sin(i * PI / 4)) * 9).y)
-	var kb := Transform3D(Basis(Vector3.UP, atan2(-ko.x, -ko.z)), kq)
-	var kwl: int = [16, 17, 24, 16, 25, 23, 24, 24, 23, 16][p.region] if city else [sty.w if sty.w not in [20, 33] else 16, 16, 24][p.id % 3]
-	var F := Towns.keep(s, kb, pk[1], s.r, kwl, Color(0.95, 0.93, 0.9) * s.r.randf_range(0.85, 1.05), sty.r, sty.rt, CREST[p.region].lerp(Color.from_hsv(s.r.randf(), 0.6, 0.6), 0.0 if city else 0.6), 1.15 if city else 0.62)
-	var kn: String = "Great Hall" if city else p.name + " Keep"
-	var kk := "p%d_h" % p.id
-	s.spots.append({"pos": kb * Vector3(0, 1.6, F + 0.2), "label": "Enter the " + kn, "kind": "door", "itype": "hall" if city else "manor", "key": kk, "name": kn, "lv": p.lv, "out": kb * Vector3(0, 0.4, F + 2.6), "yaw": atan2(-ko.x, -ko.z), "region": p.region})
-	s.homes.append({"kind": "hall" if city else "manor", "out": kb * Vector3(0, 0.4, F + 2.6), "key": kk, "name": kn})
-	var sl := Towns.slots(pk[0], R - (16.0 if city else 8.0), a0, gates, ko, 26.0 if city else 19.0, 34.0 if city else 26.5, s.r)
-	var most := 96 if city else 30
-	if sl.size() > most:  # the first ones round the square, the others spread over the whole town
-		var few: Array = sl.slice(0, roles.size())
-		for i in most - roles.size(): few.append(sl[roles.size() + i * (sl.size() - roles.size()) / (most - roles.size())])
-		sl = few
-	var lm := s.r.randi_range(roles.size(), maxi(roles.size(), mini(most, sl.size()) - 1))
-	for i in mini(most, sl.size()):
-		var q: Vector3 = c + sl[i][0]
-		var yw: float = sl[i][1]
-		if i == lm or (city and i == mini(most, sl.size()) - 1):
-			Kit.at(g, s.ground(q), yw)
-			Towns.landmark(g, p.region, 23 if p.region == 8 else 16, CREST[p.region], s)
-			g.xf = Transform3D.IDENTITY
-			continue
-		var kind: String = roles[i] if i < roles.size() else "home"
-		var big := kind in ["chapel", "tavern", "guild"]
-		house(s, q, yw, s.r.randf_range(8.6, 9.6) if big else s.r.randf_range(6.3, 8.2), s.r.randf_range(8.6, 9.6) if big else s.r.randf_range(6.3, 7.8), 2 if big or s.r.randf() < (0.5 if city else 0.22) else 1, sty, kind, G.pick(nms[kind], s.r) if nms.has(kind) else "House of " + Names.surname(s.r))
-	Kit.at(g, s.ground(c), a0)
-	Towns.monument(g, Towns.MON[(p.id * 4 + p.region) % 9] if not city else ["obelisk", "stones", "bonfire", "fountain", "obelisk", "bell", "well", "cross", "statue", "bonfire"][p.region], CREST[p.region], 23 if p.region in [5, 8] else 16, s)
-	Kit.at(g, s.ground(c + Vector3(4.5, 0, 2)), 0.6)
-	g.set_mat(17, Color(0.6, 0.5, 0.42))
-	g.box(Vector3(0, 1.4, 0), Vector3(1.7, 1.2, 0.1))
-	for x: float in [-0.8, 0.8]:
-		g.box(Vector3(x, 1, 0), Vector3(0.12, 2.1, 0.12))
-	g.set_mat(39)
-	for i in 4:
-		g.box(Vector3(-0.55 + i * 0.36, 1.4 + (i % 2) * 0.12, 0.07), Vector3(0.28, 0.4, 0.02))
-	s.spots.append({"pos": g.xf * Vector3(0, 1.4, 0), "label": "Read notice board", "kind": "board", "id": p.id})
-	Kit.at(g, s.ground(c + Vector3(-9, 0, -7)), 1.0)
-	g.set_mat(17, Color(0.7, 0.55, 0.45))
-	g.box(Vector3(0, 0.9, 0), Vector3(1.7, 0.7, 3))
-	g.set_mat(26)
-	for x: float in [-0.95, 0.95]:
-		for z: float in [-1.0, 1.0]:
-			g.tube([[Vector3(x - 0.06, 0.55, z), 0.55, 0.55], [Vector3(x + 0.06, 0.55, z), 0.55, 0.55]], 8)
-	s.spots.append({"pos": g.xf * Vector3(0, 1.2, 0), "label": "Hire carriage", "kind": "carriage"})
-	s.spots.append({"pos": s.ground(c + Vector3(-13, 0, -7)) + Vector3(0, 1, 0), "label": "Buy a horse", "kind": "horse"})
-	for i in (7 if city else 3):
-		var a := a0 + 0.5 + i * TAU / (7 if city else 3)
-		var rr := 15.0 if city else 12.0
-		Kit.at(g, s.ground(c + Vector3(cos(a), 0, sin(a)) * rr), -a - PI / 2)
-		Kit.stall(g, G.pick([Color(0.75, 0.2, 0.15), Color(0.2, 0.4, 0.65), Color(0.25, 0.5, 0.25), Color(0.8, 0.6, 0.15)], s.r))
-		s.stalls.append(g.xf * Vector3(0, 0, -1.0))
-	for i in Feats.PLOTS:
-		var a := a0 + 0.95 + i * TAU / Feats.PLOTS
-		var rr := 25.0 if city else 17.6
-		var q := Vector3.ZERO
-		for t in 40:
-			q = Vector3(cos(a), 0, sin(a)) * rr
-			var ok := q.distance_to(Vector3(-9, 0, -7)) > 5.5 and q.distance_to(Vector3(-13, 0, -7)) > 5.0
-			for ga in gates:
-				ok = ok and absf(angle_difference(a, ga)) * rr > 6.5
-			for o: Array in s.plots:
-				ok = ok and (o[0] as Vector3).distance_to(s.ground(c + q)) > 8.0
-			for o: Vector3 in s.stalls:
-				ok = ok and Vector2(o.x - c.x - q.x, o.z - c.z - q.z).length() > 5.6
-			if ok:
-				break
-			a += 0.12
-		s.plots.append([s.ground(c + q), -a - PI / 2])
-	for i in (40 if city else 18):
-		var a := s.r.randf() * TAU
-		var rr = s.r.randf_range(17, 23) if s.r.randf() < 0.5 else p.rad * s.r.randf_range(0.6, 0.9)
-		var yw := s.r.randf() * TAU
-		var at_ := s.ground(c + Vector3(cos(a), 0, sin(a)) * rr)
-		if s.plots.any(func(o: Array) -> bool: return (o[0] as Vector3).distance_to(at_) < 4.2):
-			continue
-		if s.homes.any(func(h: Dictionary) -> bool: return Vector2(h.out.x - at_.x, h.out.z - at_.z).length() < 2.6):  # nothing in front of a door
-			continue
-		Kit.at(g, at_, yw)
-		if i % 3 == 0:
-			Kit.crate(g)
-		else:
-			Kit.barrel(g)
-	for i in (12 if city else 5):
-		var a := a0 + 0.26 + i * TAU / (12 if city else 5)
-		var q := s.ground(c + Vector3(cos(a), 0, sin(a)) * (47.0 if city else 34.0))
-		Kit.at(g, q, 0)
-		g.set_mat(30, Color(0.3, 0.3, 0.32))
-		g.box(Vector3(0, 1.5, 0), Vector3(0.12, 3, 0.12))
-		g.set_mat(42, Color(1, 0.85, 0.6), -2.8, 0.4)
-		g.box(Vector3(0, 3.1, 0), Vector3(0.3, 0.4, 0.3))
-		s.lights.append([q + Vector3(0, 3.1, 0), Color(1, 0.7, 0.38), 13.0, true])
-	g.xf = Transform3D.IDENTITY
-	if city:
-		wall_ring(s, c, R - 4.0, 24, gates, [7.5, 5.0, 5.0, 8.5, 9.5, 6.5, 8.0, 11.0, 8.0, 6.0][p.region], CREST[p.region])
-	elif p.region == 5:
-		dock(s)
-	var n := 42 if city else 16
-	for i in n:
-		s.folk.append({"role": "guard" if i < (8 if city else 3) else "farmer" if i % 3 == 0 and not city else "citizen", "i": i})
-	for h: Dictionary in s.homes:
-		if h.kind in ["smith"]:
-			s.folk.append({"role": h.kind, "i": 50 + s.folk.size(), "home": h})
-	for i in s.stalls.size():
-		s.folk.append({"role": "merchant", "i": 80 + i, "at": s.stalls[i]})
+	g.quad(p + b * Vector3(-0.45 * k, 0, 0.03), b.x * 0.9 * k, Vector3(0, 1.1 * k, 0), true)
+	g.set_mat(17, Color(0.42, 0.34, 0.3), 0, 1.4)
+	for x: float in [-0.48, 0.48]: g.box(p + b * Vector3(x * k, 0.55 * k, 0.08), Vector3(0.1, 1.2 * k, 0.18), b)
+	g.box(p + b * Vector3(0, 1.14 * k, 0.09), Vector3(1.16 * k, 0.14, 0.22), b, true)
+	g.box(p + b * Vector3(0, -0.06, 0.12), Vector3(1.24 * k, 0.12, 0.3), b, true)
+	g.box(p + b * Vector3(0, 0.55 * k, 0.05), Vector3(0.05, 1.1 * k, 0.06), b)
+	g.box(p + b * Vector3(0, 0.62 * k, 0.05), Vector3(0.9 * k, 0.05, 0.06), b, true)
+	if shut != null:
+		g.set_mat(17, shut * 1.6, 0, 1.2)
+		for x: float in [-0.76, 0.76]:
+			g.box(p + b * Vector3(x * k, 0.55 * k, 0.05), Vector3(0.42 * k, 1.12 * k, 0.07), b)
+			for y: float in [0.25, 0.85]: g.box(p + b * Vector3(x * k, y * k, 0.09), Vector3(0.4 * k, 0.08, 0.05), b, true)
 static func dock(s: Site) -> void:
 	for i in 24:
 		var a := i * TAU / 24
@@ -311,75 +400,32 @@ static func dock(s: Site) -> void:
 			s.spots.append({"pos": Vector3(q.x, 2, q.z), "label": "Take a boat", "kind": "carriage"})
 			s.g.xf = Transform3D.IDENTITY
 			return
-static func wall_ring(s: Site, c: Vector3, rad: float, n: int, gates: Array[float], h: float, crest: Color) -> void:
-	var g := s.g
-	var wl := 25 if s.place.region == 4 else 24 if s.place.region in [1, 2, 6, 7] else 23 if s.place.region == 8 else 16
-	for ga in gates:
-		var o := s.ground(c + Vector3(cos(ga), 0, sin(ga)) * rad)
-		var yaw := -ga + PI / 2
-		for sd: float in [-1.0, 1.0]:
-			Kit.at(g, o, yaw)
-			g.xf = g.xf * Transform3D(Basis.IDENTITY, Vector3(sd * 5.6, 0, 0))
-			tower(g, 2.6, h + 3.5, wl)
-			g.xf = g.xf * Transform3D(Basis.IDENTITY, Vector3(0, h, 2.7))
-			Kit.banner(g, crest, 3.4)
-			s.lights.append([g.xf * Vector3(-sd * 2, -3.5, 0.6), Color(1, 0.6, 0.3), 13.0, true])
-		Kit.at(g, o, yaw)
-		g.set_mat(wl)
-		g.box(Vector3(0, h - 0.2, 0), Vector3(7, 2.4, 2.2), Basis.IDENTITY, true)
-		s.gates.append(o)
-	var m := n * 2
-	for i in m:
-		var a := gates[0] + (i + 0.5) * TAU / m
-		var a1 := a - PI / m
-		var a2 := a + PI / m
-		var A := c + Vector3(cos(a1), 0, sin(a1)) * rad
-		var B := c + Vector3(cos(a2), 0, sin(a2)) * rad
-		for ga in gates:
-			if absf(angle_difference(a1, ga)) * rad < 6:
-				A = A.lerp(B, clampf(6.0 / A.distance_to(B), 0, 0.95))
-			if absf(angle_difference(a2, ga)) * rad < 6:
-				B = B.lerp(A, clampf(6.0 / A.distance_to(B), 0, 0.95))
-		wall(g, s.ground(A), s.ground(B), h, wl)
-		if i % 4 == 2:
-			Kit.at(g, s.ground(A), -a1)
-			tower(g, 2.4, h + 2.5, wl)
-			g.xf = Transform3D.IDENTITY
-static func wall(g: Geo, a: Vector3, b: Vector3, h: float, l: int) -> void:
-	g.xf = Transform3D.IDENTITY
-	var L := Vector2(a.x - b.x, a.z - b.z).length()
-	if L < 0.5:
-		return
-	var y := minf(a.y, b.y) - 2
-	var top := maxf(a.y, b.y) + h
-	var m := (a + b) / 2
-	m.y = (y + top) / 2
-	var bz := Basis.looking_at(Vector3(b.x - a.x, 0, b.z - a.z).normalized())
-	g.set_mat(l, Color(0.95, 0.94, 0.93), 0, 2.4)
-	g.box(m, Vector3(1.8, top - y, L + 0.6), bz)
-	var n := int(L / 1.8)
-	for i in n:
-		g.box(Vector3(m.x, top + 0.4, m.z) + bz.z * ((i + 0.5) / n - 0.5) * L + bz.x * 0.65, Vector3(0.5, 0.9, 0.9), bz)
 static func tower(g: Geo, r: float, h: float, l: int, roof := true) -> void:
+	if l == 16: l = 55
+	g.set_mat(64, Color(0.85, 0.83, 0.82), 0, 2.0)
+	g.cyl(Vector3(0, -2, 0), r * 1.2, r * 1.06, 3.6, 12, false)
 	g.set_mat(l, Color(0.92, 0.9, 0.9), 0, 2.4)
-	g.cyl(Vector3(0, -2, 0), r * 1.12, r, h + 2, 8, false)
-	g.tube([[Vector3(0, h, 0), r, r], [Vector3(0, h + 0.5, 0), r * 1.25, r * 1.25], [Vector3(0, h + 1.2, 0), r * 1.25, r * 1.25]], 8)
-	for i in 8:
-		var a := (i + 0.5) * TAU / 8
-		g.box(Vector3(cos(a), 0, sin(a)) * r * 1.13 + Vector3(0, h + 1.6, 0), Vector3(0.4, 0.8, 0.8), Basis(Vector3.UP, -a))
+	g.cyl(Vector3(0, 1.4, 0), r * 1.03, r, h - 1.4, 12, false)
+	g.tube([[Vector3(0, h, 0), r, r], [Vector3(0, h + 0.5, 0), r * 1.22, r * 1.22], [Vector3(0, h + 1.2, 0), r * 1.22, r * 1.22]], 12)
+	for y: float in [h * 0.36, h * 0.7]: g.tube([[Vector3(0, y, 0), r * 1.0, r * 1.0], [Vector3(0, y + 0.08, 0), r * 1.09, r * 1.09], [Vector3(0, y + 0.3, 0), r * 1.09, r * 1.09], [Vector3(0, y + 0.38, 0), r, r]], 12, false)
+	for i in 10:
+		var a := (i + 0.5) * TAU / 10
+		g.box(Vector3(cos(a), 0, sin(a)) * r * 1.1 + Vector3(0, h + 1.6, 0), Vector3(0.4, 0.8, r * 0.36), Basis(Vector3.UP, -a))
+		g.box(Vector3(cos(a), 0, sin(a)) * r * 1.1 + Vector3(0, h + 0.1, 0), Vector3(0.5, 0.5, 0.3), Basis(Vector3.UP, -a), true)
 	if roof:
-		g.set_mat(19, Color(0.7, 0.75, 0.9))
-		g.tube([[Vector3(0, h + 2.6, 0), r * 1.35, r * 1.35], [Vector3(0, h + 2.6 + r * 2.1, 0), 0.05, 0.05]], 8)
+		g.set_mat(19, Color(0.7, 0.75, 0.9), 0, 2.2)
+		g.tube([[Vector3(0, h + 2.6, 0), r * 1.38, r * 1.38], [Vector3(0, h + 2.6 + r * 0.7, 0), r * 0.85, r * 0.85], [Vector3(0, h + 2.6 + r * 2.2, 0), 0.05, 0.05]], 12)
+		g.set_mat(31)
+		g.ball(Vector3(0, h + 2.7 + r * 2.2, 0), Vector3(0.16, 0.24, 0.16), 6, 4)
 		g.set_mat(26)
-		for i in 4:
-			var a := i * PI / 2
-			g.box(Vector3(cos(a) * r * 0.8, h + 1.9, sin(a) * r * 0.8), Vector3(0.2, 1.8, 0.2))
-	g.set_mat(21, Color.WHITE, -1.4)
-	for i in 3:
-		var a := i * 2.1
-		var b := Basis(Vector3.UP, a)
-		g.quad(b * Vector3(-0.3, h * 0.62, r * 1.03), b.x * 0.6, Vector3(0, 1.3, 0), true)
+		for i in 5:
+			var a := i * TAU / 5
+			g.box(Vector3(cos(a) * r * 0.85, h + 1.9, sin(a) * r * 0.85), Vector3(0.2, 1.8, 0.2))
+	for i in 4:
+		var a := i * PI / 2 + 0.4
+		window(g, Basis(Vector3.UP, a) * Vector3(0, h * 0.52, r * 1.0), a, null, 0.9)
 static func burnt(s: Site) -> void:
+	s.use(s.place.pos)
 	var g := s.g
 	var c: Vector3 = s.place.pos
 	for i in 9:
@@ -405,48 +451,43 @@ static func burnt(s: Site) -> void:
 	g.xf = Transform3D.IDENTITY
 	s.spawns = []
 static func castle(s: Site) -> void:
+	s.use(s.place.pos)
 	var g := s.g
 	var c: Vector3 = s.place.pos
 	var y := s.ground(c).y
-	var yaw := s.r.randf() * TAU
+	var yaw: float = s.place.get("a", 0.0)
 	var base := Transform3D(Basis(Vector3.UP, yaw), Vector3(c.x, y, c.z))
 	var R := 31.0
-	var wl := 25 if s.place.region == 4 else 24 if s.place.sub in ["undead"] or s.place.region in [1, 2] else 16
+	var wl := 55
 	var cr: Color = {"undead": Color(0.3, 0.5, 0.3), "pirate": Color(0.1, 0.1, 0.12), "legion": Color(0.7, 0.12, 0.12)}.get(s.place.sub, Color(0.45, 0.25, 0.15))
 	# the wall has a different shape each time: how many corners, how high, what sort of towers
-	R = clampf(s.place.rad - 8.0, 31.0, 48.0)
-	wl = [16, 24, 25, 23, 16, 24][(s.place.id * 5 + s.place.region) % 6]
-	var wh := s.r.randf_range(6.5, 12.0)
+	R = clampf(s.place.rad - 14.0, 40.0, 62.0)
+	var ws := Burg.stone(s.place.region)
+	if s.place.id % 4 == 1: ws = [24, Color(0.95, 0.95, 0.9)]
+	wl = ws[0]
+	var wh := s.r.randf_range(7.5, 11.5)
 	var n: int = [4, 6, 8, 5, 4, 7][s.place.id % 6]
 	var q: Array[Vector3] = []
-	var rr := R / cos(PI / n)
+	var rr := minf(R / cos(PI / n), s.place.rad - 6.0)
 	for i in n:
 		var a := PI / 2 + (i + 0.5) * TAU / n
 		q.append(Vector3(cos(a) * rr, 0, sin(a) * rr) if n != 4 or s.place.id % 12 < 6 else Vector3(signf(cos(a)) * R, 0, signf(sin(a)) * R))
-	for i in n - 1:
-		wall(g, base * q[i], base * q[i + 1], wh, wl)
-	wall(g, base * q[n - 1], base * Vector3(5, 0, q[n - 1].z), wh, wl)
-	wall(g, base * Vector3(-5, 0, q[0].z), base * q[0], wh, wl)
-	var gz := q[0].z
-	var trf := s.r.randf() < 0.55
-	for i in n:
-		g.xf = base * Transform3D(Basis.IDENTITY, q[i])
-		tower(g, s.r.randf_range(2.8, 4.4), wh + s.r.randf_range(2.5, 9.0), wl, trf)
-	for sd: float in [-1.0, 1.0]:
-		g.xf = base * Transform3D(Basis.IDENTITY, Vector3(sd * 5.4, 0, gz))
-		tower(g, 2.4, wh + 2.5, wl, not trf)
-		g.xf = g.xf * Transform3D(Basis.IDENTITY, Vector3(0, wh - 0.5, 2.6))
-		Kit.banner(g, cr, 4.0)
-	g.xf = base
-	g.set_mat(wl)
-	g.box(Vector3(0, wh - 0.5, gz), Vector3(8, 3, 2.4), Basis.IDENTITY, true)
+	var poly := PackedVector2Array()
+	for v: Vector3 in q: poly.append(Vector2(v.x, v.z))
+	Burg.walls(s, base, poly, [Vector2(0, 1)], wh, ws, cr, true, s.r)
+	var gz := Burg._cut(poly, Vector2(0, 1))
+	Burg._way(s, base, Vector2(0, 1), 6.0, s.place.rad + 9.0, 6.0)
+	s.gates.append(base * Vector3(0, 0, gz - 6))
+	s.use(c)
+	g = s.g
 	var kind: int = (s.place.id * 7 + s.place.region * 3) % 10
+	if kind == 7 and s.place.region != 0: kind = 0
 	var roof: Array = [[19, Color(0.65, 0.7, 0.85)], [19, Color(1.1, 0.7, 0.6)], [18, Color(0.8, 0.7, 0.6)], [17, Color(0.5, 0.45, 0.45)], [19, Color(0.6, 0.85, 0.65)]][s.r.randi() % 5]
 	var kb := base * Transform3D(Basis.IDENTITY, Vector3(0, 0, -11))
-	var F := Towns.keep(s, kb, kind, s.r, [wl, 16, 24][s.r.randi() % 3], Color(0.9, 0.88, 0.87), roof[0], roof[1], cr)
+	var F := Towns.keep(s, kb, kind, s.r, wl, ws[1] * 0.96, roof[0], roof[1], cr)
 	var dz := F - 11.0
 	for i in 4:
-		g.xf = base * Transform3D(Basis(Vector3.UP, i * 1.6), Vector3([-21, 21, -23, 22][i], 0, [14, 12, 2, 4][i]))
+		g.xf = base * Transform3D(Basis(Vector3.UP, i * 1.6), Vector3([-0.52, 0.52, -0.6, 0.58][i] * R, 0, [0.42, 0.38, 0.05, 0.1][i] * R))
 		if i < 2:
 			Kit.tent(g, cr.lightened(0.35))
 		else:
@@ -458,7 +499,36 @@ static func castle(s: Site) -> void:
 	s.lights.append([base * Vector3(0, 1.8, dz + 11), Color(1, 0.55, 0.22), 17.0, false])
 	g.xf = Transform3D.IDENTITY
 	s.spots.append({"pos": base * Vector3(0, 1.6, dz + 0.2), "label": "Enter the keep", "kind": "door", "itype": "fort", "key": "p%d_k" % s.place.id, "name": s.place.name, "lv": s.place.lv, "out": base * Vector3(0, 0.3, dz + 3.0), "yaw": yaw, "region": s.place.region, "who": s.place.sub})
-	s.chests.append([base * Vector3(-16, 0, 20), yaw + PI])
+	s.chests.append([base * Vector3(-R * 0.4, 0, R * 0.5), yaw + PI])
+	Burg._stable(s, base * Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-R * 0.66, 0, R * 0.22)), s.r)
+	for i in 3:
+		Kit.at(g, base * Vector3(R * 0.55, 0, R * (0.12 + i * 0.09)), yaw - PI / 2)
+		if i % 2 == 0: Burg.target(g)
+		else: Burg.dummy(g)
+	Kit.at(g, base * Vector3(R * 0.3, 0, R * 0.62), yaw)
+	Kit.well(g)
+	g.xf = Transform3D.IDENTITY
+	Burg._paved(s, base, Rect2(-R * 0.42, dz + 1.0, R * 0.84, minf(gz - 6 - dz, R * 0.62)), 2, 0.03, Color(0.74, 0.76, 0.68))
+	# the buildings of the garrison, and the work that goes on between them
+	var hs := {"w": 16, "r": roof[0], "wt": ws[1], "rt": roof[1], "pitch": 0.55, "beam": false, "jut": 0.0, "round": 0.0, "porch": false, "stilt": 0.0, "horn": false, "shut": null, "door": Color.WHITE, "base": 16, "stripe": null}
+	for h: Array in [[Vector3(-R * 0.62, 0, -R * 0.12), PI / 2, 9.0, 8.0, "Barracks"], [Vector3(R * 0.62, 0, -R * 0.16), -PI / 2, 8.5, 7.5, "Storehouse"], [Vector3(-R * 0.44, 0, -R * 0.6), PI / 5, 7.5, 7.5, "Bakehouse"], [Vector3(R * 0.44, 0, -R * 0.62), -PI / 5, 8.0, 8.0, "Captain's Quarters"]]:
+		if not Burg.inside(poly, Vector2(h[0].x, h[0].z), 8.5): continue
+		var ho: Dictionary = hs.duplicate()
+		if s.r.randf() < 0.5: ho.merge({"w": 20, "wt": Color(0.95, 0.92, 0.86), "beam": true}, true)
+		house(s, base * h[0], yaw + h[1], h[2], h[3], 1 + s.r.randi() % 2, ho, "home", h[4])
+	for i in 6:
+		Kit.at(s.d, base * Vector3([-0.3, -0.36, 0.42, 0.36, -0.2, 0.24][i] * R, 0, [0.3, 0.27, 0.34, 0.3, -0.45, -0.42][i] * R), yaw + i)
+		if i % 2 == 0: Kit.crate(s.d)
+		else: Kit.barrel(s.d)
+	for sd: float in [-1.0, 1.0]:
+		s.use(c)
+		Kit.at(g, base * Vector3(sd * 4.2, 0, gz - 14), yaw)
+		g.set_mat(26)
+		g.box(Vector3(0, 2.4, 0), Vector3(0.16, 5.0, 0.16))
+		g.xf = g.xf * Transform3D(Basis.IDENTITY, Vector3(0, 4.8, 0.1))
+		Kit.banner(g, cr, 3.0)
+	g.xf = Transform3D.IDENTITY
+
 	var grp: String = {"undead": "undead", "pirate": "pirate", "legion": "legion"}.get(s.place.sub, "bandit")
 	for i in 9:
 		var a := i * TAU / 9
@@ -541,6 +611,7 @@ static func entrance(s: Site, sub: String) -> void:
 		for i in 2:
 			s.spawns.append([{"crypt": "undead", "ruin": "undead", "temple": "cult", "mine": "goblin", "lava": "fire", "ice": "ice"}.get(sub, "beast"), b * Vector3(-4 + i * 8, 0, 8)])
 static func camp(s: Site) -> void:
+	s.use(s.place.pos)
 	var g := s.g
 	var c: Vector3 = s.place.pos
 	Kit.at(g, s.ground(c), 0)
@@ -565,6 +636,7 @@ static func camp(s: Site) -> void:
 		s.spawns.append([grp, s.ground(c + Vector3(cos(i * 1.3) * 5, 0, sin(i * 1.3) * 5))])
 	s.spawns.append([grp + "_chief", s.ground(c + Vector3(0, 0, -4))])
 static func giants(s: Site) -> void:
+	s.use(s.place.pos)
 	var g := s.g
 	var c: Vector3 = s.place.pos
 	Kit.at(g, s.ground(c), 0)
@@ -585,6 +657,7 @@ static func giants(s: Site) -> void:
 	for i in 2:
 		s.spawns.append(["giant", s.ground(c + Vector3(-6 + i * 12, 0, 6))])
 static func nest(s: Site) -> void:
+	s.use(s.place.pos)
 	var g := s.g
 	var c: Vector3 = s.place.pos
 	for i in 14:
@@ -607,6 +680,7 @@ static func nest(s: Site) -> void:
 	s.chests.append([s.ground(c + Vector3(4, 0, -5)), PI])
 	s.spawns.append(["dragon", s.ground(c)])
 static func arena(s: Site) -> void:
+	s.use(s.place.pos)
 	var g := s.g
 	var c: Vector3 = s.place.pos
 	var l: int = {"varkhul": 25, "thromgar": 16, "hollowking": 24, "webs": 24, "drowned": 24, "azareth": 25, "colossus": 41, "nythrax": 25}[s.place.sub]
