@@ -180,7 +180,7 @@ static func town(s: Site, city: bool) -> void:
 			var mid := cell.get_center()
 			if inside(pl.poly, mid, 4.0):  # trodden earth and worn grass behind the houses
 				s.use(base * Vector3(mid.x, 0, mid.y))
-				if pl.clear_of(cell, 3.0): _paved(s, base, cell, 2, 0.02, Color(0.72, 0.74, 0.66) if far < R * 0.62 else Color(0.8, 0.88, 0.6))
+				if pl.clear_of(cell, 3.0): _paved(s, base, cell, 2, 0.04, Color(0.72, 0.74, 0.66) if far < R * 0.62 else Color(0.8, 0.88, 0.6), true)
 			if cell.size.y > 24 and pl.clear_of(cell.grow(-4), 6.0): _yard(s, base, cell, r)
 	lots.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2])
 	var most := (290 if R > 200 else 180) if city else 44
@@ -276,11 +276,47 @@ static func _cut(poly: PackedVector2Array, d: Vector2) -> float:  # how far the 
 		var h: Variant = Geometry2D.segment_intersects_segment(Vector2.ZERO, d * 999, poly[i], poly[(i + 1) % poly.size()])
 		if h != null: return (h as Vector2).length()
 	return 50.0
-static func _paved(s: Site, base: Transform3D, q: Rect2, l: int, y: float, t: Color) -> void:
+static func _fade(g: Geo, a: Vector3, b: Vector3, o: Vector3) -> void:  # a strip from a-b outwards that ends in crumbs, not in a line
+	g.quad(a + o, b - a, -o)
+	var n := g.v.size()
+	var e := Color(g.tint, 0.0)
+	g.c[n - 4] = e
+	g.c[n - 1] = e
+	var L := g.ts
+	for i in range(n - 4, n):
+		var p := (g.xf.affine_inverse() * g.v[i]) / L
+		g.uv[i] = Vector2(p.x, p.z)
+static func _paved(s: Site, base: Transform3D, q: Rect2, l: int, y: float, t: Color, soft := false) -> void:
 	var g := s.g
 	g.xf = base
 	g.set_mat(l, t, 0, 3.0)
 	g.solid = false
+	if soft and minf(q.size.x, q.size.y) > 6:
+		q = q.grow(-1.0)
+		var P := [Vector3(q.position.x, y, q.end.y), Vector3(q.end.x, y, q.end.y), Vector3(q.end.x, y, q.position.y), Vector3(q.position.x, y, q.position.y)]
+		var O := [Vector3(0, -0.02, 2.4), Vector3(2.4, -0.02, 0), Vector3(0, -0.02, -2.4), Vector3(-2.4, -0.02, 0)]
+		for k in 4:
+			var a: Vector3 = P[k]
+			var b: Vector3 = P[(k + 1) % 4]
+			_fade(g, a, b, O[k])
+			var o0: Vector3 = O[k]
+			var o1: Vector3 = O[(k + 1) % 4]
+			var m := (o0 + o1) * 0.707
+			for w: Array in [[o0, m], [m, o1]]:  # round the corner
+				g.tri(b + w[0], b, b + w[1])
+				var n := g.v.size()
+				g.c[n - 3] = Color(t, 0.0)
+				g.c[n - 1] = Color(t, 0.0)
+			var L := a.distance_to(b)  # stones and clods that came to lie along the edge
+			var r := RandomNumberGenerator.new()
+			r.seed = int(L * 100) + k
+			for i in int(L / 2.6):
+				var c := a.lerp(b, r.randf()) + o0 * r.randf_range(-0.1, 0.75)
+				var z := r.randf_range(0.09, 0.24)
+				s.d.xf = base
+				s.d.set_mat(3, Color(0.95, 0.92, 0.86) * r.randf_range(0.75, 1.1), 0, 1.0)
+				s.d.blob(Vector3(c.x, y + z * 0.25, c.z), Vector3(z * r.randf_range(0.9, 1.5), z * 0.75, z), i * 7 + k, 0.2, 6, 4)
+		s.d.xf = Transform3D.IDENTITY
 	var st := 24.0
 	var X := q.position.x
 	while X < q.end.x - 0.01:
@@ -308,6 +344,9 @@ static func _way(s: Site, base: Transform3D, d: Vector2, a: float, b: float, w: 
 			q.append(s.ground(base * Vector3(v.x, 0, v.y)) + Vector3(0, 0.07, 0))
 		g.tri(q[0], q[2], q[1])
 		g.tri(q[1], q[2], q[3])
+		var ot := Vector3(q[0].x - q[1].x, 0, q[0].z - q[1].z).normalized() * 1.1  # the edges crumble away into the grass
+		_fade(g, q[2], q[0], s.ground(q[0] + ot) + Vector3(0, 0.03, 0) - q[0])
+		_fade(g, q[1], q[3], s.ground(q[1] - ot) + Vector3(0, 0.03, 0) - q[1])
 		t = u
 	g.solid = true
 static func _street(s: Site, base: Transform3D, pl: Plan, l: Array, sw: float, y: float, city: bool) -> void:
@@ -566,6 +605,7 @@ static func _run(s: Site, base: Transform3D, a: Vector2, d: Vector2, inn: Vector
 		f.xf = Transform3D.IDENTITY
 		if st >= 0 and st + run / 2 >= t and st + run / 2 < e: _steps(s, base, a, d, inn, st, run, H, ws, up)
 		t = e
+static var seen: Array = []  # where stairs were built lately, for the tests
 static func _steps(s: Site, base: Transform3D, a: Vector2, d: Vector2, inn: Vector2, st: float, run: float, H: float, ws: Array, up: bool) -> void:
 	var g := s.g
 	g.xf = Transform3D.IDENTITY
@@ -573,6 +613,8 @@ static func _steps(s: Site, base: Transform3D, a: Vector2, d: Vector2, inn: Vect
 		var q := a + d * t + inn * (T / 2 - 0.05 + w)
 		return base * Vector3(q.x, y, q.y)
 	var n := int(H / 0.32)
+	seen.append([P.call(st if up else st + run, 1.0, 0.0), P.call(st + run / 2, 1.0, H / 2), base.basis * Vector3(inn.x, 0, inn.y)])
+	if seen.size() > 40: seen.pop_front()
 	var b := Basis(Vector3(d.x, 0, d.y), Vector3.UP, Vector3(d.x, 0, d.y).cross(Vector3.UP))
 	g.solid = false
 	g.set_mat(ws[0], ws[1] * 0.98, 0, 2.4)
@@ -581,7 +623,31 @@ static func _steps(s: Site, base: Transform3D, a: Vector2, d: Vector2, inn: Vect
 		var y := H * (i + 1.0) / n
 		var t := st + run * (u if up else 1.0 - u)
 		var m: Vector3 = P.call(t, 0.9, y / 2 - 0.3)
-		g.box(m, Vector3(run / n + 0.02, y + 0.6, 1.8), base.basis * b)
+		g._box(m, Vector3(run / n + 0.02, y + 0.6, 1.8), base.basis * b)
+	g.set_mat(58, ws[1] * 1.02, 0, 1.6)  # worn treads that stand out over the step below
+	for i in n:
+		var u := (i + 0.5) / n
+		var c: Vector3 = P.call(st + run * (u if up else 1.0 - u) - (0.035 if up else -0.035), 0.93, H * (i + 1.0) / n - 0.02)
+		g.box(c, Vector3(run / n + 0.1, 0.11, 1.98), base.basis * b)
+	var foot: float = st - 0.35 if up else st + run + 0.35
+	g.box(P.call(foot, 0.95, 0.02), Vector3(0.9, 0.22, 2.5), base.basis * b)
+	# a stone rail on the open side: posts with caps, and a coping that climbs with the steps
+	var k := maxi(2, int(run / 2.4))
+	var was := P.call(st if up else st + run, 1.72, 0.0) as Vector3
+	for i in k + 1:
+		var u := float(i) / k
+		var c: Vector3 = P.call(st + run * (u if up else 1.0 - u), 1.72, H * u)
+		g.set_mat(ws[0], ws[1], 0, 1.6)
+		g.box(c + Vector3(0, 0.5, 0), Vector3(0.3, 1.5, 0.3), base.basis * b)
+		g.set_mat(58, ws[1] * 1.05, 0, 1.6)
+		g.box(c + Vector3(0, 1.3, 0), Vector3(0.42, 0.14, 0.42), base.basis * b)
+		if i > 0:
+			var v := c - was
+			var lb := Basis(v.normalized(), v.normalized().cross(Vector3.UP).cross(v.normalized()).normalized(), v.normalized().cross(Vector3.UP).normalized())
+			g.box((c + was) / 2 + Vector3(0, 1.0, 0), Vector3(v.length(), 0.16, 0.24), lb, true)
+			g.set_mat(ws[0], ws[1] * 0.94, 0, 1.6)
+			for j in 3: g.box(was.lerp(c, (j + 1) / 4.0) + Vector3(0, 0.55, 0), Vector3(0.14, 0.95, 0.14), base.basis * b)
+		was = c
 	g.solid = true
 	var lo := st if up else st + run
 	var hi := st + run if up else st
@@ -757,6 +823,9 @@ static func turret(s: Site, xf: Transform3D, r1: float, H: float, ws: Array, doo
 		g.set_mat(ws[0], ws[1] * 0.8, 0, 1.6)
 		g.quad(q0 * core + Vector3(0, y - H / n - 0.02, 0), q0 * (r0 - core), Vector3(0, H / n + 0.02, 0))
 		g.quad(q0 * core + Vector3(0, y - 0.32, 0), q1 * core - q0 * core, q0 * (r0 - core))
+		g.set_mat(58, ws[1] * 1.02, 0, 1.6)  # the worn lip of the step
+		var sd := q0.cross(Vector3.UP)
+		g.box(q0 * (r0 + core) / 2 + Vector3(0, y - 0.045, 0), Vector3(r0 - core, 0.12, 0.14), Basis(q0, Vector3.UP, sd), true)
 	g.solid = true
 	for i in n:
 		var u0 := start + i * (end - start) / n

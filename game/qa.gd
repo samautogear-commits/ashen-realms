@@ -2469,3 +2469,43 @@ func t_inky() -> void:  # the same places plain, with ink, with traced light, an
 			G.world.set_quality()
 			await wait(4.0 if m >= 2 else 1.5)
 			await shot("lk%d_%d" % [k, m])
+func t_deep() -> void:  # stairs, walls, paving, yards and rooms from close by
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 10.0
+	G.ui.hud.visible = false
+	var n := 0
+	for t in ["city", "castle", "town"]:
+		for q: Dictionary in G.world.places:
+			if q.type == t and q.region != 0:
+				Burg.seen.clear()
+				var p := Vector3(q.x, 0, q.z) if q.has("x") else q.pos as Vector3
+				p.y = G.world.height(p.x, p.z)
+				await go(p + Vector3(14, 1, 14))
+				await wait(4)
+				if Burg.seen.size() > 0:
+					var e: Array = Burg.seen[0]
+					for z: Array in Burg.seen:
+						if z[0].distance_to(G.player.global_position) < e[0].distance_to(G.player.global_position): e = z
+					cam_at(e[0] + e[2] * 5 + (e[0] - e[1]).normalized() * 3 + Vector3(0, 2.2, 0), e[1])
+					await wait(1)
+					await shot("dp%d_stair" % n)
+				cam_at(G.player.global_position + Vector3(5, 1.7, 5), G.player.global_position + Vector3(-6, 1.0, -8))
+				await wait(1)
+				await shot("dp%d_low" % n)
+				var c := p + Vector3(30, 14, 34)
+				cam_at(c, p)
+				await wait(1)
+				await shot("dp%d_top" % n)
+				if t == "town":
+					for k: String in ["home", "smith"]:
+						for sp: Dictionary in G.world.sites[q.id].spots if G.world.get("sites") is Dictionary and G.world.sites.has(q.id) else []:
+							if sp.get("kind", "") == "door" and sp.get("itype", "") == k:
+								var a: Vector3 = sp.pos
+								var o: Vector3 = sp.out
+								cam_at(o + (o - a).normalized() * 3 + Vector3(1.5, 0.5, 0), a)
+								await wait(0.8)
+								await shot("dp_" + k)
+								break
+				n += 1
+				break

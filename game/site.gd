@@ -93,7 +93,7 @@ func _piece(b: Array, w: World) -> void:
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b[i])
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
-		mi.material_override = w.m_out
+		mi.material_override = w.m_site
 		if i == 1:
 			mi.visibility_range_end = 100
 			mi.visibility_range_end_margin = 12
@@ -169,7 +169,7 @@ func _sail(w: World, x: Transform3D, t: Color) -> void:  # the wings of a mill, 
 	node.add_child(hub)
 	var mi := MeshInstance3D.new()
 	mi.mesh = q.mesh()
-	mi.material_override = w.m_out
+	mi.material_override = w.m_site
 	hub.add_child(mi)
 	var tw := mi.create_tween().set_loops()
 	tw.tween_property(mi, "rotation:z", TAU, 11.0).as_relative()

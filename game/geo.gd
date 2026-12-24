@@ -68,7 +68,72 @@ func tri(a: Vector3, b: Vector3, d: Vector3) -> void:
 	for p: Vector3 in [a, b, d]:
 		_vert(p, nn, Vector2((p - a).dot(r), -(p - a).dot(u)) / ts)
 	_tri(i, i + 1, i + 2)
-func box(ctr: Vector3, s: Vector3, b := Basis.IDENTITY, bottom := false) -> void:
+func box(ctr: Vector3, s: Vector3, b := Basis.IDENTITY, bottom := false) -> void:  # every edge a little worn and round
+	var e := minf(minf(s.x, s.y), s.z)
+	if e < 0.1 or skinned or bottom and e < 0.2:
+		_box(ctr, s, b, bottom)
+		return
+	e = minf(e * 0.24, 0.1)
+	if solid:  # to walk against, the plain shape is enough
+		var X := b.x * s.x
+		var Y := b.y * s.y
+		var Z := b.z * s.z
+		var O := ctr - (X + Y + Z) * 0.5
+		for q: Array in [[O + Z, X, Y], [O + X, -X, Y], [O + X + Z, -Z, Y], [O, Z, Y], [O + Y + Z, X, -Z]] + ([[O, X, Z]] if bottom else []):
+			var p0: Vector3 = xf * (q[0] as Vector3)
+			var p1: Vector3 = xf * (q[0] + q[2] as Vector3)
+			var p2: Vector3 = xf * (q[0] + q[1] + q[2] as Vector3)
+			var p3: Vector3 = xf * (q[0] + q[1] as Vector3)
+			faces.append_array([p0, p1, p2, p0, p2, p3])
+	var was := solid
+	solid = false
+	var h := s * 0.5
+	var y0 := -h.y + (e if bottom else 0.0)
+	var y1 := h.y - e
+	var hx := h.x - e
+	var hz := h.z - e
+
+	# the four sides; each corner post runs from one side's direction to the next one's, so light bends round it
+	var U: Array = [[Vector3(0, 0, 1), Vector3(1, 0, 0), hx, h.z], [Vector3(1, 0, 0), Vector3(0, 0, -1), hz, h.x], [Vector3(0, 0, -1), Vector3(-1, 0, 0), hx, h.z], [Vector3(-1, 0, 0), Vector3(0, 0, 1), hz, h.x]]
+	var base := v.size()
+	for k in 4:
+		var f: Vector3 = U[k][0]
+		var r: Vector3 = U[k][1]
+		var w: float = U[k][2]
+		var o: float = U[k][3]
+		var nn := b * f
+		var pl := f * o - r * w
+		var pr := f * o + r * w
+		var u1 := w * 2 / ts
+		_vert(ctr + b * (pl + Vector3(0, y0, 0)), nn, Vector2(0, (y1 - y0) / ts))
+		_vert(ctr + b * (pl + Vector3(0, y1, 0)), nn, Vector2.ZERO)
+		_vert(ctr + b * (pr + Vector3(0, y1, 0)), nn, Vector2(u1, 0))
+		_vert(ctr + b * (pr + Vector3(0, y0, 0)), nn, Vector2(u1, (y1 - y0) / ts))
+		var i := base + k * 4
+		ix.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
+	var tp := v.size()
+	for q: Vector2 in [Vector2(-hx, hz), Vector2(-hx, -hz), Vector2(hx, -hz), Vector2(hx, hz)]: _vert(ctr + b * Vector3(q.x, h.y, q.y), b.y, Vector2(q.x + hx, q.y + hz) / ts)
+	ix.append_array([tp, tp + 1, tp + 2, tp, tp + 2, tp + 3])
+	var ct := [tp + 3, tp + 2, tp + 1, tp]  # the corner of the top at the right end of side k
+	var lf := [tp, tp + 3, tp + 2, tp + 1]
+	for k in 4:
+		var i := base + k * 4
+		var j := base + ((k + 1) % 4) * 4
+		ix.append_array([i + 3, i + 2, j + 1, i + 3, j + 1, j])  # upright edge
+		ix.append_array([i + 1, lf[k], ct[k], i + 1, ct[k], i + 2])  # upper edge
+		ix.append_array([i + 2, ct[k], j + 1])  # corner
+	if bottom:
+		var bt := v.size()
+		for q: Vector2 in [Vector2(-hx, -hz), Vector2(-hx, hz), Vector2(hx, hz), Vector2(hx, -hz)]: _vert(ctr + b * Vector3(q.x, -h.y, q.y), -b.y, Vector2(q.x + hx, q.y + hz) / ts)
+		ix.append_array([bt, bt + 1, bt + 2, bt, bt + 2, bt + 3])
+		var bl := [bt + 1, bt + 2, bt + 3, bt]
+		for k in 4:
+			var i := base + k * 4
+			var j := base + ((k + 1) % 4) * 4
+			ix.append_array([i, i + 3, bl[(k + 1) % 4], i, bl[(k + 1) % 4], bl[k]])
+			ix.append_array([i + 3, j, bl[(k + 1) % 4]])
+	solid = was
+func _box(ctr: Vector3, s: Vector3, b := Basis.IDENTITY, bottom := false) -> void:
 	var x := b.x * s.x
 	var y := b.y * s.y
 	var z := b.z * s.z

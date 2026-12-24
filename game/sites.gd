@@ -88,7 +88,14 @@ static func house(s: Site, c: Vector3, yaw: float, w: float, d: float, st: int, 
 		g.box(Vector3(0, 0.12 - half / 1.6, d / 2 + 1.75 + half), Vector3(2.4, 0.3, run / cos(ang)), Basis(Vector3.RIGHT, ang))
 		g.set_mat(26)
 		g.solid = false
-		for i in int(run / 0.5): g.box(Vector3(0, 0.29 - (i + 0.5) * 0.5 / 1.6, d / 2 + 1.8 + (i + 0.5) * 0.5), Vector3(2.2, 0.06, 0.1), Basis(Vector3.RIGHT, ang), true)
+		for i in int(run / 0.5): g.box(Vector3(0, 0.36 - (i + 0.5) * 0.5 / 1.6, d / 2 + 1.8 + (i + 0.5) * 0.5), Vector3(2.5, 0.12, 0.5), Basis.IDENTITY, true)  # broad level boards
+		for sx: float in [-1.22, 1.22]:  # a rail on both sides, on turned posts
+			var np := maxi(1, int(run / 1.3))
+			for i in np + 1:
+				var u := run * i / np
+				g.box(Vector3(sx, 0.72 - u / 1.6, d / 2 + 1.75 + u), Vector3(0.13, 1.1, 0.13))
+			g.box(Vector3(sx, 1.27 - half / 1.6, d / 2 + 1.75 + half), Vector3(0.14, 0.12, run / cos(ang) + 0.2), Basis(Vector3.RIGHT, ang), true)
+			g.box(Vector3(sx, 0.82 - half / 1.6, d / 2 + 1.75 + half), Vector3(0.09, 0.09, run / cos(ang)), Basis(Vector3.RIGHT, ang))
 		g.solid = true
 		f.set_mat(17, Color(0.6, 0.52, 0.46))
 		for x: float in [-1.0, 1.0]:  # a rail along the landing
@@ -510,7 +517,7 @@ static func castle(s: Site) -> void:
 	Kit.at(g, base * Vector3(R * 0.3, 0, R * 0.62), yaw)
 	Kit.well(g)
 	g.xf = Transform3D.IDENTITY
-	Burg._paved(s, base, Rect2(-R * 0.42, dz + 1.0, R * 0.84, minf(gz - 6 - dz, R * 0.62)), 2, 0.03, Color(0.74, 0.76, 0.68))
+	Burg._paved(s, base, Rect2(-R * 0.42, dz + 1.0, R * 0.84, minf(gz - 6 - dz, R * 0.62)), 2, 0.05, Color(0.74, 0.76, 0.68), true)
 	# the buildings of the garrison, and the work that goes on between them
 	var hs := {"w": 16, "r": roof[0], "wt": ws[1], "rt": roof[1], "pitch": 0.55, "beam": false, "jut": 0.0, "round": 0.0, "porch": false, "stilt": 0.0, "horn": false, "shut": null, "door": Color.WHITE, "base": 16, "stripe": null}
 	for h: Array in [[Vector3(-R * 0.62, 0, -R * 0.12), PI / 2, 9.0, 8.0, "Barracks"], [Vector3(R * 0.62, 0, -R * 0.16), -PI / 2, 8.5, 7.5, "Storehouse"], [Vector3(-R * 0.44, 0, -R * 0.6), PI / 5, 7.5, 7.5, "Bakehouse"], [Vector3(R * 0.44, 0, -R * 0.62), -PI / 5, 8.0, 8.0, "Captain's Quarters"]]:

@@ -12,6 +12,8 @@ var gtex: ImageTexture
 var map_tex: ImageTexture
 var m_out: ShaderMaterial
 var m_in: ShaderMaterial
+var m_site: ShaderMaterial  # like m_out, but it has stood in the rain for a hundred years
+var m_room: ShaderMaterial
 var m_leaf: ShaderMaterial
 var m_far: ShaderMaterial
 var m_water: ShaderMaterial
@@ -104,6 +106,11 @@ func _ready() -> void:
 	mi.load_png_from_buffer(bin("map.dat"))
 	map_tex = ImageTexture.create_from_image(mi)
 	m_out = mat("solid")
+	m_site = mat("solid")
+	m_site.set_shader_parameter("weather", 1.0)
+	m_room = mat("solid")
+	m_room.set_shader_parameter("weather", 0.75)
+	m_room.set_shader_parameter("outdoor", 0.0)
 	m_in = mat("solid")
 	m_in.set_shader_parameter("outdoor", 0.0)
 	m_leaf = mat("leaf")
@@ -162,7 +169,7 @@ func set_quality() -> void:
 		add_child(ink)
 	ink.visible = inky
 	env.adjustment_saturation = 1.22 if inky else 1.05
-	env.adjustment_contrast = 1.1 if inky else 1.04
+	env.adjustment_contrast = 1.05 if inky else 1.04
 	env.volumetric_fog_enabled = false
 	env.glow_enabled = q >= 1
 	sun.directional_shadow_max_distance = [70.0, 110.0, 160.0, 220.0][q]
@@ -509,7 +516,7 @@ func _bridge(b: Array) -> void:
 			g.box(Vector3(m.x, (gy + m.y - 0.4) / 2, m.z), Vector3(4.2, m.y - 0.4 - gy, 1.2), bz)
 	var mi := MeshInstance3D.new()
 	mi.mesh = g.mesh()
-	mi.material_override = m_out
+	mi.material_override = m_site
 	outdoor.add_child(mi)
 	static_body(g.faces, outdoor)
 	decks.append([a, e, arch])
@@ -714,7 +721,7 @@ func sky_tick
 		return
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_color = amb
-	env.ambient_light_energy = lerpf(1.15, 0.75, day) + bolt
+	env.ambient_light_energy = (lerpf(1.15, 0.75, day) + bolt) * (1.3 if ink and ink.visible else 1.0)
 	var under: bool = cam.y < water_y(cam)
 	fogc = hor.lerp(top, 0.25)
 	if region == 2:

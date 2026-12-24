@@ -78,7 +78,7 @@ func build(sp: Dictionary) -> void:
 	_shell()
 	var mi := MeshInstance3D.new()
 	mi.mesh = g.mesh()
-	mi.material_override = G.world.m_in
+	mi.material_override = G.world.m_room
 	add_child(mi)
 	World.static_body(g.faces, self)
 	g = null
@@ -338,7 +338,7 @@ func _vault() -> void:  # secret treasure room: light three braziers to open the
 			w.box(Vector3(0, 1.7, 0), Vector3(1.0, 3.5, 4.2))
 			vault = MeshInstance3D.new()
 			vault.mesh = w.mesh()
-			vault.material_override = G.world.m_in
+			vault.material_override = G.world.m_room
 			vault.position = ctr(c)
 			add_child(vault)
 			World.static_body(w.faces, vault)
