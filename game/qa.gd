@@ -1130,10 +1130,14 @@ func t_fly() -> void: # Space twice, the wheel, and 1,000 miles an hour across t
 	var worst := 0.0
 	var tm := Time.get_ticks_msec()
 	var a := p.global_position
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	while Time.get_ticks_msec() - tm < 12000:
 		var f := Time.get_ticks_usec()
+		var bz := G.world.busy.keys().filter(func(k: Variant) -> bool: return k is int).map(func(k: int) -> String: return G.world.places[k].name + "/" + G.world.places[k].type)
 		await get_tree().process_frame
 		worst = maxf(worst, (Time.get_ticks_usec() - f) / 1000.0)
+		if Time.get_ticks_usec() - f > 60000: print("INFO busy %s card %.0f drawing %.0f setup %.0f" % [bz, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()), RenderingServer.get_frame_setup_time_cpu()])
+		if Time.get_ticks_usec() - f > 60000: print("INFO stop %d ms at %d, pipelines %d %d %d, moves %.0f scripts %.0f" % [(Time.get_ticks_usec() - f) / 1000, Time.get_ticks_msec(), Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH), Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE), Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW), Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000])
 		top = maxf(top, p.hsp())
 		if Time.get_ticks_msec() - tm > 6000 and a != Vector3.ZERO:
 			a = Vector3.ZERO

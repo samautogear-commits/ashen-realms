@@ -89,7 +89,7 @@ static func set_up(w: World) -> void:
 	RenderingServer.environment_set_volumetric_fog_volume_size([64, 64, 96][m], [48, 64, 96][m])
 	RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	w.mist_box.visible = m >= 1
-	w.m_sky.set_shader_parameter("steps", [9.0, 18.0, 30.0][v("cloud")])
+	w.m_sky.set_shader_parameter("steps", [10.0, 26.0, 36.0][v("cloud")])
 	for q: ShaderMaterial in [w.m_water, w.m_river]: q.set_shader_parameter("mirror", 1.0 if v("mirror") >= 1 else 0.0)
 	var g := v("grass")
 	for k: String in w.lawn: (w.lawn[k] as Node3D).visible = g >= {"Grass": 0, "Near": 2, "Stones": 0, "Sticks": 1, "Ferns": 1, "Lush": 3}[k]

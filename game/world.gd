@@ -53,6 +53,8 @@ var bolt := 0.0
 var drift := 0.0
 var region := 3
 var last := Vector3.INF
+var was := Vector3.INF
+var hurry := false  # behind a loading picture everything may be built at once
 var tmr := 0.0
 var shp_tree := {}
 var vis_far := 5200.0
@@ -856,6 +858,7 @@ func sky_tick
 	m_sky.set_shader_parameter("murk", Color(0.34, 0.45, 0.54) * maxf(day, 0.15))
 	env.fog_light_color = Color(0.03, 0.12, 0.15) * maxf(day, 0.15) if under else fogc
 	env.fog_density = 0.12 if under else 0.00019 + fogx * 0.0034 + (0.0012 if region == 2 else 0.0004 if region in [4, 7] else 0.0)
+	if not under: env.fog_density *= lerpf(1.0, 0.5, smoothstep(40.0, 220.0, cam.y - height(cam.x, cam.z)))  # from high up one sees far
 	env.fog_sky_affect = 1.0 if under else clampf(fogx * 0.6, 0.0, 0.85)
 	env.fog_height = 14.0
 	env.fog_height_density = (0.02 if m_volume() else 0.045) if region == 2 and not under else 0.0
@@ -893,7 +896,9 @@ func _task(key: Variant, f: Callable) -> void:
 func tick(dt: float, cam: Vector3) -> void:
 	for id: int in sites:
 		if sites[id].bodies.size() > 0:
+			var t3 := Time.get_ticks_usec()
 			sites[id].more()
+			if G.testing() and Time.get_ticks_usec() - t3 > 25000: print("INFO slow square %s %d ms at %d" % [sites[id].place.name, (Time.get_ticks_usec() - t3) / 1000, Time.get_ticks_msec()])
 			break
 	sky_tick(dt, cam)
 	if tasks.size() > 40:
@@ -904,22 +909,32 @@ func tick(dt: float, cam: Vector3) -> void:
 		var r: Array = done.pop_front()
 		mx.unlock()
 		busy.erase(r[0])
+		var t1 := Time.get_ticks_usec()
 		_finish(r[0], r[1])
+		if G.testing() and Time.get_ticks_usec() - t1 > 25000: print("INFO slow piece %s %d ms at %d" % [r[0], (Time.get_ticks_usec() - t1) / 1000, Time.get_ticks_msec()])
 	if G.inside:
 		return
 	tmr -= dt
 	if tmr > 0:
 		return
 	tmr = 0.2
+	var t2 := Time.get_ticks_usec()
 	stream(cam)
+	if G.testing() and Time.get_ticks_usec() - t2 > 25000: print("INFO slow stream %d ms at %d" % [(Time.get_ticks_usec() - t2) / 1000, Time.get_ticks_msec()])
 func stream(cam: Vector3) -> void:
 	region = region_at(cam)
+	var T := [Time.get_ticks_usec()]
 	if last.distance_to(cam) > 24:
 		last = cam
 		_retile(cam)
+	T.append(Time.get_ticks_usec())
 	var c := Vector2i(floori((cam.x + OX) / 64), floori((cam.z + OZ) / 64))
-	for dz in range(-2, 3):
-		for dx in range(-2, 3):
+	var near := 1 if cam.distance_to(was) > 22.0 and was != Vector3.INF and not hurry else 2  # in fast flight only the ground right below needs to be solid
+	was = cam
+	var fast := near == 1
+	var left := 5 if fast else 9999  # so much may be cleared away or begun in one go
+	for dz in range(-near, near + 1):
+		for dx in range(-near, near + 1):
 			var k := c + Vector2i(dx, dz)
 			if not cols.has(k) and k.x >= 0 and k.y >= 0:
 				_collide(k)
@@ -927,6 +942,7 @@ func stream(cam: Vector3) -> void:
 		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > 4:
 			cols[k].queue_free()
 			cols.erase(k)
+	T.append(Time.get_ticks_usec())
 	var pc := Vector2i(floori((cam.x + OX) / PC), floori((cam.z + OZ) / PC))
 	var R := ceili(tree_near / PC)
 	for dz in range(-R, R + 1):
@@ -938,9 +954,11 @@ func stream(cam: Vector3) -> void:
 	for k: Vector2i in props.keys():
 		var m := maxi(absi(k.x - pc.x), absi(k.y - pc.y))
 		if m > R + 1:
+			if left <= 0: continue
+			left -= 1
 			_drop_prop(k)
 		elif m <= 1:
-			Flora.body_on(self, k)
+			if not fast: Flora.body_on(self, k)
 		elif m > 2:
 			Flora.body_off(self, k)
 	var fc := Vector2i(floori((cam.x + OX) / 512), floori((cam.z + OZ) / 512))
@@ -952,19 +970,43 @@ func stream(cam: Vector3) -> void:
 			_task(k, Flora.far.bind(self, k))
 	for k: Vector3i in fars.keys():
 		var m := maxi(absi(k.x - fc.x), absi(k.y - fc.y))
+		if fast and left <= 0: break
 		if m > 7 or ((k.z == 1) != (m <= 2) and fars.has(Vector3i(k.x, k.y, 3 - k.z))):
+			left -= 1
 			_drop_far(k)
+	T.append(Time.get_ticks_usec())
+	var due: Array = []
+	left = 1 if fast else 9999
 	for p: Dictionary in places:
+		if absf(p.x - cam.x) > 1700 or absf(p.z - cam.z) > 1700:
+			if left > 0 and sites.has(p.id):
+				left -= 1
+				sites[p.id].drop()
+				sites.erase(p.id)
+			continue
 		var d := Vector2(p.x - cam.x, p.z - cam.z).length()
 		var lim: float = {"city": 1500.0, "castle": 1200.0, "town": 900.0, "arena": 1000.0, "ruin": 900.0, "rest": 330.0}.get(p.type, 480.0)
 		if d < lim and not sites.has(p.id):
-			_task(p.id, _raise.bind(p))
+			if not busy.has(p.id): due.append([d - p.rad, p])
 		elif sites.has(p.id):
 			if d > lim + 200:
+				if left <= 0: continue
+				left -= 1
 				sites[p.id].drop()
 				sites.erase(p.id)
 			else:
 				sites[p.id].tick(d)
+	due.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var going := 0  # what is being built right now; a city keeps the processor as busy as three hamlets
+	for k: Variant in busy:
+		if k is int: going += 3 if places[k].type == "city" else 1
+	for a: Array in due:
+		var one := 3 if a[1].type == "city" else 1
+		if going > 0 and going + one > 4 and a[0] > 160.0 and not hurry: break
+		going += one
+		_task(a[1].id, _raise.bind(a[1]))
+	T.append(Time.get_ticks_usec())
+	if G.testing() and T[4] - T[0] > 25000: print("INFO stream parts: land %d solid %d trees %d places %d" % [(T[1] - T[0]) / 1000, (T[2] - T[1]) / 1000, (T[3] - T[2]) / 1000, (T[4] - T[3]) / 1000])
 func _raise(p: Dictionary) -> Site:
 	var s := Sites.build(p, self)
 	s.bake()
@@ -1013,6 +1055,7 @@ func _multi(m: ArrayMesh, b: PackedFloat32Array, mt: Material) -> MultiMeshInsta
 	return mi
 func settle(cam: Vector3) -> void:  # finish loading everything close by, used on new game, load and fast travel
 	last = Vector3.INF
+	hurry = true
 	stream(cam)
 	var t := Time.get_ticks_msec()
 	var waits := func() -> bool:  # what lies far off may come later
@@ -1030,6 +1073,7 @@ func settle(cam: Vector3) -> void:  # finish loading everything close by, used o
 	for id: int in sites:
 		if sites[id].bodies.size() > 0 and Vector2(places[id].x - cam.x, places[id].z - cam.z).length() < 500: sites[id].more(true)
 	stream(cam)
+	hurry = false
 func _exit_tree() -> void:
 	for t in tasks:
 		WorkerThreadPool.wait_for_task_completion(t)
