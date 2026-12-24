@@ -2377,3 +2377,66 @@ func push(t: String) -> bool:
 			b.pressed.emit()
 			return true
 	return false
+func t_river() -> void:  # does every river run downhill, in its bed, to a place where water belongs?
+	while G.world == null or not G.world.is_node_ready(): await wait(0.1)
+	var W := G.world
+	var R: Array = W.data.rivers
+	var up := 0
+	var dry := 0
+	var fly := 0
+	var n_ := 0
+	var bad_end := []
+	var bad_top := 0
+	for k in R.size():
+		var r: Array = R[k]
+		var n := r.size() / 4
+		var worst := Vector3.ZERO
+		var wv := 0.0
+		for i in n:
+			var p := Vector3(r[i * 4], r[i * 4 + 1], r[i * 4 + 2])
+			var w: float = r[i * 4 + 3]
+			n_ += 1
+			if i > 0 and p.y > r[i * 4 - 3] + 0.02: up += 1
+			if W.height(p.x, p.z) > p.y - 0.05: dry += 1
+			var a := maxi(i - 1, 0)
+			var b := mini(i + 1, n - 1)
+			var d := Vector2(r[b * 4] - r[a * 4], r[b * 4 + 2] - r[a * 4 + 2]).normalized()
+			for s: float in [-1.0, 1.0]:  # the edge of the water must touch ground
+				var q := Vector2(p.x, p.z) + Vector2(-d.y, d.x) * (w + 1.6) * s
+				var gap := p.y - W.height(q.x, q.y)
+				if gap > 0.15 and p.y > 0.5: fly += 1
+				if gap > wv:
+					wv = gap
+					worst = p
+		var e := Vector3(r[n * 4 - 4], r[n * 4 - 3], r[n * 4 - 2])
+		var fine := e.y <= 0.6
+		for j in R.size():
+			if j == k or fine: continue
+			var o: Array = R[j]
+			for i in o.size() / 4:
+				if Vector2(o[i * 4] - e.x, o[i * 4 + 2] - e.z).length() < o[i * 4 + 3] + 9 and absf(o[i * 4 + 1] - e.y) < 1.5:
+					fine = true
+					break
+		if not fine: bad_end.append([k, e])
+		if wv > 3.0: print("INFO river %d points %d top %.1f end %.1f widest gap %.1f at %s" % [k, n, r[1], e.y, wv, worst])
+	print("INFO rivers ", R.size(), " points ", n_, " uphill ", up, " dry ", dry, " edges in the air ", fly, " bad ends ", bad_end)
+func t_wet() -> void:
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 11.0
+	G.ui.hud.visible = false
+	var R: Array = G.world.data.rivers
+	var L: Array = [[28, 780, 26], [83, 60, 24], [20, 500, 16], [1, 300, 14], [33, 566, 22], [34, 40, 22], [50, 200, 12], [63, 100, 12], [57, 340, 30], [46, 30, 24], [3, 200, 14], [72, 100, 20]]
+	for k in L.size():
+		var r: Array = R[L[k][0]]
+		var i := mini(L[k][1], r.size() / 4 - 4)
+		var p := Vector3(r[i * 4], r[i * 4 + 1], r[i * 4 + 2])
+		var b := mini(i + 3, r.size() / 4 - 1)
+		var d := Vector3(r[b * 4] - p.x, 0, r[b * 4 + 2] - p.z).normalized()
+		await go(p + Vector3(-d.z, 0, d.x) * (r[i * 4 + 3] + 8))
+		var f: float = L[k][2]
+		var c := p + d * f + Vector3(-d.z, 0, d.x) * f * 0.45
+		c.y = maxf(G.world.height(c.x, c.z), p.y - 6) + f * 0.4
+		cam_at(c, p)
+		await wait(0.9)
+		await shot("wa%d" % k)
