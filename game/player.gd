@@ -278,9 +278,6 @@ func _process(dt: float) -> void:
 		mount.tick(dt)
 	else:
 		rig.position.y = 0.0
-	var side_ := velocity.dot(Basis(Vector3.UP, yaw).x) if soar else 0.0
-	lean = lerpf(lean, clampf(side_ * 0.03, -0.45, 0.45), 1.0 - exp(-dt * 4))
-	rig.rotation.z = -lean
 	rig.tick(dt)
 	if fp:
 		arms.tick(dt)
@@ -468,8 +465,6 @@ func _physics_process(dt: float) -> void:
 var soar := false
 var soar_y := 0.0  # the height we are heading for
 var soar_t := 0.0
-var chop := 0.0
-var lean := 0.0  # how far we bank into a turn
 var tap_t := 0.0
 var soft := false  # come down from flying without breaking a leg
 func hsp() -> float:
@@ -488,7 +483,7 @@ func take_off() -> void:
 	Fx.burst(global_position, Color(0.85, 0.9, 1), 20, 3, 0.2, 0.7, 0, false)
 	if G.s.flags.get("flew", 0) == 0:
 		G.s.flags.flew = 1
-		G.say("You fly like a helicopter. Hold Space to rise, Ctrl to sink. The wheel works too. Shift for full speed, Space twice to stop.", Color(0.75, 0.9, 1))
+		G.say("Flying. Wheel up to rise, wheel down to sink, Shift for full speed, Space twice to stop.", Color(0.75, 0.9, 1))
 func land() -> void:
 	soar = false
 	soft = true
@@ -504,13 +499,7 @@ func _soar(dt: float, ui: bool) -> void:
 		var q := global_position + Vector3(velocity.x, 0, velocity.z) * i * 0.3
 		lo = maxf(lo, maxf(G.world.height(q.x, q.z), 0.0) + (minf(hsp() * 0.09, 25) if i > 0 else 0.0))
 	soar_y = clampf(soar_y, G.world.height(global_position.x, global_position.z) - 1, 1500)
-	var want := maxf(soar_y, lo) + sin(soar_t * 1.7) * 0.22 * clampf(1.0 - hsp() / 20.0, 0, 1)  # never quite still
-	chop -= dt
-	if chop <= 0:  # the beat of the blades, and the wind they push to the ground
-		chop = 0.13
-		G.sfx("blades", mid() + Vector3(0, 1.4, 0), -17)
-		var fl := G.floor_y(global_position)
-		if global_position.y - fl < 9 and int(soar_t * 7.7) % 2 == 0: Fx.burst(Vector3(global_position.x, fl + 0.1, global_position.z), Color(0.75, 0.72, 0.64), 5, 5, 0.22, 0.7, 0.5, false)
+	var want := maxf(soar_y, lo)
 	velocity.y = lerpf(velocity.y, clampf((want - global_position.y) * 3.0, -160, 260), 1.0 - exp(-dt * 6))
 	var e := 60.0  # the edge of the world
 	global_position.x = clampf(global_position.x, -World.OX + e, World.OX - e)

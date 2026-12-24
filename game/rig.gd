@@ -26,33 +26,6 @@ var sneak := false
 var air := false
 var swim := false
 var soar := false
-var rotor: Node3D = null
-func _rotor(q: float) -> void:  # four blades of wind that carry whoever flies
-	if rotor == null:
-		rotor = Node3D.new()
-		add_child(rotor)
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.albedo_color = Color(0.72, 0.9, 1, 0.42)
-		for i in 4:
-			for k in 3:  # each blade drags two fainter ones behind it
-				var b := MeshInstance3D.new()
-				var x := BoxMesh.new()
-				x.size = Vector3(1.7, 0.025, 0.24 - k * 0.05)
-				b.mesh = x
-				var mk := m.duplicate() as StandardMaterial3D
-				mk.albedo_color.a = [0.6, 0.28, 0.12][k]
-				b.material_override = mk
-				b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				b.basis = Basis(Vector3.UP, i * PI / 2 - k * 0.2) * Basis(Vector3.RIGHT, 0.2)
-				b.position = Basis(Vector3.UP, i * PI / 2 - k * 0.2) * Vector3(0.95, 0, 0)
-				rotor.add_child(b)
-	rotor.visible = true
-	var a := deg_to_rad(46 * q)
-	rotor.position = Vector3(0.1, 0.98 + cos(a) * 1.2, -sin(a) * 1.2)
-	rotor.basis = Basis(Vector3.RIGHT, -a * 0.6) * Basis(Vector3.UP, t * 17.0)
 var soar_k := 0.0  # 0 hanging in the air, 1 stretched out at full speed
 var ride := false
 var sit := false
@@ -652,7 +625,6 @@ func tick(dt: float) -> void:
 		act = ""
 	hurt = maxf(0, hurt - dt * 3.5)
 	tg.fill(Vector3.ZERO)
-	if rotor and not soar: rotor.visible = false
 	var rate := 13.0
 	bob = 0.0
 	match plan:
@@ -738,8 +710,7 @@ func _a_man() -> void:
 		soar_k = lerpf(soar_k, clampf(speed / 40.0, 0, 1), 0.08)
 		var q := soar_k
 		var fl := sin(t * lerpf(1.6, 9.0, q))
-		_rotor(q)
-		st("hips", Vector3(-46 * q, 0, sin(t * 0.8) * 4))
+		st("hips", Vector3(-72 * q, 0, sin(t * 0.8) * 4))
 		st("lt", Vector3(lerpf(18, -4, q) + fl * 3, 0, -3))
 		st("rt", Vector3(lerpf(-6, -8, q) - fl * 3, 0, 3))
 		st("ls", Vector3(lerpf(-40, -6, q), 0, 0))
@@ -747,10 +718,10 @@ func _a_man() -> void:
 		st("lf", Vector3(-45, 0, 0))
 		st("rf", Vector3(-45, 0, 0))
 		st("lua", Vector3(lerpf(12, -18, q), 0, lerpf(-38, -14, q) + fl * 3))
-		st("rua", Vector3(172, 0, 4))
+		st("rua", Vector3(lerpf(12, 165, q), 0, lerpf(38, 6, q)))
 		st("lfa", Vector3(lerpf(22, 6, q), 0, 0))
-		st("rfa", Vector3(4, 0, 0))
-		st("head", Vector3(34 * q, 0, 0))
+		st("rfa", Vector3(lerpf(22, 4, q), 0, 0))
+		st("head", Vector3(52 * q, 0, 0))
 	elif swim:
 		st("hips", Vector3(-65 * w - 10, 0, 0))
 		st("lt", Vector3(s * 28, 0, 0))

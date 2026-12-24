@@ -2288,7 +2288,7 @@ func t_foot() -> void:  # what stands at the foot of the ramps
 			await wait(0.5)
 			await shot("foot%d" % k)
 			k += 1
-func t_v6() -> void:  # audio page, new keys, waypoints, the helicopter
+func t_v6() -> void:  # audio page, new keys, waypoints, flying up and down
 	await wait(1.5)
 	for i in 4:
 		await shot("title%d" % i)
@@ -2354,7 +2354,7 @@ func t_v6() -> void:  # audio page, new keys, waypoints, the helicopter
 	await tapa("jump")
 	await tapa("jump")
 	await wait(1.0)
-	await shot("heli0")
+	await shot("soar0")
 	var y := p.global_position.y
 	Input.action_press("jump")
 	await wait(1.5)
@@ -2363,7 +2363,7 @@ func t_v6() -> void:  # audio page, new keys, waypoints, the helicopter
 	Input.action_press("fwd")
 	Input.action_press("right")
 	await wait(1.2)
-	await shot("heli1")
+	await shot("soar1")
 	Input.action_release("fwd")
 	Input.action_release("right")
 	y = p.global_position.y
@@ -2607,3 +2607,4 @@ func t_mouth() -> void:  # the doors into the deep, from close by
 		await wait(0.5)
 		await shot("mo_" + str(p.sub))
 		print("INFO mouth ", p.sub, " ", p.name)
+func t_film() -> void: await load("res://film.gd").new().run(self)  # the trailer

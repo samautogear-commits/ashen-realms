@@ -73,11 +73,12 @@ func loop(s: AudioStreamWAV) -> void:
 func apply() -> void:
 	for b: Array in [["Master", "vol", 0.8], ["Music", "music", 0.6], ["Effects", "sfx", 0.9], ["Ambience", "amb", 0.7], ["Voices", "voice", 1.0]]:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b[0]), linear_to_db(maxf(G.cfg.get(b[1], b[2]), 0.0001)))
+var heard = null  # an Array while the trailer is filmed: every sound that was played, and when
 func play(n: String, at := Vector3.INF, vol := 0.0, pitch := 1.0) -> void:
+	if heard != null: heard.append([n, at, vol, pitch, Engine.get_process_frames()])
 	var lv := own(n)
 	if lv <= 0.001: return
 	vol += linear_to_db(lv)
-	if n == "blades": n = "swing"
 	if not st.has(n):
 		n += str(G.rng.randi() % 3)
 		if not st.has(n):
