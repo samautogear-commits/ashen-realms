@@ -1406,7 +1406,7 @@ func tour(part: int) -> void: # every place in the realm, one after the other
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.32
 	cap.height = 1.5
-	var road := W.places.duplicate()  # neighbours one after the other, so that the land need not be built again and again
+	var road := W.places.filter(func(x: Dictionary) -> bool: return x.type in ["town", "city"] or not OS.has_environment("TOWNS"))  # neighbours one after the other, so that the land need not be built again and again
 	if part >= 10:
 		road.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return [int(a.pos.x / 1500.0), a.pos.z * (1 if absi(int(a.pos.x / 1500.0)) % 2 == 0 else -1)] < [int(b.pos.x / 1500.0), b.pos.z * (1 if absi(int(b.pos.x / 1500.0)) % 2 == 0 else -1)])
 		road = road.slice(road.size() * (part - 10) / 16, road.size() * (part - 9) / 16)
@@ -2269,21 +2269,22 @@ func t_foot() -> void:  # what stands at the foot of the ramps
 	var st: Site = G.world.sites[p.id]
 	var sp := G.player.get_world_3d().direct_space_state
 	var k := 0
-	for h: Dictionary in st.homes:
+	for h: Dictionary in st.homes + st.spots.filter(func(x: Dictionary) -> bool: return x.get("kind", "") == "door" and x.has("out")):
 		var q := PhysicsShapeQueryParameters3D.new()
 		var cap := CapsuleShape3D.new()
 		cap.radius = 0.32
 		cap.height = 1.5
 		q.shape = cap
 		q.collision_mask = 1
-		q.transform.origin = Vector3(h.out.x, G.floor_y(h.out) + 1.15, h.out.z)
+		var dn := sp.intersect_ray(PhysicsRayQueryParameters3D.create(h.out + Vector3(0, 1.0, 0), h.out - Vector3(0, 5, 0), 1))
+		q.transform.origin = Vector3(h.out.x, maxf(dn.position.y if dn else -99.0, h.out.y - 0.4) + 1.15, h.out.z)
 		var hit := sp.intersect_shape(q, 4)
 		if hit.is_empty(): continue
 		var r := sp.intersect_ray(PhysicsRayQueryParameters3D.create(h.out + Vector3(0, 6, 0), h.out - Vector3(0, 4, 0), 1))
 		print("INFO ", h.name, " out ", h.out - p.pos, " ground ", G.world.height(h.out.x, h.out.z) - p.pos.y, " first solid from above ", r.position.y - p.pos.y if r else -99.0, " hits ", hit.map(func(x: Dictionary) -> String: return str(x.collider)))
 		if k < 6:
 			var d: Vector3 = (p.pos - h.out).normalized()
-			cam_at(h.out + d * 9 + Vector3(0, 5, 0), h.out)
+			cam_at(h.out + d * 5 + Vector3(0, 9, 0), h.out)
 			await wait(0.5)
 			await shot("foot%d" % k)
 			k += 1

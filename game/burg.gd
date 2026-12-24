@@ -173,7 +173,7 @@ static func town(s: Site, city: bool) -> void:
 					var d := r.randf_range(7.4, 9.4)
 					if two: d = minf(d, cell.size.y / 2 - 2.6)
 					else: d = minf(d, cell.size.y - 3.0)
-					var gap := r.randf_range(0.9, 1.6) if city else r.randf_range(2.0, 6.0)
+					var gap := minf(r.randf_range(0.9, 1.6) if city else r.randf_range(2.0, 6.0), lw - 5.2)  # no house thinner than that
 					var q := Rect2(X, z0 + 1.15 if side == 0 else z1 - 1.15 - d, lw - gap, d)
 					if pl.clear_of(q, 7.5 if walled else 0.5): lots.append([q, PI if side == 0 else 0.0, q.get_center().length() + r.randf() * 4])
 					X += lw
