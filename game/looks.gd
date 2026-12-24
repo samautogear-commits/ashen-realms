@@ -13,7 +13,7 @@ func run(qa: Node) -> void:
 	var W := G.world
 	var pre := OS.get_environment("SET")
 	var only := OS.get_environment("PICK").split(",", false)
-	var L := [["city", "city", 3, 10.0, "clear"], ["sunset", "castle", 8, 17.3, "clear"], ["forest", "wood", 1, 9.0, "clear"], ["night", "town", 3, 22.5, "clear"], ["rain", "town", 8, 13.0, "rain"], ["snow", "city", 0, 11.0, "snow"], ["swamp", "town", 2, 8.0, "fog"], ["ash", "town", 4, 15.0, "clear"], ["river", "", 0, 11.0, "clear"], ["coast", "town", 5, 16.6, "clear"], ["home", "in", 3, 12.0, "clear"], ["crypt", "in", 4, 12.0, "clear"], ["hero", "town", 3, 10.0, "clear"], ["magic", "town", 8, 21.5, "clear"]]
+	var L := [["city", "city", 3, 10.0, "clear"], ["sunset", "castle", 8, 17.3, "clear"], ["forest", "wood", 1, 9.0, "clear"], ["night", "town", 3, 22.5, "clear"], ["rain", "town", 8, 13.0, "rain"], ["snow", "city", 0, 11.0, "snow"], ["swamp", "town", 2, 8.0, "fog"], ["ash", "town", 4, 15.0, "clear"], ["river", "", 0, 11.0, "clear"], ["coast", "town", 5, 16.6, "clear"], ["home", "in", 3, 12.0, "clear"], ["crypt", "in", 4, 12.0, "clear"], ["hero", "town", 3, 10.0, "clear"], ["magic", "town", 8, 21.5, "clear"], ["spells", "town", 8, 20.8, "clear"], ["breath", "town", 3, 11.0, "clear"], ["blade", "town", 3, 21.0, "clear"], ["face", "town", 3, 10.0, "clear"]]
 	for a: Array in L:
 		if not only.is_empty() and not a[0] in only: continue
 		G.s.time = a[3]
@@ -62,7 +62,19 @@ func run(qa: Node) -> void:
 					G.player.third = true
 					var h := G.player.global_position
 					at(h + Vector3(sin(G.player.yaw + PI) * 2.6 + 0.8, 1.7, cos(G.player.yaw + PI) * 2.6), h + Vector3(0, 1.15, 0))
-				"magic":
+				"face":
+					var h := G.player.global_position
+					G.player.rig.refine()
+					G.player.yaw = 0.6
+					at(h + Vector3(-sin(0.6) * 0.75 + 0.15, 1.68, -cos(0.6) * 0.75), h + Vector3(0, 1.62, 0))
+				"blade":
+					G.player.yaw = 0.0
+					var it := Items.weapon("sword", "Steel", 4, 20, G.rng)
+					it.e = {"fire": 12}
+					G.player.rig.dress({"weapon": it})
+					var h := G.player.global_position
+					at(h + Vector3(1.6, 1.7, -2.6), h + Vector3(0, 1.1, 0))
+				"magic", "spells", "breath":
 					var h := G.player.global_position
 					G.s.spells["Fireball"] = 1
 					at(h + Vector3(5, 2.4, 7), h + Vector3(0, 1.2, -4))
@@ -74,4 +86,18 @@ func run(qa: Node) -> void:
 			Magic.blast(G.player, h + Vector3(0, 1.0, -5), 3.0, 1.0, "fire", Color(1, 0.5, 0.15))
 			Fx.bolt(h + Vector3(0, 1.4, 0), h + Vector3(3, 1.0, -6), Color(0.6, 0.75, 1))
 			await q.wait(0.12)
+		if a[0] == "spells":
+			var h := G.player.global_position
+			Magic.blast(G.player, h + Vector3(-3, 0.7, -5), 3.0, 1.0, "frost", Magic.COL.Frost)
+			Magic.blast(G.player, h + Vector3(1.5, 0.7, -7), 3.0, 1.0, "shock", Magic.COL.Lightning)
+			Magic.blast(G.player, h + Vector3(-7, 0.7, -2), 3.0, 1.0, "dark", Magic.COL.Shadow)
+			Magic.shoot(G.player, h + Vector3(-2, 1.6, 1), Vector3(12, 0, -3), {"d": 1.0, "el": "fire", "c": Magic.COL.Fire, "sz": 0.34})
+			await q.wait(0.16)
+		if a[0] == "breath":
+			for i in 30:
+				Magic.shoot(G.player, G.player.global_position + Vector3(0, 1.6, 0), Vector3(G.rng.randf_range(-2, 2), G.rng.randf_range(-1.5, 1), -20), {"d": 0.0, "el": "fire", "c": Magic.COL.Fire, "life": 0.7, "sz": 0.4, "ghost": true})
+				await q.get_tree().process_frame
+		if a[0] == "blade":
+			G.player.rig.play("slash1", 0.6)
+			while G.player.rig.act_t < 0.31 and G.player.rig.act != "": await q.get_tree().process_frame
 		await q.shot("lo_%s_%s" % [pre, a[0]])

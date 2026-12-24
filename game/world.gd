@@ -682,6 +682,26 @@ func _floats(cam: Vector3, day: float) -> void:
 	(air.draw_pass_1 as QuadMesh).size = Vector2.ONE * o[1]
 	air.amount = o[2]
 	(air.process_material as ParticleProcessMaterial).gravity = Vector3(0.05, o[3] * 0.4, 0)
+var flames: Array = []  # [lamp, how bright, a number of its own]
+var fl_t := 0.0
+func flame(o: OmniLight3D, inside := false) -> void:  # a lamp that burns: it flickers as fire does
+	if o.light_color.r > o.light_color.b * 1.15: flames.append([o, o.light_energy, G.rng.randf() * 50.0, inside and o.omni_range >= 9.0])
+func _flicker(dt: float, cam: Vector3) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	fl_t -= dt
+	if fl_t <= 0:
+		fl_t = 0.4
+		flames = flames.filter(func(f: Array) -> bool: return is_instance_valid(f[0]) and not f[0].is_queued_for_deletion())
+		var near: Array = []
+		var top_: int = [0, 1, 3, 5][Look.v("shad")]
+		for f: Array in flames:
+			if f[3] and f[0].is_inside_tree(): near.append([f[0].global_position.distance_squared_to(cam) * (0.7 if f[0].shadow_enabled else 1.0), f[0]])
+		near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		for i in near.size(): near[i][1].shadow_enabled = i < top_ and near[i][0] < 700.0
+	for f: Array in flames:
+		if not is_instance_valid(f[0]) or not f[0].visible or f[0].global_position.distance_squared_to(cam) > 2500: continue
+		var s: float = t + f[2]
+		f[0].light_energy = f[1] * (0.90 + 0.07 * sin(s * 9.0 + sin(s * 5.3) * 2.0) + 0.06 * sin(s * 23.0 + sin(s * 11.0)) + 0.04 * sin(s * 3.1))
 func ripple(p: Vector3, s: float) -> void:  # a ring runs over the water
 	if rings.size() >= 8: rings.pop_front()
 	rings.append(Vector4(p.x, p.z, 0.0, s))
@@ -779,6 +799,7 @@ func sky_tick
 	var cl := Vector4(drift * 0.8, drift * 0.3, cover, (1.0 - smoothstep(0.75, 1.0, cover)) * 0.72 * smoothstep(0.02, 0.2, absf(e)))
 	RenderingServer.global_shader_parameter_set(&"w_cloud", cl)
 	_floats(cam, day)
+	_flicker(dt, cam)
 	if not ins: _ripples(dt, cam)
 	Look.tick(dt, self)
 	if Look.post:
@@ -814,7 +835,8 @@ func sky_tick
 		env.fog_sky_affect = 1.0
 		env.fog_height_density = 0.0
 		var am: Color = env.ambient_light_color.srgb_to_linear() * env.ambient_light_energy
-		_hemi(am * 0.80, am * 0.42, Color.BLACK)
+		var dk := 0.62 if G.inside.dungeon else 0.85
+		_hemi(am * 0.80 * dk, am * 0.42 * dk, Color.BLACK)
 		m_mist.set_shader_parameter("inside", 1.0)
 		m_mist.set_shader_parameter("haze", 0.020 if G.inside.dungeon else 0.010)
 		m_mist.set_shader_parameter("tint", (th.fog as Color).lerp(Color(0.8, 0.78, 0.74), 0.55))

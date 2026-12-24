@@ -731,7 +731,8 @@ func _land(p: Dictionary) -> void:
 		var h := get_world_3d().direct_space_state.intersect_ray(q)
 		if h and h.position.distance_to(mid()) < r + 0.4:
 			G.sfx("clash", h.position, -9, 1.3)
-			Fx.burst(h.position, Color(1, 0.8, 0.5), 8, 4, 0.05)
+			Fx.sparks(h.position, Color(1, 0.65, 0.3), 18, 6, h.normal, 70)
+			Fx.light(h.position + h.normal * 0.2, Color(1, 0.7, 0.35), 4, 0.15, 3)
 			if p.heavy:
 				Break.smash(h.position, 0.6)
 func _hand() -> Vector3:

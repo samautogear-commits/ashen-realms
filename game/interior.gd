@@ -89,11 +89,12 @@ func build(sp: Dictionary) -> void:
 		o.omni_range = l[2]
 		o.light_energy = l[3] if l.size() > 3 else 1.7
 		o.distance_fade_enabled = true
-		o.shadow_enabled = G.cfg.get("quality", 2) >= 2 and l[2] >= 11.0 and lights.find(l) % 3 == 0
+		o.shadow_bias = 0.06
 		o.distance_fade_shadow = 24
 		o.distance_fade_begin = 34
 		o.distance_fade_length = 10
 		add_child(o)
+		G.world.flame(o, true)
 	for i in chests.size():
 		var c := Chest.make(self, chests[i][0], chests[i][1], "%s_c%d" % [key, i], lv, chests[i].size() > 2 and chests[i][2])
 		spots.append(c.spot)

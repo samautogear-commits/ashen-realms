@@ -108,11 +108,8 @@ func _ready() -> void:
 		for k in 7:
 			var q := MeshInstance3D.new()
 			q.mesh = Fx.puff_mesh()
-			var mt := (Fx.puff_mesh().material as StandardMaterial3D).duplicate() as StandardMaterial3D
-			mt.albedo_color = Color(1, 1, 1, 0.3)
-			mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-			mt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-			mt.vertex_color_use_as_albedo = false
+			var mt := Fx.puff(Color(0.9, 0.92, 0.95), 0.0, 0.34, 1.0).duplicate() as ShaderMaterial
+			mt.set_shader_parameter("still", 1.0)
 			q.material_override = mt
 			q.position = Vector3(G.h1(i, k) * 7 - 3.5, G.h1(k, i + 40) * 0.6, G.h1(i + 9, k) * 3 - 1.5)
 			q.scale = Vector3.ONE * (2.5 + G.h1(k, i) * 2.2)

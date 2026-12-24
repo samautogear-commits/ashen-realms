@@ -34,7 +34,8 @@ static func smash(p: Vector3, r: float) -> void:
 func shatter() -> void:
 	gone = true
 	G.sfx("boom", global_position, -3, 1.2)
-	Fx.burst(global_position + Vector3(0, 2, 0), Color(0.6, 0.57, 0.53), 40, 7, 0.5, 1.4, -5, false)
+	Fx.burst(global_position + Vector3(0, 2, 0), Color(0.6, 0.57, 0.53), 34, 7, 0.6, 1.6, -3, false)
+	Fx.burst(global_position + Vector3(0, 2, 0), Color(0.4, 0.38, 0.35), 40, 8, 0.12, 1.2, -13, false)
 	for i in 9:
 		var r := RigidBody3D.new()
 		var g := Geo.new()

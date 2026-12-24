@@ -19,6 +19,8 @@ void vertex(){
 		vec3 o=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; float sc=length(MODEL_MATRIX[1].xyz)*UV2.y; vec3 r=INV_VIEW_MATRIX[0].xyz; r=normalize(vec3(r.x,0.0,r.z)+1e-5);
 		o+=r*(UV.x-0.5)*sc*1.5+vec3(0.0,(1.0-UV.y)*sc*2.1-sc*0.12,0.0); VERTEX=(inverse(MODEL_MATRIX)*vec4(o,1.0)).xyz; }
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+	if((lay==32.0||lay==44.0||lay==45.0||lay==37.0)&&distance(wp,CAMERA_POSITION_WORLD)<45.0){ // cloth and hair are never quite still
+		float k=(outdoor>0.5?0.4+w_wind:0.3)*(lay==37.0?0.0022:weather>0.5?0.022:0.0035); vec3 o2=wn*k*(sin(TIME*3.1+wp.x*7.0+wp.y*11.0+wp.z*5.0)*0.6+sin(TIME*5.7+wp.y*19.0-wp.x*9.0)*0.4); VERTEX+=(inverse(MODEL_MATRIX)*vec4(o2,0.0)).xyz; wp+=o2; }
 	hair=MODEL_NORMAL_MATRIX*(vec3(0.0,1.0,0.0)-NORMAL*NORMAL.y);
 }
 void fragment(){
@@ -36,7 +38,7 @@ void fragment(){
 		if(!on) discard; ALBEDO=vec3(0.0); EMISSION=fc*2.4; ROUGHNESS=1.0; SPECULAR=0.0; IRRADIANCE=vec4(0.0,0.0,0.0,1.0); mt=vec4(0.0); sh=vec4(0,1,0,1);
 	} else {
 	if(COLOR.a<0.99&&COLOR.a<0.06+vn2(wp.xz*1.1)*0.62+vn2(wp.xz*4.7)*0.27) discard; // ragged edge of a trodden place
-	bool face=l==65.0; if(face) l=36.0;
+	bool face=l>64.5; if(face) l=36.0;
 	vec3 p1=dFdx(VERTEX),p2=dFdy(VERTEX); vec2 u1=dFdx(UV),u2=dFdy(UV); vec2 q=UV; float D=deep(l), dz=-VERTEX.z, cav=1.0, self=1.0;
 	if(D>0.0&&w_det>0.5){
 		float det=u1.x*u2.y-u2.x*u1.y; D*=1.0-smoothstep(16.0,32.0,dz);
@@ -52,7 +54,7 @@ void fragment(){
 	}
 	vec4 t=textureGrad(tex,vec3(q,l),u1,u2); if(t.a<0.4) discard;
 	vec4 nr=textureGrad(nrm,vec3(q,l),u1,u2); if(D>0.0) cav=mix(0.55,1.0,smoothstep(0.0,0.5,nr.a));
-	vec3 c=(face?mix(vec3(1.0),t.rgb,0.55):t.rgb)*pow(max(COLOR.rgb,vec3(0.0)),vec3(1.75));
+	vec3 c=(face?mix(vec3(1.0),t.rgb*1.45,0.35):t.rgb)*pow(max(COLOR.rgb,vec3(0.0)),vec3(1.75));
 	if(l>57.5&&l<61.5) c*=0.78; vec2 n=nr.xy*2.0-1.0; float ro=nr.b, sp=0.35, me=0.0; mt=vec4(0.0); float bump=1.0;
 	bool stone=l==16.0||l==55.0||l==3.0||l==9.0||l==57.0||l==58.0||l==64.0||l==11.0||(l>58.5&&l<61.5), wood=l==17.0||l==26.0||l==54.0||l==14.0||l==22.0||l==15.0, roof=l==18.0||l==19.0, plaster=l==20.0||l==52.0;
 	if(weather>0.0&&l!=21.0&&UV2.y==0.0){ // years of rain, sun and moss
@@ -81,7 +83,7 @@ void fragment(){
 	float dry=1.0;
 	if(outdoor>0.5){ float w=w_wet*(0.55+0.45*clamp(wn.y+0.4,0.0,1.0)); c*=1.0-0.38*w*(1.0-me); ro=mix(ro,ro*0.32,w); sp=mix(sp,0.5,w);
 		if(w_wet>0.05&&wn.y>0.9){ float pd=w_wet*smoothstep(0.50,0.62,vn2(wp.xz*0.55)*0.65+vn2(wp.xz*2.0)*0.2+(1.0-nr.a)*0.28); ro=mix(ro,0.05,pd); c*=1.0-0.45*pd; N=normalize(mix(N,normalize(NORMAL),pd)); W=normalize(mix(W,wn,pd)); }
-		if(w_snow>0.004){ float s=smoothstep(0.0,0.16,W.y*0.5+wn.y*0.5-0.78+(roof||l==14.0||l==15.0||l==29.0?0.24*smoothstep(0.25,0.5,wn.y):0.0)+w_snow*0.36+(vn2(wp.xz*1.7)-0.5)*0.22-(nr.a-0.5)*0.12)*smoothstep(0.0,0.3,w_snow); vec4 sn=texture(tex,vec3(wp.xz*0.4,4.0)); c=mix(c,sn.rgb*0.70,s); ro=mix(ro,0.7,s); me*=1.0-s; mt*=1.0-s; } }
+		if(w_snow>0.004){ float s=smoothstep(0.0,0.16,W.y*0.5+wn.y*0.5-0.78+(weather>0.5?0.30*smoothstep(0.2,0.45,wn.y):0.0)+w_snow*0.36+(vn2(wp.xz*1.7)-0.5)*0.22-(nr.a-0.5)*0.12)*smoothstep(0.0,0.3,w_snow); vec4 sn=texture(tex,vec3(wp.xz*0.4,4.0)); c=mix(c,sn.rgb*0.60,s); ro=mix(ro,0.7,s); me*=1.0-s; mt*=1.0-s; } }
 	NORMAL=N; float e=UV2.y>=0.0?UV2.y:-UV2.y*w_night;
 	ALBEDO=mix(c,flash.rgb,flash.a); METALLIC=me; ROUGHNESS=clamp(ro,0.05,1.0); SPECULAR=sp; AO=cav; AO_LIGHT_AFFECT=0.45;
 	vec3 V=normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz); vec3 am=hemi(W); IRRADIANCE=vec4(am+(w_sky*0.7+w_low)*pow(1.0-clamp(dot(N,VIEW),0.0,1.0),3.5)*(W.y*0.35+0.65)*(mt.y+mt.z*0.6+mt.w*0.8)*0.9,1.0);

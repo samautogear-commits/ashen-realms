@@ -17,7 +17,7 @@ static func weapon(it: Dictionary) -> ArrayMesh:
 	var gc := T
 	for e: String in it.e:
 		if e in ["fire", "frost", "shock", "poison", "leech", "holy"]:
-			gl = 0.55
+			gl = 1.1
 			gc = T.lerp({"fire": Color(1.6, 0.6, 0.2), "frost": Color(0.5, 0.9, 1.7), "shock": Color(0.9, 0.7, 1.7), "poison": Color(0.5, 1.5, 0.4), "leech": Color(1.6, 0.25, 0.3), "holy": Color(1.6, 1.4, 0.8)}[e], 0.6)
 			break
 	var grip := func(a: float, b: float, r := 0.022) -> void:

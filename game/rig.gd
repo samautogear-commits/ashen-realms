@@ -161,6 +161,8 @@ func _fit(g: Geo) -> void:
 func _gear(e: Dictionary) -> void:
 	rhand.mesh = Gear.weapon(e.weapon) if e.get("weapon") else null
 	lhand.mesh = Gear.weapon(e.off) if e.get("off") else null
+	Slash.put(self, rhand, e.weapon if e.get("weapon") else {})
+	Slash.put(self, lhand, e.off if e.get("off") else {})
 	shield.mesh = Gear.shield(e.shield) if e.get("shield") else null
 	two = e.get("weapon") != null and Items.WT[e.weapon.t][4] == 1
 	wtype = e.weapon.t if e.get("weapon") else ""

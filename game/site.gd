@@ -190,6 +190,7 @@ on: bool) -> void:
 			o.set_meta("n", l[3])
 			node.add_child(o)
 			lamp.append(o)
+			G.world.flame(o)
 	elif not on:
 		for o in lamp:
 			o.queue_free()

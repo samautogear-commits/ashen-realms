@@ -757,8 +757,7 @@ func _pending(dt: float) -> void:
 					G.game.summon(self, pend.x, 1.0, i)
 		"nova":
 			var c := _elc(pend.el)
-			Fx.ring(global_position, c, 1, 8 + rad, 0.4)
-			Fx.burst(mid(), c, 80, 13, 0.25, 0.8, 0)
+			Magic.nova_fx(global_position, mid(), pend.el, c, 8 + rad)
 			G.sfx("boom", mid())
 			for a in Magic.near(global_position, 8 + rad, self):
 				Magic.strike(a, dmg * m, pend.el, self, {"knock": 8.0})
@@ -819,6 +818,10 @@ func _breath(dt: float) -> void:
 	pend.bt = pend.get("bt", 0.0) - dt
 	if pend.bt <= 0:
 		pend.bt = 0.3
+		Fx.light(h + dv * 5.0, c, 13, 0.45, 5)
+		if e == "fire":
+			Look.hot(h + dv * 6.0, 3.0, 0.8, 0.6)
+			if G.rng.randf() < 0.5: Fx.mark(h + dv * G.rng.randf_range(6, 11), 1.6, "burn", 6.0)
 		for a in Magic.near(global_position, 13 + rad * 2, self):
 			if (a.mid() - h).normalized().dot(dv) > 0.84:
 				Magic.strike(a, dmg * pend.m * 0.34, e, self, {"quiet": true})

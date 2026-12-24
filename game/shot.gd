@@ -5,6 +5,8 @@ var vel: Vector3
 var o: Dictionary
 var life := 5.0
 var stuck := false
+var cloud: MeshInstance3D
+var life0 := 1.0
 func _ready() -> void:
 	life = o.get("life", 5.0)
 	var c: Color = o.get("c", Color.WHITE)
@@ -19,18 +21,31 @@ func _ready() -> void:
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * o.get("sz", 0.2) * 2.6
 		m.mesh = q
-		var mt := Fx.pmat(c, true)
-		mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		mt.albedo_texture = dot()
-		m.material_override = mt
-		add_child(m)
-		if not o.get("ghost", false):
-			Fx.trail(self, c, o.get("sz", 0.2))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if o.get("ghost", false):  # breath: one billow of fire, frost or dark, that swells and dies
+			q.size *= 1.5
+			life0 = life
+			cloud = m
+			m.material_override = Fx.puff(Color(0.78, 0.89, 0.97), 0.0, 0.4, 0.5) if o.el == "frost" else Fx.puff(c * 0.7, 0.0, 0.5, 0.5) if o.el == "poison" else Fx.puff(c, 1.0, 0.8)
+			m.set_instance_shader_parameter("aged", 0.0)
+		else:
+			if o.el == "frost":
+				Fx._ready_shard()
+				m.mesh = Fx._shard
+				m.rotation.x = -PI / 2
+				m.scale = Vector3.ONE * (1.6 + o.get("sz", 0.2) * 3.0)
+				m.material_override = G.world.m_in
+			else:
+				var mt := Fx.pmat(Color(c.r * 3.0, c.g * 3.0, c.b * 3.0).lerp(Color(3, 3, 3), 0.25), true)
+				mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+				m.material_override = mt
+			Fx.tail(self, o.el, c, o.get("sz", 0.2))
 			var l := OmniLight3D.new()
 			l.light_color = c
-			l.omni_range = 6
-			l.light_energy = 2
+			l.omni_range = 7
+			l.light_energy = 2.6
 			add_child(l)
+		add_child(m)
 	if o.has("el2"):
 		Fx.trail(self, o.el2, 0.1, 14)
 	_face()
@@ -38,8 +53,8 @@ static var _dot: GradientTexture2D
 static func dot() -> Texture2D:
 	if not _dot:
 		_dot = GradientTexture2D.new()
-		_dot.width = 12
-		_dot.height = 12
+		_dot.width = 48
+		_dot.height = 48
 		_dot.fill = GradientTexture2D.FILL_RADIAL
 		_dot.fill_from = Vector2(0.5, 0.5)
 		_dot.fill_to = Vector2(0.95, 0.5)
@@ -66,6 +81,8 @@ func _physics_process(dt: float) -> void:
 	var best := 2.0
 	var hit: Actor
 	if o.get("ghost", false):
+		if cloud: cloud.set_instance_shader_parameter("aged", clampf(1.0 - life / life0, 0, 1))
+		vel *= exp(-dt * 1.2)
 		global_position = b
 		return
 	for t in G.actors:
@@ -113,7 +130,7 @@ func _end(t: Actor) -> void:
 					Magic.strike(t, e[1], e[0], src)
 		else:
 			Magic.strike(t, d, o.el, src, {"knock": 2.0})
-			Fx.burst(global_position, o.get("c", Color.WHITE), 18, 5, 0.12)
+			Fx.impact(global_position, o.el, o.get("c", Color.WHITE), 0.8)
 		if o.has("web") and not (src and src.remote):
 			t.status("root", 3.0)
 		queue_free()
@@ -122,5 +139,6 @@ func _end(t: Actor) -> void:
 		life = 12
 		G.sfx("arrow", global_position, -6)
 	else:
-		Fx.burst(global_position, o.get("c", Color.WHITE), 12, 4, 0.1)
+		if o.el == "phys": Fx.burst(global_position, Color(0.5, 0.46, 0.42), 12, 4, 0.2, 0.8, -3, false)
+		else: Fx.impact(global_position, o.el, o.get("c", Color.WHITE), 0.9)
 		queue_free()

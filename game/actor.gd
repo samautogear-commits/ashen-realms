@@ -99,7 +99,9 @@ func take(d: float, type := "phys", from: Actor = null, o := {}) -> float:
 		if (blocking or parry > 0) and facing and not o.get("nob", false):
 			if parry > 0:
 				G.sfx("parry", mid())
-				Fx.burst(mid() - global_basis.z * 0.6, Color(1, 0.9, 0.6), 24, 6, 0.07)
+				Fx.sparks(mid() - global_basis.z * 0.6, Color(1, 0.75, 0.35), 34, 9, -global_basis.z + Vector3.UP, 90)
+				Fx.light(mid() - global_basis.z * 0.7, Color(1, 0.8, 0.45), 6, 0.2, 5)
+				Look.hot(mid() - global_basis.z * 0.6, 1.4, -0.7, 0.3)
 				if from and not o.get("proj", false):
 					from.stagger(1.5 if from.boss == "" else 0.6)
 				if pl:
@@ -112,7 +114,7 @@ func take(d: float, type := "phys", from: Actor = null, o := {}) -> float:
 				sp -= c * 0.5
 				d *= 0.22 if not o.get("heavy", false) else 0.45
 				G.sfx("block", mid())
-				Fx.burst(mid() - global_basis.z * 0.6, Color(1, 0.8, 0.4), 10, 4, 0.06)
+				Fx.sparks(mid() - global_basis.z * 0.6, Color(1, 0.65, 0.25), 14, 6, -global_basis.z + Vector3.UP, 80)
 			else:
 				blocking = false
 				stagger(0.9)
@@ -130,7 +132,7 @@ func take(d: float, type := "phys", from: Actor = null, o := {}) -> float:
 	if fx.has("frozen") and type == "phys" and (o.get("heavy", false) or crit):
 		d *= 2.0
 		fx.erase("frozen")
-		Fx.burst(mid(), Color(0.7, 0.9, 1), 40, 7, 0.14)
+		Fx.impact(mid(), "frost", Color(0.7, 0.9, 1), 1.6)
 		G.sfx("frost", mid())
 		Fx.number(mid() + Vector3(0, 0.9, 0), "SHATTER", Color(0.6, 0.9, 1), true)
 	if type == "shock" and (fx.has("chill") or (G.world.wet > 0.5 and not G.inside)):
@@ -166,7 +168,9 @@ func take(d: float, type := "phys", from: Actor = null, o := {}) -> float:
 	if from == G.player or pl or (from and from.keep) or keep:
 		Fx.number(mid() + Vector3(0, tall * 0.35, 0), str(int(ceilf(d))), Color(1, 0.35, 0.3) if pl else col, crit)
 	if type == "phys":
-		Fx.burst(mid(), look_blood(), 9 + int(crit) * 10, 3.5, 0.07, 0.6, -10, false)
+		Fx.burst(mid(), look_blood(), 9 + int(crit) * 10, 3.5, 0.06, 0.6, -10, false)
+		if crit and look_blood().r < 0.6: Fx.mark(global_position + dir * 0.7, 0.7, "blood", 10.0)
+		elif look_blood().g > 0.5 and look_blood().b < 0.4: Fx.sparks(mid(), Color(1, 0.6, 0.25), 10, 5)
 	if from and o.get("knock", 0.0) > 0 and boss == "":
 		knock += dir * o.knock / maxf(tall * 0.55, 0.6)
 	var pw: float = d / mhp * (2.4 if o.get("heavy", false) else 1.0) / poise
@@ -233,7 +237,8 @@ func tick_fx(dt: float) -> void:
 			else:
 				take(f.v, {"burn": "fire", "poison": "poison", "bleed": "blood"}[n], src, {"quiet": true, "net": 1})
 				if not dead:
-					Fx.burst(mid(), {"burn": Color(1, 0.5, 0.15), "poison": Color(0.5, 0.9, 0.3), "bleed": Color(0.6, 0, 0)}[n], 6, 1.6, 0.13, 0.6, 2.0)
+					Fx.burst(mid(), {"burn": Color(1, 0.5, 0.15), "poison": Color(0.5, 0.9, 0.3), "bleed": Color(0.6, 0, 0)}[n], 6, 1.6, 0.07, 0.6, 2.0 if n == "burn" else -4.0, n != "bleed")
+					if n == "burn": Fx.spray(mid() + Vector3(0, tall * 0.1, 0), Fx._quad(tall * 0.42, Fx.puff(Color(1, 0.42, 0.1), 1.0, 0.75)), 7, 0.7, 0.8, 2.2, {"from": tall * 0.22, "ex": 0.2})
 			if dead:
 				return
 		if f.t <= 0:

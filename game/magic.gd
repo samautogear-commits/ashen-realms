@@ -82,6 +82,8 @@ static func cast(c: Actor, n: String, dir: Vector3, mul := 1.0, free := false) -
 		Fx.ring(c.global_position, co, 0.6, 2.2, 0.7)
 		Fx.burst(c.mid(), co, 26, 3, 0.12)
 		return true
+	if s.t >= 2 and s.f not in ["nova", "quake", "rain", "push", "pull", "healall", "ward", "root"]:
+		Fx.ring(c.global_position, co, 0.7, 1.5, 0.9)
 	match s.f:
 		"bolt":
 			shoot(c, hand, dir * (46.0 if s.s == "Lightning" else 32.0), {"d": pow_, "el": el, "c": co})
@@ -91,13 +93,17 @@ static func cast(c: Actor, n: String, dir: Vector3, mul := 1.0, free := false) -
 			for i in 9:
 				var v := dir.rotated(Vector3.UP, (i - 4) * 0.075) + Vector3(0, G.rng.randf_range(-0.06, 0.06), 0)
 				shoot(c, hand, v * G.rng.randf_range(13, 18), {"d": 0.0, "el": el, "c": co, "life": 0.55, "sz": 0.3, "ghost": true})
+			Fx.light(hand + dir * 3.0, co, 9, 0.5, 4)
+			if el == "fire":
+				Fx.embers(hand + dir * 4.0, co, 14, 2.0)
+				Look.hot(hand + dir * 4.0, 2.4, 0.8, 0.9)
+				Fx.mark(hand + dir * 5.5, 1.5, "burn", 7.0)
+			elif el == "frost": Fx.mark(hand + dir * 5.0, 1.7, "ice", 7.0)
 			for a in near(c.global_position, 9.0, c):
 				if (a.mid() - c.mid()).normalized().dot(dir) > 0.72:
 					strike(a, pow_, el, c)
 		"nova":
-			Fx.ring(c.global_position, co, 0.5, 8.0, 0.5)
-			Fx.light(c.mid(), co, 14, 0.6)
-			Fx.burst(c.mid(), co, 60, 10, 0.16, 0.7, 0)
+			nova_fx(c.global_position, c.mid(), el, co, 8.0)
 			G.sfx("boom", c.mid(), -8, 1.4)
 			for a in near(c.global_position, 8.0, c):
 				strike(a, pow_, el, c, {"knock": 6.0})
@@ -153,6 +159,7 @@ static func cast(c: Actor, n: String, dir: Vector3, mul := 1.0, free := false) -
 				return false
 			Fx.bolt(a.global_position + Vector3(0, 24 if not G.inside else 6, 0), a.mid(), co, 0.5)
 			Fx.light(a.mid(), co, 16, 0.5, 6)
+			Fx.impact(a.global_position + Vector3(0, 0.3, 0), el, co, 1.8)
 			G.sfx("boom", a.mid(), -4, 1.2)
 			strike(a, pow_, el, c, {"heavy": true})
 			if s.s == "Gravity":
@@ -163,7 +170,8 @@ static func cast(c: Actor, n: String, dir: Vector3, mul := 1.0, free := false) -
 			var a := target(c, dir)
 			if not a:
 				return false
-			Fx.bolt(hand, a.mid(), co, 0.1)
+			Fx.bolt(hand, a.mid(), co, 0.06, false)
+			Fx.impact(a.mid(), "frost", co, 1.4)
 			strike(a, pow_, el, c)
 			a.status("frozen", 5.0 * mul)
 		"heal":
@@ -234,7 +242,8 @@ static func cast(c: Actor, n: String, dir: Vector3, mul := 1.0, free := false) -
 				a.status("root", p * mul)
 				strike(a, 8 * mul, el, c)
 		"push":
-			Fx.ring(c.global_position, co, 0.5, 9, 0.4)
+			Fx.wave(c.global_position, co, 9, 0.5)
+			Fx.burst(c.global_position + Vector3(0, 0.3, 0), Color(0.5, 0.46, 0.4), 20, 9, 0.3, 0.8, 0, false)
 			if s.s == "Dragon":
 				G.sfx("roar", c.mid(), -4, 1.4)
 			for a in near(c.global_position, 11, c):
@@ -246,6 +255,8 @@ static func cast(c: Actor, n: String, dir: Vector3, mul := 1.0, free := false) -
 			var q := t.global_position if t else aim_point(c, dir, 25)
 			Fx.ring(q, co, 9, 0.3, 1.2)
 			Fx.light(q + Vector3(0, 1, 0), co, 12, 1.4)
+			Look.hot(q + Vector3(0, 1.2, 0), 4.0, 1.6, 1.3)
+			Fx.impact(q + Vector3(0, 1.2, 0), "arcane", co, 1.4)
 			for a in near(q, 10, c):
 				var kn := (q - a.global_position) * (3.2 if a.boss == "" else 0.2)
 				if a.remote:
@@ -318,9 +329,23 @@ static func cast(c: Actor, n: String, dir: Vector3, mul := 1.0, free := false) -
 			if c == G.player:
 				G.player.transform_beast(p)
 	return true
+static func nova_fx(at: Vector3, m: Vector3, el: String, co: Color, r: float) -> void:  # power that runs outward along the ground
+	Fx.wave(at, co, r, 0.55)
+	Fx.light(m, co, r * 1.8, 0.7, 5)
+	Fx.impact(m, el, co, 1.6)
+	for i in 9:
+		var v := Vector3(cos(i * TAU / 9.0), 0, sin(i * TAU / 9.0))
+		var p := at + v * r * 0.55 + Vector3(0, 0.5, 0)
+		match el:
+			"shock": Fx.bolt(m, at + v * r * 0.9 + Vector3(0, 0.2, 0), co, 0.05, false)
+			"frost": Fx.shards(p, 6, 4.0)
+			"fire": Fx.spray(p, Fx._quad(1.1, Fx.puff(co, 1.0, 0.7)), 5, 3.5, 0.6, 1.5, {"dir": v, "spread": 40.0})
+			_: Fx.burst(p, co, 6, 5, 0.12, 0.6, 0)
 static func quake(c: Actor, at: Vector3, r: float, d: float, el: String) -> void:
-	Fx.ring(at, Color(0.8, 0.6, 0.35), 0.5, r, 0.55)
-	Fx.burst(at + Vector3(0, 0.4, 0), Color(0.5, 0.45, 0.38), 60, 9, 0.35, 0.9, -8, false)
+	Fx.wave(at, Color(0.8, 0.6, 0.35), r, 0.6)
+	Fx.burst(at + Vector3(0, 0.4, 0), Color(0.5, 0.45, 0.38), 40, 10, 0.42, 1.2, -3, false)
+	Fx.burst(at + Vector3(0, 0.3, 0), Color(0.25, 0.22, 0.19), 40, 9, 0.11, 1.0, -14, false)
+	Fx.mark(at, minf(r * 0.4, 4.0), "burn", 10.0)
 	G.sfx("boom", at)
 	if G.player:
 		G.player.shake(clampf(1.2 - G.player.global_position.distance_to(at) / 30, 0, 1) * 0.6)
@@ -329,9 +354,9 @@ static func quake(c: Actor, at: Vector3, r: float, d: float, el: String) -> void
 			a.take(d, el, c, {"heavy": true, "knock": 11.0, "nob": true})
 	Break.smash(at, r * 0.8)
 static func blast(c: Actor, p: Vector3, r: float, d: float, el: String, co: Color) -> void:
-	Fx.burst(p, co, 46, 9, 0.24, 0.7, -2)
-	Fx.light(p, co, r * 3, 0.5, 5)
-	Fx.ring(p - Vector3(0, 0.3, 0), co, 0.5, r, 0.35)
+	Fx.impact(p, el, co, r * 0.72)
+	Fx.light(p + Vector3(0, 0.6, 0), co, r * 3.2, 0.7, 4.5)
+	Fx.ring(p - Vector3(0, 0.3, 0), co, 0.5, r, 0.4, 4)
 	G.sfx("boom", p, -5, 1.25)
 	for a in near(p, r, c):
 		strike(a, d * clampf(1.15 - a.mid().distance_to(p) / (r * 2), 0.5, 1), el, c, {"knock": 7.0})

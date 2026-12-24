@@ -2609,3 +2609,41 @@ func t_mouth() -> void:  # the doors into the deep, from close by
 		print("INFO mouth ", p.sub, " ", p.name)
 func t_film() -> void: await load("res://film.gd").new().run(self)  # the trailer
 func t_looks() -> void: await load("res://looks.gd").new().run(self)  # before and after
+func t_sets() -> void:  # every graphics set in a busy square, in a wood and in a fight; and the settings page
+	await start("Human", "Soldier", 20)
+	god_on()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	G.s.time = 10.0
+	var L: Array = []
+	for t in [["city", 3], ["wood", 1], ["rest", 3]]:
+		for q: Dictionary in G.world.places:
+			if (q.type == t[0] or q.sub == t[0]) and q.region == t[1] and q.sub != "under":
+				L.append(q)
+				break
+	var only := OS.get_environment("PICK").split(",", false)
+	for i in L.size():
+		await go(L[i].pos + Vector3(6, 1, 10))
+		await wait(3)
+		for n in 5:
+			if not only.is_empty() and not str(n) in only: continue
+			Look.preset(n)
+			G.cfg.dyn = 0
+			G.world.set_quality()
+			await wait(1.2)
+			if i == 2:
+				for k in 3: Magic.blast(G.player, G.player.global_position + Vector3(k * 3 - 3, 0.6, -5), 3.0, 1.0, ["fire", "frost", "shock"][k], Color(1, 0.5, 0.2))
+			var t0 := Time.get_ticks_usec()
+			var worst := 0
+			var a := t0
+			for k in 60:
+				await get_tree().process_frame
+				var b := Time.get_ticks_usec()
+				worst = maxi(worst, b - a)
+				a = b
+			print("INFO %s %s: %d pictures a second, slowest %d ms" % [L[i].type, Look.SETS[n], 60e6 / (Time.get_ticks_usec() - t0), worst / 1000])
+			if i < 2 and n in [0, 2, 4]: await shot("set_%d_%d" % [i, n])
+	Look.preset(2)
+	G.world.set_quality()
+	G.ui.graphics(func() -> void: G.ui.close())
+	await wait(0.6)
+	await shot("set_page")

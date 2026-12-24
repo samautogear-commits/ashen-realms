@@ -562,11 +562,10 @@ func settings(back: Callable) -> void:
 			G.cfg[key] = x
 			if G.snd: G.snd.apply())
 		g.add_child(s)
-	opt.call("Graphics quality", "quality", ["Low", "Medium", "High", "Ultra"])
-	opt.call("Retro pixels", "pixel", ["Off", "Fine", "Chunky"])
-	opt.call("Comic look with ink lines", "ink", ["Off", "On"])
-	opt.call("Traced light (slower, very real)", "rays", ["Off", "On"])
-
+	g.add_child(label("Graphics"))
+	g.add_child(btn("Picture: " + Look.SETS[clampi(int(G.cfg.get("quality", 2)), 0, 4)] + (" (changed)" if Look.changed() else ""), func() -> void:
+		G.game.apply_cfg()
+		graphics(back)))
 	opt.call("Vertical sync", "vsync", ["Off", "On"])
 	sl.call("Field of view", "fov", 60, 105)
 	sl.call("Mouse sensitivity", "sens", 0.2, 3.0)
@@ -583,6 +582,48 @@ func settings(back: Callable) -> void:
 		G.game.apply_cfg()
 		back.call()))
 
+func graphics(back: Callable) -> void:  # five ready-made sets, and a switch for every costly part
+	var v := window(Vector2(900, 780), "Graphics")
+	var row := hbox(8)
+	v.add_child(row)
+	for i in Look.SETS.size():
+		var b := btn(("> " if int(G.cfg.get("quality", 2)) == i else "") + Look.SETS[i], func() -> void:
+			Look.preset(i)
+			G.game.apply_cfg()
+			graphics(back))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 40)
+	g.add_theme_constant_override("v_separation", 8)
+	v.add_child(scroll(g))
+	var pick := func(t: String, key: String, ch: Array, now: int) -> void:
+		g.add_child(label(t))
+		var b := btn("", func() -> void: pass)
+		b.text = ch[clampi(now, 0, ch.size() - 1)]
+		b.custom_minimum_size.x = 380
+		b.pressed.connect(func() -> void:
+			var n := (ch.find(b.text) + 1) % ch.size()
+			b.text = ch[n]
+			G.cfg[key] = (n == 1) if key == "ink" else n
+			G.game.apply_cfg())
+		g.add_child(b)
+	for k: String in Look.KEYS: pick.call(Look.KEYS[k][0], k, Look.KEYS[k][1], Look.v(k))
+	pick.call("Retro pixels", "pixel", ["Off", "Fine", "Chunky"], int(G.cfg.get("pixel", 0)))
+	pick.call("Comic look with ink lines", "ink", ["Off", "On"], int(bool(G.cfg.get("ink", false))))
+	g.add_child(label("Sharpness"))
+	var s := HSlider.new()
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = G.cfg.get("sharp", 0.45)
+	s.custom_minimum_size = Vector2(380, 26)
+	s.value_changed.connect(func(x: float) -> void: G.cfg.sharp = x)
+	s.drag_ended.connect(func(_c: bool) -> void: G.game.apply_cfg())
+	g.add_child(s)
+	v.add_child(btn("Back", func() -> void:
+		G.game.apply_cfg()
+		settings(back)))
 func audio(back: Callable) -> void:  # every kind of sound has a volume of its own
 	var v := window(Vector2(900, 780), "Audio")
 	var g := GridContainer.new()

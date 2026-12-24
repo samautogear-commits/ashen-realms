@@ -169,7 +169,7 @@ static func build(R: Rig, g: Geo) -> void:
 	var wd: float = am.width * 0.1
 	var monster: bool = c[0] == L and c[3] == ""  # wears its own hide
 	var heavy: bool = c[2] == 1
-	var skin := func() -> void: g.set_mat(51 if L == 36 else L, sc, gl, 0.6)
+	var skin := func() -> void: g.set_mat(65 if L == 36 else L, sc, gl, 0.6)
 	var cloth := func(a: Array, m := 1.0) -> void: g.set_mat(a[0], a[1] * m * (0.66 if a[2] else 1.0), gl if a[0] == L else 0.0, 0.4)
 	var short: bool = l.get("sleeve", 0) == 1 and not heavy
 	var under := [32, Color(0.62, 0.56, 0.46) if c[3] == "" else Color(c[1]).lerp(Color(0.4, 0.35, 0.3), 0.55) * 0.9, 0, ""]
@@ -386,7 +386,7 @@ static func _head(R: Rig, g: Geo, am: Dictionary, k: float) -> void:
 	var hd := R._skin("head")
 	var full: bool = hd[3] != "" and hd[2] == 1
 	# face
-	if human: L = 51
+	if human: L = 65
 	var base := g.v.size()
 	g.set_mat(L, sc, gl, 0.6)
 	g.v.append_array(P)

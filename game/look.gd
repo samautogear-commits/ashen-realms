@@ -28,6 +28,10 @@ static var avg := 0.016
 static func preset(n: int) -> void:
 	G.cfg.quality = n
 	for k: String in KEYS: G.cfg[k] = KEYS[k][2][n]
+static func changed() -> bool:
+	for k: String in KEYS:
+		if v(k) != KEYS[k][2][clampi(int(G.cfg.get("quality", 2)), 0, 4)]: return true
+	return false
 static func fresh() -> void:  # settings from an older version: start with the new look, once
 	if int(G.cfg.get("look", 0)) < 7:
 		preset(clampi(int(G.cfg.get("quality", 2)), 0, 3))
