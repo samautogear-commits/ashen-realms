@@ -1,5 +1,5 @@
 extends Node3D
-const VERSION := "0.5.0"
+const VERSION := "0.6.0"
 var playing := false
 var god := false
 var in_city := false
@@ -280,7 +280,7 @@ static func peek(slot: String) -> Dictionary:
 			return v
 	return {}
 func older(s: Dictionary) -> void:  # a character from before the towns grew and the story was written anew
-	if String(s.v).naturalnocasecmp_to("0.5.0") >= 0: return
+	if String(s.v).naturalnocasecmp_to("0.6.0") >= 0: return
 	if s.q.has("main0") and String(s.v).naturalnocasecmp_to("0.4.0") < 0: s.q.main0 = Quests.main(0)  # its raiders are gone
 	s.v = VERSION
 	# the world has grown five times larger: everybody wakes up in the last town they knew, and is paid back for houses that stood elsewhere

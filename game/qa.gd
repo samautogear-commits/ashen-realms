@@ -2515,7 +2515,7 @@ func t_ways() -> void:  # one of every kind of place between the towns, the gian
 	G.s.time = 10.0
 	G.ui.hud.visible = false
 	for k: String in ["farm", "flock", "wood", "camp", "pedlar", "watch", "giantcamp"]:
-		var L: Array = G.world.places.filter(func(q: Dictionary) -> bool: return (q.sub == k and q.type == "rest" or q.type == k) and q.region in [3, 5, 8])
+		var L: Array = G.world.places.filter(func(q: Dictionary) -> bool: return (q.sub == k and q.type == "rest" or q.type == k and k == "giantcamp") and q.region in [3, 5, 8])
 		var p: Dictionary = L[3 % L.size()]
 		await go(p.pos + Vector3(24, 2, 24))
 		await wait(2.5)
@@ -2541,3 +2541,15 @@ func t_ways() -> void:  # one of every kind of place between the towns, the gian
 			await wait(2)
 			ok(is_instance_valid(m) and m.global_position.distance_to(a) > 1.2, "%s walks on" % m.nm)
 	ok(n > 0, "%d people on the road" % n)
+func t_rooms() -> void:  # how the insides look with the ink, the worn walls and the new depth
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.ui.hud.visible = false
+	var i := 0
+	for e: Array in [["home", 3], ["tavern", 3], ["smith", 3], ["crypt", 4], ["ice", 0], ["fort", 3]]:
+		await G.game.enter({"itype": e[0], "key": "qa_%d" % i, "name": "Test", "lv": 5, "out": G.player.global_position, "yaw": 0.0, "region": e[1], "who": "bandit"})
+		await wait(1.2)
+		await shot("rm%d" % i)
+		await G.game.leave()
+		await wait(0.6)
+		i += 1

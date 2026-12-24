@@ -128,6 +128,7 @@ static func cauldron(g: Geo) -> void:
 	g.set_mat(8, Color(1.4, 1.1, 0.6))
 	g.cyl(Vector3(0, 0.98, 0), 0.42, 0.42, 0.02, 8)
 static func pillar(g: Geo, h: float, r := 0.6, l := 16) -> void:
+	if l in [20, 52, 53]: l = 55  # beams painted on a wall do not go round a column
 	g.set_mat(l, Color.WHITE, 0, 2)
 	g.box(Vector3(0, 0.25, 0), Vector3(r * 2.6, 0.5, r * 2.6))
 	g.cyl(Vector3(0, 0.5, 0), r, r * 0.85, h - 1.0, 8, false)

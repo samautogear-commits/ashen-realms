@@ -60,7 +60,9 @@ static func tone(m: Actor) -> Array:  # which of the 106 speakers (59 women, the
 	var id: String = m.npc.id if m is Mob and m.npc.has("id") else m.nm
 	if m is Mob and m.npc.has("region") and m.npc.role in ["priest", "smith", "apothecary"] and m.npc.has("place") and G.world.places[int(m.npc.place)].type == "city": id = "%s of %d" % [m.npc.role, m.npc.region]
 	var l: Dictionary = m.rig.look if m.rig else {}
-	return _tone(id, fem(m), l.get("tusks", 0.0) > 0 or l.get("snout", 0.0) > 0 or m.tall > 2.3, l.get("s", 1.0) < 0.85)
+	var t := _tone(id, fem(m), l.get("tusks", 0.0) > 0 or l.get("snout", 0.0) > 0 or m.tall > 2.3, l.get("s", 1.0) < 0.85)
+	if not id.contains(" of ") and not id.begins_with("needy"): t[2] += absi(hash(id)) % 9 * 0.001  # a shade higher or lower, so that nobody is quite like anybody else
+	return t
 static func _tone(id: String, f: bool, big := false, short := false) -> Array:
 	var h := absi(hash(id + "voice"))
 	var a := (h % 997) / 996.0
@@ -85,7 +87,8 @@ static func clean(t: String) -> String:
 	return " ".join(o)
 static func tag(k: String) -> String: return ("pocket1|" + k).md5_text()  # lines made with older voices are not used again
 static func key(v: Array, text: String) -> String:
-	return "%d\t%.2f\t%.2f\t%s" % [v[0], v[1], v[2], clean(text)]
+	var p := "%.3f" % v[2]
+	return "%d\t%.2f\t%s\t%s" % [v[0], v[1], p.left(-1) if p.ends_with("0") else p, clean(text)]
 func fetch(m: Actor, text: String, now := false, v := []) -> String:  # have a line made ready
 	if G.cfg.get("voice", 1.0) <= 0.001:
 		return ""

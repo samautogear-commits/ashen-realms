@@ -1,7 +1,7 @@
 class_name Wire extends Node
 # The cable between game and server: two message kinds, one that always arrives and one that is only quick. Used by both programs.
 const PORT := 24650
-const PROTO := 4
+const PROTO := 5
 signal msg(from: int, k: String, a: Array, sure: bool)
 var peer: ENetMultiplayerPeer
 func _init() -> void:
