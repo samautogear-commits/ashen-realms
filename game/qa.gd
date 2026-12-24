@@ -2585,3 +2585,25 @@ func t_pace() -> void:  # how long a picture takes in the busiest places
 				g += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 				c += RenderingServer.viewport_get_measured_render_time_cpu(vp)
 			print("INFO %s %s  %.0f fps  gpu %.1f ms  cpu %.1f ms  worst %d ms  tris %d" % [q.name, "ink" if m == 0 else "plain", (Engine.get_frames_drawn() - f) * 1000.0 / (Time.get_ticks_msec() - t0), g / 90, c / 90, worst, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+func t_mouth() -> void:  # the doors into the deep, from close by
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 11.0
+	G.ui.hud.visible = false
+	var seen_ := {}
+	for p: Dictionary in G.world.places:
+		if p.type != "dungeon" and p.type != "cave": continue
+		if seen_.has(p.sub): continue
+		seen_[p.sub] = 1
+		await go(p.pos + Vector3(18, 2, 18))
+		await wait(1.6)
+		var st: Site = G.world.sites.get(p.id)
+		if st == null or st.spots.is_empty(): continue
+		var h: Dictionary = st.spots[0]
+		for x: Dictionary in st.spots: if x.get("kind", "") == "door": h = x
+		var o: Vector3 = h.out
+		var d := (o - h.pos as Vector3) * Vector3(1, 0, 1)
+		cam_at(h.pos + d.normalized() * 15 + d.normalized().cross(Vector3.UP) * 8 + Vector3(0, 4.5, 0), h.pos + Vector3(0, 1.5, 0))
+		await wait(0.5)
+		await shot("mo_" + str(p.sub))
+		print("INFO mouth ", p.sub, " ", p.name)

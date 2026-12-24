@@ -149,6 +149,8 @@ func tube(rings: Array, sides := 6, cap := true, twist := 0.0) -> void:
 	var base := v.size()
 	var ringp := PackedVector3Array()
 	var vv := 0.0
+	var big := 0.05  # the widest ring says how often the picture goes round: a ball starts with a point
+	for r: Array in rings: big = maxf(big, r[1])
 	for k in rings.size():
 		var r: Array = rings[k]
 		var p: Vector3 = r[0]
@@ -159,7 +161,7 @@ func tube(rings: Array, sides := 6, cap := true, twist := 0.0) -> void:
 		var fw := side.cross(dir)
 		if k > 0:
 			vv += Vector2(p.distance_to(rings[k - 1][0]), r[1] - rings[k - 1][1]).length() / ts
-		var circ: float = maxf(1.0, roundf(TAU * maxf(r[1], 0.05) / ts)) if k == 0 else 1.0
+		var circ: float = maxf(1.0, roundf(TAU * big / ts)) if k == 0 else 1.0
 		if k == 0:
 			set_meta(&"circ", circ)
 		circ = get_meta(&"circ")

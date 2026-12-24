@@ -29,7 +29,7 @@ public static class Tex {
     case 12:P(x,y,A(0x7fa9c4,0x9cc4da,0xbadcea,0xe4f4fa),n*.9f);V(x,y,4,80,out e,out id);if(e<.04f)col[x,y]=0xeaf8ff;break;
     case 13:P(x,y,A(0x434d2c,0x5a6438,0x747847,0x8d7f56),n*.7f+w*.35f);if(w>.97f)col[x,y]=0x8c5c8c;break;
     case 14:P(x,y,A(0x4c3520,0x64482b,0x7e5e38,0x96743f),(float)(.5+.4*Math.Sin(y*Math.PI*2/8))+w*.2f-.1f);break;
-    case 15:{int c=x/8;float off=Hf(c,0,91)*30;int yy=M(y+(int)off,S)%21;P(x,y,A(0x18171b,0x29272d,0x3c3940,0x524e55),(x%8==0||yy==0)?0:.3f+Hf(c,M(y+(int)off,S)/21,92)*.4f+w*.2f);break;}
+    case 15:{V(x+n8*9,y+n*9,5,910,out e,out id);float e2,i2;V(x+n*7,y+n8*7,11,914,out e2,out i2);float t=.33f+id*.3f+n8*.34f+(w-.5f)*.14f-(e<.07f?.34f:e2<.05f?.14f:0);P(x,y,A(0x131216,0x211f23,0x312e33,0x423e42,0x554f50),t);lum[x,y]=.2f+n8*.5f+id*.25f-(e<.07f?.4f:e2<.05f?.12f:0);break;}
     case 16:Brick(x,y,16,8,A(0x4e4b48,0x68645f,0x827d75,0x9c968b,0xb4ad9f),0x34312f,.6f);break;
     case 17:{int r=y/8;float g=F(x*.35f,y*3,4,r+100);P(x,y,A(0x4a301b,0x634324,0x7d5830,0x97703f),y%8==0?0:.25f+g*.6f+Hf(r,0,3)*.2f);if(y%8==4&&M(x+r*19,32)<2)col[x,y]=0x2c241e;break;}
     case 18:{int r=y/16;int ly=y%16;float st=F(x*4,y*.6f,8,l);float ed=Hf(x,r,181)*4;float t=st*.75f+.14f+ly*.012f;if(ly<2+ed*.6f)t-=.34f;P(x,y,A(0x4c3a1a,0x6d5628,0x8f7538,0xad924b,0xc8ae66),t);lum[x,y]=ly<2+ed*.6f?.1f:.35f+st*.5f;break;}

@@ -569,7 +569,12 @@ static func entrance(s: Site, sub: String) -> void:
 				g.box(Vector3(0, 0.5, 0), Vector3(0.8, 1.2, 0.2), Basis(Vector3.RIGHT, s.r.randf_range(-0.2, 0.2)))
 		"mine":
 			g.set_mat(3, Color(0.9, 0.86, 0.82), 0, 3)
-			g.blob(Vector3(0, 1.5, -4), Vector3(8, 6, 5.4), p.id)
+			g.blob(Vector3(0, 1.2, -4.4), Vector3(8, 6, 4.9), p.id, 0.07, 18, 10)
+			for i in 9:  # loose rock at its foot, so the hill does not just stop
+				var a := PI * (0.02 + i * 0.245)
+				var z := s.r.randf_range(0.7, 1.5)
+				if absf(cos(a) * 8.2) < 2.8 and sin(a) < 0: continue
+				g.blob(Vector3(cos(a) * 8.2, 0.2, -4.4 + sin(a) * -5.8), Vector3(z * 1.3, z, z * 1.1), p.id + i, 0.16, 9, 6)
 			g.set_mat(26, Color(1.2, 1.1, 1))
 			for x: float in [-1.5, 1.5]:
 				g.box(Vector3(x, 1.6, 1.4), Vector3(0.45, 3.4, 0.45))
@@ -603,8 +608,8 @@ static func entrance(s: Site, sub: String) -> void:
 			g.set_mat(l, Color(0.95, 0.93, 0.9), 0, 3)
 			for i in 5:
 				var a := PI * i / 4
-				g.blob(Vector3(cos(a) * 3.6, sin(a) * 3.2 + 0.4, 0), Vector3(2.4, 2.2, 3), p.id + i)
-				g.blob(Vector3(cos(a) * 3.0, sin(a) * 2.4, -4), Vector3(4, 3.8, 3.5), p.id + 9 + i)
+				g.blob(Vector3(cos(a) * 3.6, sin(a) * 3.2 + 0.4, 0), Vector3(2.4, 2.2, 3), p.id + i, 0.1, 13, 8)
+				g.blob(Vector3(cos(a) * 3.0, sin(a) * 2.4, -4), Vector3(4, 3.8, 3.5), p.id + 9 + i, 0.09, 15, 8)
 			dz = -0.6
 			dl = 25 if sub != "hollow" else 41
 	g.xf = b
