@@ -16,7 +16,7 @@ const S := {
 	"dodge": [["Alt"], "Press Alt to dodge", "And if it is too big to block, do not be there. Alt. Roll."],
 	"cast": [["Q"], "Press Q to use your magic", "You have a little magic in you. Most people do, they are only shy about it. Press Q."],
 	"foe": [["Left click", "Right click"], "Beat the looter", "Hold on. That is not one of ours. A looter, picking through our dead! Show him what you have learned."],
-	"flask": [["X"], "Press X to drink from your red flask", "Ha! Well struck! You are bleeding on my boots. Drink from your red flask. X. The blue one is V, that is for magic and breath. A camp fire fills them again."],
+	"flask": [["V"], "Press V to drink from your red flask", "Ha! Well struck! You are bleeding on my boots. Drink from your red flask. V. The blue one is B, that is for magic and breath. A camp fire fills them again."],
 	"inv": [["I"], "Press I to open your bag", "Press I, and look in your bag. Everything you own is in there. It is not much. It will be."],
 	"map": [["M"], "Press M to look at the map", "And M is your map. The world is very large, and most of it has not met you yet."]}
 const ORDER := ["look", "walk", "run", "jump", "view", "dog", "hit", "heavy", "block", "dodge", "cast", "foe", "flask", "inv", "map"]

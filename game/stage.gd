@@ -194,7 +194,7 @@ func panel(r: Rect2, style: String, deep := false) -> void:
 	fires.clear()
 	if style == "none":
 		return
-	if deep: hall()
+
 	var c := at(r.get_center())
 	var w := r.size.x * 0.01
 	var h := r.size.y * 0.01
@@ -202,10 +202,7 @@ func panel(r: Rect2, style: String, deep := false) -> void:
 	g.solid = false
 	var L := c.x - w * 0.5
 	var B := c.y - h * 0.5
-	# a wall of cut stone, every block set a little deeper or higher than the next
-	g.set_mat(16, Color(0.07, 0.065, 0.065), 0, 3.4)
-	g.box(Vector3(c.x, c.y, -0.34), Vector3(w, h, 0.1), Basis.IDENTITY, true)
-	var rows := maxi(3, int(h / 0.62))
+	var rows := maxi(3, int(h / 0.62)) if not deep and style != "leather" else 0  # the big pages are dark glass, with the world behind them
 	for j in rows:
 		var n := maxi(2, int(w / 1.3))
 		var off := 0.5 if j % 2 else 0.0
@@ -394,9 +391,9 @@ func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
 			_mi(g, n)
 			return
 		if lit: sh *= 1.5
-		g.set_mat(17, Color(0.4, 0.35, 0.29) * (sh if not b.disabled else 0.45), 0, 1.0)
+		g.set_mat(16, Color(0.17, 0.36, 0.66) * (sh if not b.disabled else 0.45), 0.05, 1.3)
 		g.box(Vector3(0, 0, -0.05), Vector3(w - 0.03, h - 0.04, 0.13))
-		g.set_mat(17, Color(0.24, 0.21, 0.18) * (1.0 if not b.disabled else 0.6), 0, 1.0)
+		g.set_mat(31, Color(0.95, 0.78, 0.42) * (1.0 if not b.disabled else 0.5), 0.02, 0.8)
 		if lit: g.set_mat(31, Color(1.2, 0.95, 0.5), 0.1, 0.6)
 		g.box(Vector3(0, 0, -0.06), Vector3(w, h, 0.07))
 		var e := minf(0.16, w * 0.12)

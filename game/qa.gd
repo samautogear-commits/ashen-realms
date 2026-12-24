@@ -905,7 +905,7 @@ func t_play() -> void: # a fresh level 1 game played only with key presses and c
 		if far != w:
 			key(KEY_W, far)
 			w = far
-		if p.hp < p.mhp * 0.4 and G.s.flask[0] > 0: await tap(KEY_X)
+		if p.hp < p.mhp * 0.4 and G.s.flask[0] > 0: await tap(KEY_V)
 		if foe and not far: await click(MOUSE_BUTTON_LEFT)
 		elif not foe and not far: await tap(KEY_E)
 	if w: key(KEY_W, false)
@@ -2288,3 +2288,92 @@ func t_foot() -> void:  # what stands at the foot of the ramps
 			await wait(0.5)
 			await shot("foot%d" % k)
 			k += 1
+func t_v6() -> void:  # audio page, new keys, waypoints, the helicopter
+	await wait(1.5)
+	for i in 4:
+		await shot("title%d" % i)
+		await wait(2.4)
+	G.ui.settings(G.ui.main_menu)
+	await wait(0.8)
+	await shot("set")
+	G.ui.audio(G.ui.main_menu)
+	await wait(0.8)
+	await shot("audio")
+	for a: Array in Snd.MIX:
+		if a.size() < 2: continue
+		if a[3] != "": ok(G.snd.st.has(a[3]) or G.snd.st.has(a[3] + "0") or a[3] == "blades", "a sound to try for " + a[0])
+	var left: Array = G.snd.st.keys().filter(func(n: String) -> bool: return not n.begins_with("mus_") and not G.snd.amb.has(n) and not Snd.KIND.values().any(func(l: Array) -> bool: return l.any(func(s: String) -> bool: return n.begins_with(s))))
+	print("INFO sounds without a slider of their own ", left)
+	ok(G.snd.amb.keys().all(func(n: String) -> bool: return Snd.AMB.has(n)), "every nature sound has a slider")
+	var old: float = G.cfg.get("a_step", 1.0)
+	G.cfg.a_step = 0.0
+	var i0: int = G.snd.i2
+	G.sfx("step_stone")
+	ok(G.snd.i2 == i0, "a muted kind stays silent")
+	G.cfg.a_step = old
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 11.0
+	var p := G.player
+	p.hp = p.mhp * 0.4
+	var f0: int = G.s.flask[0]
+	await tap(KEY_V)
+	await wait(1.5)
+	ok(G.s.flask[0] == f0 - 1, "V drinks the red flask")
+	p.mp = 1
+	var f1: int = G.s.flask[1]
+	await tap(KEY_B)
+	await wait(1.5)
+	ok(G.s.flask[1] == f1 - 1, "B drinks the blue flask")
+	G.ui.open_tab("map")
+	await wait(1.2)
+	await shot("map_all")
+	var c: Dictionary = G.world.places.filter(func(q: Dictionary) -> bool: return q.type == "town" and q.sub != "under")[4]
+	G.ui.place_menu(c)
+	await wait(0.6)
+	await shot("place_new")
+	G.s.disc[str(c.id)] = 1
+	G.ui.place_menu(c)
+	await wait(0.6)
+	await shot("place_been")
+	ok(push("Set a waypoint"), "the button is there")
+	ok(G.s.get("wp") != null, "the waypoint is set")
+	await wait(0.6)
+	p.yaw = atan2(-(G.s.wp.x - p.global_position.x), -(G.s.wp.z - p.global_position.z))
+	await wait(0.6)
+	await shot("way")
+	G.ui.open_tab("map")
+	await wait(1.0)
+	await shot("map_way")
+	G.ui.place_menu(c)
+	await wait(0.4)
+	ok(push("Travel there now"), "the travel button is there")
+	await wait(4)
+	ok(p.global_position.distance_to(c.pos) < c.rad + 120, "we travelled there")
+	ok(G.s.get("wp") == null, "the waypoint is gone on arrival")
+	await tapa("jump")
+	await tapa("jump")
+	await wait(1.0)
+	await shot("heli0")
+	var y := p.global_position.y
+	Input.action_press("jump")
+	await wait(1.5)
+	Input.action_release("jump")
+	ok(p.global_position.y > y + 6, "Space rises")
+	Input.action_press("fwd")
+	Input.action_press("right")
+	await wait(1.2)
+	await shot("heli1")
+	Input.action_release("fwd")
+	Input.action_release("right")
+	y = p.global_position.y
+	Input.action_press("sneak")
+	await wait(0.8)
+	Input.action_release("sneak")
+	ok(p.global_position.y < y - 3, "Ctrl sinks")
+func push(t: String) -> bool:
+	for b: Button in G.ui.win.find_children("*", "Button", true, false):
+		if b.text == t:
+			b.pressed.emit()
+			return true
+	return false

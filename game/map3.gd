@@ -12,8 +12,9 @@ var tilt := 0.98
 var pins := {}  # place id -> node
 var clouds: Array = []
 var me := Node3D.new()
-var drake: Rig = null
+
 var t := 0.0
+var sun := DirectionalLight3D.new()
 var sea: ShaderMaterial
 func _init() -> void:
 	stretch = true
@@ -38,7 +39,6 @@ func _ready() -> void:
 	cam.fov = 40
 	cam.far = 400
 	cam.near = 0.2
-	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 38, 0)
 	sun.light_color = Color(1, 0.9, 0.74)
 	sun.light_energy = 1.5
@@ -128,10 +128,7 @@ func _ready() -> void:
 	a.tri(Vector3(-0.6, 0, 0.7), Vector3(0.6, 0, 0.7), Vector3(0, 0.35, 0.3))
 	mi(a.mesh(), me)
 	vp.add_child(me)
-	drake = Rig.new()
-	vp.add_child(drake)
-	drake.build(Mobs.def("dragon").look)
-	drake.fly = true
+
 func mi(m: Mesh, par: Node) -> MeshInstance3D:
 	var r := MeshInstance3D.new()
 	r.mesh = m
@@ -277,24 +274,16 @@ func look(c: Vector2, z: float, view: Vector2, dt: float) -> void:
 	for i in clouds.size():
 		var q: Node3D = clouds[i]
 		q.position.x += dt * (0.35 + i * 0.05)
-		if q.position.x > 44:
-			q.position.x = -44
-		q.visible = d > 16
-	var s := clampf(d * 0.022, 0.12, 1.1)
+		if q.position.x > World.OX * K:
+			q.position.x = -World.OX * K
+		q.visible = d > 16 and d < 110
+	var s := clampf(d * 0.022, 0.12, 1.5 if d < 110 else 2.2)
 	for id: String in pins:
 		var n: Node3D = pins[id]
 		n.scale = n.scale.lerp(Vector3.ONE * s * (1.7 if n.get_meta("hot", false) else 1.0) * n.get_meta("big", 1.0), 1.0 - exp(-dt * 9))
 		n.rotation.y = sin(t * 0.6 + n.position.x) * 0.12 if not n.get_meta("hot", false) else n.rotation.y + dt * 1.6
 	me.scale = Vector3.ONE * s * 0.85
-	var a := t * 0.16
-	var dc := Vector3(cos(a) * 9, 5.4 + sin(t * 0.4) * 0.4, sin(a) * 7) + f * 0.8
-	dc.y = maxf(dc.y, p3(dc.x / K, dc.z / K).y + 1.6)
-	drake.position = dc
-	drake.rotation.y = -a + PI
-	drake.scale = Vector3.ONE * clampf(d * 0.007, 0.05, 0.3)
-	drake.visible = d > 7
-	drake.speed = 8
-	drake.tick(dt)
+	sun.directional_shadow_max_distance = clampf(d * 2.0, 60, 330)
 func pin(p: Dictionary) -> void:
 	var id := str(p.id)
 	var n := Node3D.new()

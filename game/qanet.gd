@@ -133,7 +133,7 @@ func t_net1() -> void: # meeting, chat, party, sharing the raiders
 		if far != w:
 			key(KEY_W, far)
 			w = far
-		if p.hp < p.mhp * 0.5 and G.s.flask[0] > 0: await tap(KEY_X)
+		if p.hp < p.mhp * 0.5 and G.s.flask[0] > 0: await tap(KEY_V)
 		if not far: await click(MOUSE_BUTTON_LEFT)
 		if Time.get_ticks_msec() - t0 > 3000 and not has_meta("shot"):
 			set_meta("shot", 1)

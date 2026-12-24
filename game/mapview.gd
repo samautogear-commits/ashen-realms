@@ -9,9 +9,10 @@ var ov := Control.new()
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if ui.map_z == 0.0:
-		ui.map_z = 0.2
+		ui.map_z = maxf(0.036, (get_viewport_rect().size.y - 260.0) / (World.OZ * 2.0))  # the whole world first
 	var p := here()
 	ui.map_c = Vector2(p.x, p.z) if ui.map_at == Vector2.INF else ui.map_at
+	if ui.map_z < 0.06 and ui.map_at == Vector2.INF: ui.map_c = Vector2(0, 600)
 	ui.map_at = Vector2.INF
 	for c: Control in [m3, ov]:
 		c.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -29,7 +30,7 @@ func here() -> Vector3:
 func to_s(p: Vector2) -> Vector2:
 	return m3.to_s(p)
 func known(p: Dictionary) -> bool:
-	return G.s.disc.has(str(p.id)) or p.type == "city"
+	return G.s.disc.has(str(p.id)) or p.type in ["city", "town", "castle"] and p.sub != "under"
 func _process(dt: float) -> void:
 	if size.y < 10:
 		return
@@ -72,19 +73,16 @@ func _gui_input(e: InputEvent) -> void:
 			if not e.pressed and moved < 6:
 				var p := _hit(e.position)
 				if not p.is_empty():
-					if G.s.disc.get(str(p.id), 0) == 1 and p.sub != "under":
-						ui.travel_ask(p)
-					else:
-						ui.toast("You have not been there yet.")
+					ui.place_menu(p)
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			turning = e.pressed
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var old := ui.map_z
-			ui.map_z = clampf(old * (1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1 / 1.2), 0.06, 1.4)
+			ui.map_z = clampf(old * (1.2 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1 / 1.2), 0.034, 1.4)
 			var w := m3.from_s(e.position, y)
 			if w != Vector2.INF:
-				ui.map_c += (w - ui.map_c).limit_length(4000) * (1.0 - old / ui.map_z)
-	ui.map_c = ui.map_c.clamp(Vector2(-3800, -3700), Vector2(3800, 3700))
+				ui.map_c += (w - ui.map_c).limit_length(9000) * (1.0 - old / ui.map_z)
+	ui.map_c = ui.map_c.clamp(Vector2(-World.OX, -World.OZ) * 0.95, Vector2(World.OX, World.OZ) * 0.95)
 func _name(f: Font, s: Vector2, t: String, c: Color, sz := 17) -> void:
 	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 	ov.draw_string_outline(f, s + Vector2(-w / 2, 0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 7, Color(0.08, 0.05, 0.03))
@@ -93,9 +91,10 @@ func _paint() -> void:
 	var f := UI.font(true)
 	var hv := _hit(get_local_mouse_position())
 	var sc := Rect2(Vector2(-20, -20), size + Vector2(40, 40))
-	for p: Dictionary in G.world.places:
-		if not known(p):
-			continue
+	var taken: Array[Rect2] = []  # names never lie on top of each other; cities come first
+	var L: Array = G.world.places.filter(func(q: Dictionary) -> bool: return known(q) and (ui.map_z > 0.12 or q.type in ["city", "arena"] or q == hv))
+	L.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (4 if a == hv else 3 if a.type == "city" else 2 if a.type == "town" else 1) > (4 if b == hv else 3 if b.type == "city" else 2 if b.type == "town" else 1))
+	for p: Dictionary in L:
 		var s := to_s(Vector2(p.pos.x, p.pos.z))
 		if not sc.has_point(s):
 			continue
@@ -103,8 +102,18 @@ func _paint() -> void:
 		if G.s.cleared.has(str(p.id)):
 			c = Color(0.6, 0.85, 0.55)
 		var big: bool = p.type in ["city", "arena"]
-		if (big and ui.map_z > 0.1) or (p.type == "town" and ui.map_z > 0.3) or p == hv or ui.map_z > 0.7:
+		if big or (p.type == "town" and ui.map_z > 0.12) or p == hv or ui.map_z > 0.5:
+			var w := f.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 8
+			var r := Rect2(s.x - w / 2, s.y + 12, w, 20)
+			if p != hv and taken.any(func(o: Rect2) -> bool: return o.intersects(r)): continue
+			taken.append(r)
 			_name(f, s + Vector2(0, 27), p.name, c, 20 if p == hv else 17)
+	if G.s.get("wp") != null:  # the place you chose to go to
+		var s := to_s(Vector2(G.s.wp.x, G.s.wp.z))
+		var up := sin(m3.t * 4) * 3
+		ov.draw_line(s, s + Vector2(0, -34 + up), Color(0.03, 0.08, 0.14), 5)
+		ov.draw_colored_polygon(PackedVector2Array([s + Vector2(0, -38 + up), s + Vector2(26, -29 + up), s + Vector2(0, -18 + up)]), Color(0.03, 0.08, 0.14))
+		ov.draw_colored_polygon(PackedVector2Array([s + Vector2(1, -35 + up), s + Vector2(21, -29 + up), s + Vector2(1, -21 + up)]), Color(0.35, 0.8, 1))
 	if G.on:
 		for r in Feats.LAND.size():
 			var s := to_s(Feats.flag_at(r)) + Vector2(14, -8)

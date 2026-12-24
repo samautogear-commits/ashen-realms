@@ -10,6 +10,17 @@ var st_t := 0.0
 var st_v := 0.0
 var i3 := 0
 var i2 := 0
+# [name, setting, normal volume, a sound to hear while setting it]
+const MIX := [["Everything"], ["All sound", "vol", 0.8, "bell"], ["Music", "music", 0.6, ""], ["Voices", "voice", 1.0, ""], ["All effects", "sfx", 0.9, "clash"], ["All nature sounds", "amb", 0.7, ""],
+	["Effects one by one"], ["Footsteps", "a_step", 1.0, "step_stone"], ["Weapons and hits", "a_fight", 1.0, "clash"], ["Magic", "a_magic", 1.0, "shock"], ["Monsters and animals", "a_beast", 1.0, "growl"], ["Menus, coins and rewards", "a_menu", 1.0, "coin"], ["Doors, work and water splashes", "a_work", 1.0, "anvil"], ["Flying blades", "a_fly", 1.0, "blades"],
+	["Nature one by one"], ["Wind", "a_wind", 1.0, ""], ["Rain and thunder", "a_rain", 1.0, "thunder"], ["Rivers and sea", "a_water", 1.0, ""], ["Birds and night", "a_birds", 1.0, ""], ["Towns, fires and caves", "a_town", 1.0, ""]]
+const KIND := {"a_step": ["step_"], "a_fight": ["swing", "hit", "clash", "bow", "block", "arrow", "parry", "die", "grunt"], "a_magic": ["shock", "fire", "frost", "heal", "dark", "blink", "boom"], "a_beast": ["roar", "growl", "howl", "giant", "goblin", "hiss", "undead", "wolf"], "a_menu": ["click", "page", "coin", "pickup", "level", "quest", "bell", "drink"], "a_work": ["door", "anvil", "chop", "splash"], "a_fly": ["blades", "wind_up"], "a_rain": ["thunder"]}
+const AMB := {"wind": "a_wind", "rain": "a_rain", "sea": "a_water", "stream": "a_water", "birds": "a_birds", "night": "a_birds", "hearth": "a_town", "murmur": "a_town", "cave": "a_town"}
+func own(n: String) -> float:  # how loud the player wants this kind of sound
+	for k: String in KIND:
+		for s: String in KIND[k]:
+			if n.begins_with(s): return G.cfg.get(k, 1.0)
+	return 1.0
 func _ready() -> void:
 	G.snd = self
 	process_mode = PROCESS_MODE_ALWAYS
@@ -63,6 +74,10 @@ func apply() -> void:
 	for b: Array in [["Master", "vol", 0.8], ["Music", "music", 0.6], ["Effects", "sfx", 0.9], ["Ambience", "amb", 0.7], ["Voices", "voice", 1.0]]:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b[0]), linear_to_db(maxf(G.cfg.get(b[1], b[2]), 0.0001)))
 func play(n: String, at := Vector3.INF, vol := 0.0, pitch := 1.0) -> void:
+	var lv := own(n)
+	if lv <= 0.001: return
+	vol += linear_to_db(lv)
+	if n == "blades": n = "swing"
 	if not st.has(n):
 		n += str(G.rng.randi() % 3)
 		if not st.has(n):
@@ -105,6 +120,7 @@ func _process(dt: float) -> void:
 	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Effects"), 0, ins and G.inside.dungeon)
 	var tg := {"stream": st_v * st_v * 0.9, "wind": 0.0 if ins else clampf(w.wind * 0.22 + maxf(p.y - 120, 0) * 0.002, 0, 0.9), "rain": w.wet * (0.25 if ins and not G.inside.dungeon else 0.0 if ins else 1.0), "hearth": 0.7 if ins and not G.inside.dungeon else 0.0, "sea": 0.0 if ins else clampf(1.0 - p.y / 14.0, 0, 1) * (0.8 if w.region == 5 else 0.3), "cave": 0.8 if ins and G.inside.dungeon else 0.0, "birds": 0.0 if ins or nt or w.region in [0, 4, 7] or w.wet > 0.4 else 0.5, "night": 0.5 if nt and not ins and w.region not in [0, 4, 7] else 0.0, "murmur": 0.7 if (ins and G.inside.itype == "tavern") or (not ins and not nt and G.game.in_city) else 0.0}
 	for n: String in tg:
+		tg[n] *= G.cfg.get(AMB.get(n, ""), 1.0)
 		var a: AudioStreamPlayer = amb[n]
 		a.volume_db = move_toward(a.volume_db, linear_to_db(maxf(tg[n], 0.001)), dt * 25)
 		if tg[n] > 0.01 and not a.playing:

@@ -9,6 +9,7 @@ var wild_t := 4.0
 var ev_t := 90.0
 var auto_t := 300.0
 var menu_t := 0.0
+var menu_y := 0.0
 var menu_cam := Camera3D.new()
 var wilds: Array = []
 var stack: Array = []
@@ -17,7 +18,7 @@ var qt := 0.0
 var fight_t := 0.0
 var lens := 0.0
 var hello := 0.0
-const ACTS := {"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "sneak": [KEY_CTRL], "dodge": [KEY_ALT], "interact": [KEY_E], "cast": [KEY_Q], "flask1": [KEY_X], "flask2": [KEY_V], "lock": [KEY_G], "view": [KEY_F], "mount": [KEY_H], "sheathe": [KEY_R], "echo": [KEY_Z], "inv": [KEY_I, KEY_TAB], "magic": [KEY_P], "skills": [KEY_K], "map": [KEY_M], "journal": [KEY_J], "party": [KEY_C], "wait": [KEY_T], "pause": [KEY_ESCAPE], "qsave": [KEY_F5], "chat": [KEY_ENTER, KEY_KP_ENTER], "social": [KEY_O], "yes": [KEY_Y], "no": [KEY_N], "qload": [KEY_F9], "look_l": [], "look_r": [], "look_u": [], "look_d": [], "attack": [], "block": []}
+const ACTS := {"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "sneak": [KEY_CTRL], "dodge": [KEY_ALT], "interact": [KEY_E], "cast": [KEY_Q], "flask1": [KEY_V], "flask2": [KEY_B], "lock": [KEY_G], "view": [KEY_F], "mount": [KEY_H], "sheathe": [KEY_R], "echo": [KEY_Z], "inv": [KEY_I, KEY_TAB], "magic": [KEY_P], "skills": [KEY_K], "map": [KEY_M], "journal": [KEY_J], "party": [KEY_C], "wait": [KEY_T], "pause": [KEY_ESCAPE], "qsave": [KEY_F5], "chat": [KEY_ENTER, KEY_KP_ENTER], "social": [KEY_O], "yes": [KEY_Y], "no": [KEY_N], "qload": [KEY_F9], "look_l": [], "look_r": [], "look_u": [], "look_d": [], "attack": [], "block": []}
 const PAD := {"jump": JOY_BUTTON_Y, "interact": JOY_BUTTON_A, "dodge": JOY_BUTTON_B, "echo": JOY_BUTTON_X, "sprint": JOY_BUTTON_LEFT_STICK, "sneak": JOY_BUTTON_RIGHT_STICK, "cast": JOY_BUTTON_RIGHT_SHOULDER, "lock": JOY_BUTTON_LEFT_SHOULDER, "inv": JOY_BUTTON_BACK, "pause": JOY_BUTTON_START, "flask1": JOY_BUTTON_DPAD_UP, "hot1": JOY_BUTTON_DPAD_RIGHT, "flask2": JOY_BUTTON_DPAD_DOWN, "hot2": JOY_BUTTON_DPAD_LEFT}
 const AXIS := {"left": [JOY_AXIS_LEFT_X, -1], "right": [JOY_AXIS_LEFT_X, 1], "fwd": [JOY_AXIS_LEFT_Y, -1], "back": [JOY_AXIS_LEFT_Y, 1], "look_l": [JOY_AXIS_RIGHT_X, -1], "look_r": [JOY_AXIS_RIGHT_X, 1], "look_u": [JOY_AXIS_RIGHT_Y, -1], "look_d": [JOY_AXIS_RIGHT_Y, 1], "attack": [JOY_AXIS_TRIGGER_RIGHT, 1], "block": [JOY_AXIS_TRIGGER_LEFT, 1]}
 func _ready() -> void:
@@ -51,6 +52,22 @@ func _ready() -> void:
 	w.process_mode = PROCESS_MODE_PAUSABLE
 	add_child(w)
 	add_child(menu_cam)
+	var em := Fx.trail(menu_cam, Color(1, 0.55, 0.18), 0.035, 150)  # embers drift past while the title stands
+	em.position = Vector3(0, -2.4, -5)
+	em.lifetime = 5.0
+	em.preprocess = 5.0
+	em.local_coords = true
+	var pm := em.process_material as ParticleProcessMaterial
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(6, 1.6, 2.2)
+	pm.direction = Vector3(0.4, 1, 0)
+	pm.spread = 25
+	pm.initial_velocity_min = 0.4
+	pm.initial_velocity_max = 1.2
+	pm.gravity = Vector3(0.12, 0.1, 0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.8
+	pm.turbulence_noise_scale = 2.0
 	menu_cam.far = 7000
 	menu_cam.fov = 60
 	menu_cam.current = true
@@ -355,12 +372,20 @@ func _menu_pos(dt: float) -> void:
 		_shots()
 	var s: Dictionary = shots[shot_i]
 	shot_t += dt
-	var a: float = s.a + shot_t * s.v
-	var p: Vector3 = s.c + Vector3(cos(a) * s.r, 0, sin(a) * s.r)
-	p.y = maxf(maxf(G.world.height(p.x, p.z), s.c.y), 1.0) + s.h - shot_t * 0.6
+	var way := 1.0 if shot_i % 2 == 0 else -1.0
+	var u := clampf(shot_t / (SHOT + 1.0), 0, 1)
+	var sweep: float = u * u * (3 - 2 * u) * 0.95 + shot_t * s.v * 0.6  # one long swoop: high and wide first, then low and close
+	var a: float = s.a + sweep * way
+	var far: float = s.r * lerpf(1.28, 0.74, smoothstep(0.0, 1.0, u))
+	var p: Vector3 = s.c + Vector3(cos(a) * far, 0, sin(a) * far)
+	var land_ := maxf(maxf(G.world.height(p.x, p.z), s.c.y), 1.0)
+	menu_y = land_ if shot_t <= dt * 1.5 else lerpf(menu_y, land_, 1.0 - exp(-dt * 1.2))
+	p.y = maxf(menu_y + s.h * lerpf(2.1, 0.62, smoothstep(0.0, 0.9, u)), land_ + 5)
 	menu_cam.global_position = p
-	menu_cam.look_at(s.c + Vector3(0, 12 + shot_t * 0.5, 0))
+	menu_cam.look_at(s.c + Vector3(0, 10 + u * 9, 0))
 	menu_cam.rotate_object_local(Vector3.UP, 0.16)  # the place stands right of the menu
+	menu_cam.rotate_object_local(Vector3.BACK, sin(u * PI) * 0.045 * way + sin(menu_t * 0.6) * 0.006)
+	menu_cam.fov = lerpf(66, 54, u)
 	G.s.time = s.time
 	G.world.weather = s.w
 	G.world.w_t = 9.0
@@ -403,6 +428,39 @@ func _menu_off() -> void:
 		shot_n = null
 	G.ui.shade.color.a = 0
 	G.world.w_t = 0.0
+var beam: MeshInstance3D = null
+func _waymark() -> void:  # a pillar of blue light over the place chosen on the map
+	var w: Variant = s_wp()
+	if w != null and Vector2(w.x - G.player.global_position.x, w.z - G.player.global_position.z).length() < 22:
+		G.s.wp = null
+		w = null
+		G.say("You are there.", Color(0.55, 0.88, 1))
+	if beam == null:
+		if w == null: return
+		beam = MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 1.6
+		c.bottom_radius = 1.6
+		c.height = 700
+		c.cap_top = false
+		c.cap_bottom = false
+		beam.mesh = c
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = Color(0.2, 0.65, 1, 0.35)
+		m.disable_fog = true
+		beam.material_override = m
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(beam)
+	beam.visible = w != null and G.inside == null
+	if w == null: return
+	var far := Vector2(w.x - G.player.global_position.x, w.z - G.player.global_position.z).length()
+	beam.global_position = Vector3(w.x, w.y + 340, w.z)
+	beam.scale = Vector3(1, 1, 1) * Vector3(clampf(far / 260.0, 0.5, 14), 1, clampf(far / 260.0, 0.5, 14))
+func s_wp() -> Variant: return G.s.get("wp")
 # ---------- frame ----------
 func _process(dt: float) -> void:
 	if not G.world or not G.world.is_node_ready() or loading:
@@ -422,6 +480,7 @@ func _process(dt: float) -> void:
 	if p.dead:
 		return
 	Learn.tick(dt)
+	_waymark()
 	_spar(dt)
 	qt -= dt
 	if qt <= 0:

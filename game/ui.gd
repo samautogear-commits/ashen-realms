@@ -278,7 +278,9 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 		root.add_child(stage)
 		root.move_child(stage, win.get_index())
 		stage.size = root.size
-	if stage: stage.clear()
+	if stage:
+		stage.clear()
+		_blur(Rect2(((sc - size) * 0.5 if pos == Vector2.INF else pos), size), style)
 	p.add_theme_stylebox_override("panel", box[style] if stage == null else box.solid)
 	p.custom_minimum_size = size
 	p.position = (sc - size) * 0.5 if pos == Vector2.INF else pos
@@ -303,7 +305,41 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	return v
 
+var haze: ColorRect = null
+func _blur(r: Rect2, style: String) -> void:  # the living world, out of focus, behind every page
+	if haze == null:
+		haze = ColorRect.new()
+		haze.set_anchors_preset(Control.PRESET_FULL_RECT)
+		haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var s := Shader.new()
+		s.code = """shader_type canvas_item;
+uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap, repeat_disable; uniform vec4 page; uniform vec2 full; uniform float k = 0.0; uniform float glass = 1.0;
+void fragment(){
+	vec3 c=vec3(0.0); float n=0.0; vec2 a=vec2(full.y/full.x,1.0)*0.016*k;
+	for(int i=0;i<20;i++){ float f=float(i)+0.5; float r=sqrt(f/20.0); float t=f*2.39996; c+=textureLod(scr,SCREEN_UV+vec2(cos(t),sin(t))*r*a,3.2*k).rgb; n+=1.0; }
+	c/=n; vec2 p=UV*full; vec2 q=abs(p-(page.xy+page.zw*0.5))-page.zw*0.5; float d=max(q.x,q.y);
+	float v=length(UV-0.5); c*=mix(1.0,0.78-0.35*v,k);
+	c=mix(c,c*0.22+vec3(0.012,0.016,0.028),step(d,0.0)*glass*k);
+	c*=1.0-0.45*smoothstep(46.0,0.0,d)*step(0.0,d)*k*glass;
+	COLOR=vec4(c,1.0); }"""
+		var m := ShaderMaterial.new()
+		m.shader = s
+		haze.material = m
+		root.add_child(haze)
+		haze.visible = false
+	root.move_child(haze, stage.get_index() if haze.get_index() > stage.get_index() else maxi(stage.get_index() - 1, 0))
+	var on := style != "none"
+	var m := haze.material as ShaderMaterial
+	m.set_shader_parameter("page", Vector4(r.position.x, r.position.y, r.size.x, r.size.y))
+	m.set_shader_parameter("full", root.size)
+	m.set_shader_parameter("glass", 1.0 if style == "leather" else 0.35)
+	if on and not haze.visible:
+		var tw := haze.create_tween()
+		tw.tween_method(func(x: float) -> void: m.set_shader_parameter("k", x), 0.0, 1.0, 0.28)
+	haze.visible = on
+
 func close() -> void:
+	if haze: haze.visible = false
 	if win:
 		win.queue_free()
 		root.remove_child(win)
@@ -538,17 +574,63 @@ func settings(back: Callable) -> void:
 	opt.call("Finishing blows in slow motion", "finish", ["Off", "On"])
 	opt.call("Survival hunger", "survival", ["Off", "On"])
 	sl.call("Speed of time", "timescale", 0.25, 4.0)
-	sl.call("Master volume", "vol", 0, 1)
-	sl.call("Music", "music", 0, 1)
-	sl.call("Effects", "sfx", 0, 1)
-	sl.call("Ambience", "amb", 0, 1)
-	sl.call("Voices", "voice", 0, 1)
-	opt.call("Read my answers aloud", "mine", ["Off", "On"])
+	v.add_child(btn("Audio: music, voices and every sound", func() -> void:
+		G.game.apply_cfg()
+		audio(back)))
 	v.add_child(btn("Back", func() -> void:
 		G.game.apply_cfg()
 		back.call()))
 
-const HELP := [["Ember Flask: health", "X"], ["Star Flask: magicka and stamina", "V"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and fast travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
+func audio(back: Callable) -> void:  # every kind of sound has a volume of its own
+	var v := window(Vector2(900, 780), "Audio")
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 24)
+	g.add_theme_constant_override("v_separation", 8)
+	v.add_child(scroll(g))
+	for a: Array in Snd.MIX:
+		if a.size() == 1:  # a heading
+			g.add_child(label(a[0], 22, GOLD, true))
+			for i in 2: g.add_child(Control.new())
+			continue
+		g.add_child(label(a[0]))
+		var s := HSlider.new()
+		s.max_value = 1.0
+		s.step = 0.05
+		s.value = G.cfg.get(a[1], a[2])
+		s.custom_minimum_size = Vector2(380, 26)
+		var pc := label("%d%%" % roundi(s.value * 100), 18, GOLD)
+		pc.custom_minimum_size.x = 64
+		s.value_changed.connect(func(x: float) -> void:
+			G.cfg[a[1]] = x
+			pc.text = "%d%%" % roundi(x * 100)
+			if G.snd: G.snd.apply())
+		s.drag_ended.connect(func(_c: bool) -> void:  # let me hear it
+			G.game.apply_cfg()
+			if a[3] != "": G.sfx(a[3]))
+		g.add_child(s)
+		g.add_child(pc)
+	var row := hbox(12)
+	v.add_child(row)
+	var mine := btn("", func() -> void: pass)
+	mine.text = "My answers aloud: " + ("On" if G.cfg.get("mine", true) else "Off")
+	mine.pressed.connect(func() -> void:
+		G.cfg.mine = not G.cfg.get("mine", true)
+		mine.text = "My answers aloud: " + ("On" if G.cfg.mine else "Off")
+		G.game.apply_cfg())
+	var std := btn("Set all back", func() -> void:
+		for a: Array in Snd.MIX:
+			if a.size() > 1: G.cfg[a[1]] = a[2]
+		G.game.apply_cfg()
+		audio(back))
+	var ret := btn("Back", func() -> void:
+		G.game.apply_cfg()
+		settings(back))
+	for b: Button in [mine, std, ret]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+
+const HELP := [["Ember Flask: health", "V"], ["Star Flask: magicka and stamina", "B"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and fast travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
 func help(back: Callable) -> void:
 	var v := window(Vector2(900, 720), "How to Play")
 	var g := GridContainer.new()
@@ -844,7 +926,30 @@ func _map(v: VBoxContainer) -> void:
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	m.clip_contents = true
 	v.add_child(m)
-	v.add_child(label("Drag to move, wheel to zoom, right mouse button to turn it, click a discovered place to travel there.   %s, %s, day %d, %02d:%02d" % [G.REG[G.world.region], ["spring", "summer", "autumn", "winter"][G.world.season()], G.day() + 1, int(G.hour()), int(fmod(G.hour(), 1.0) * 60)], 17, DIM))
+	v.add_child(label("Drag to move, wheel to zoom, right mouse button to turn it. Click a place to travel or to set a waypoint.   %s, %s, day %d, %02d:%02d" % [G.REG[G.world.region], ["spring", "summer", "autumn", "winter"][G.world.season()], G.day() + 1, int(G.hour()), int(fmod(G.hour(), 1.0) * 60)], 17, DIM))
+
+func place_menu(p: Dictionary) -> void:  # what to do with a place on the map
+	var been: bool = G.s.disc.get(str(p.id), 0) == 1
+	var here: Vector3 = G.game.stack[0].out if not G.game.stack.is_empty() else G.player.global_position
+	var v := window(Vector2(520, 400), p.name)
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(label("%s in %s, %.1f km away" % [{"giantcamp": "Giants' camp", "nest": "Dragon nest"}.get(p.type, String(p.type).capitalize()), G.REG[p.region], Vector2(here.x - p.pos.x, here.z - p.pos.z).length() / 1000.0], 18, CREAM, false, true))
+	if been: v.add_child(btn("Travel there now", func() -> void:
+		if G.game.in_fight() or (G.inside and G.inside.dungeon):
+			toast("You cannot travel from here right now.")
+			return
+		close()
+		G.game.travel(G.game.gate(p), maxf(0.5, here.distance_to(p.pos) / 900.0))))
+	else: v.add_child(label("Go there once on your own. After that you can travel in a moment.", 17, DIM, false, true, true))
+	var at: Vector3 = G.game.gate(p) if p.type in ["city", "town", "castle"] else p.pos
+	var on_: bool = G.s.get("wp") != null and (G.s.wp as Vector3).distance_to(at) < 5
+	v.add_child(btn("Take the waypoint away" if on_ else "Set a waypoint", func() -> void:
+		G.s.wp = null if on_ else at
+		if on_: open_tab("map")
+		else:
+			close()
+			toast("Follow the blue flag to %s." % p.name, Color(0.55, 0.85, 1))))
+	v.add_child(btn("Back to the map", func() -> void: open_tab("map")))
 
 func travel_ask(p: Dictionary) -> void:
 	if G.game.in_fight() or (G.inside and G.inside.dungeon):
@@ -2442,7 +2547,7 @@ class Hud extends Control:
 		for i in 2:
 			var fc := o + Vector2(381 + i * 66, 74)
 			txt(str(G.s.flask[i]), fc + Vector2(17, 27), 19, UI.CREAM if G.s.flask[i] > 0 else Color(1, 0.4, 0.3), true)
-			txt(["X", "V"][i], fc + Vector2(-19, -14), 14, UI.CREAM, true)
+			txt(["V", "B"][i], fc + Vector2(-19, -14), 14, UI.CREAM, true)
 		if is_instance_valid(p.lock) and not p.cam.is_position_behind(p.lock.mid()):
 			var lp_ := p.cam.unproject_position(p.lock.mid())
 			draw_circle(lp_, 7, Color(0.1, 0.05, 0.03, 0.8))
@@ -2578,6 +2683,13 @@ class Hud extends Control:
 				var r := 7.0 - d / 45.0
 				draw_colored_polygon(PackedVector2Array([Vector2(q, 66 - r - 1), Vector2(q + r, 66), Vector2(q, 66 + r + 1), Vector2(q - r, 66)]), Color(0.1, 0.06, 0.02))
 				draw_colored_polygon(PackedVector2Array([Vector2(q, 67 - r), Vector2(q + r - 1.4, 66), Vector2(q, 65 + r), Vector2(q - r + 1.4, 66)]), Color(1, 0.8, 0.3) if ma.get_meta("mk") == 1 else Color(0.55, 0.85, 1))
+		if G.s.get("wp") != null:  # the blue flag set on the map
+			var v: Vector3 = G.s.wp - me
+			var q: float = place.call(atan2(-v.x, -v.z))
+			if q < 0: q = x + hw * signf(-wrapf(atan2(-v.x, -v.z) - p.yaw, -PI, PI))
+			draw_line(Vector2(q, 80), Vector2(q, 58), Color(0.03, 0.08, 0.14), 4)
+			draw_colored_polygon(PackedVector2Array([Vector2(q, 57), Vector2(q + 15, 63), Vector2(q, 70)]), Color(0.35, 0.8, 1))
+			txt("%d m" % int(Vector2(v.x, v.z).length()), Vector2(q, 107), 13, Color(0.55, 0.88, 1), true)
 		var tq: Dictionary = G.s.q.get(G.s.track, {})
 		if not tq.is_empty():
 			var at := Quests.at(Quests.cur(tq))
