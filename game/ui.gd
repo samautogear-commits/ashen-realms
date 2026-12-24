@@ -842,7 +842,7 @@ func _map(v: VBoxContainer) -> void:
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	m.clip_contents = true
 	v.add_child(m)
-	v.add_child(label("Drag to move, wheel to zoom, right mouse button to turn it, click a discovered place to travel there.   %s, day %d of %s, %02d:%02d" % [G.REG[G.world.region], G.day() + 1, ["spring", "summer", "autumn", "winter"][G.world.season()], int(G.hour()), int(fmod(G.hour(), 1.0) * 60)], 17, DIM))
+	v.add_child(label("Drag to move, wheel to zoom, right mouse button to turn it, click a discovered place to travel there.   %s, %s, day %d, %02d:%02d" % [G.REG[G.world.region], ["spring", "summer", "autumn", "winter"][G.world.season()], G.day() + 1, int(G.hour()), int(fmod(G.hour(), 1.0) * 60)], 17, DIM))
 
 func travel_ask(p: Dictionary) -> void:
 	if G.game.in_fight() or (G.inside and G.inside.dungeon):

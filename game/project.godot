@@ -48,6 +48,10 @@ w_snow={
 "type": "float",
 "value": 0.0
 }
+w_bare={
+"type": "float",
+"value": 0.0
+}
 w_season={
 "type": "vec3",
 "value": Vector3(1, 1, 1)

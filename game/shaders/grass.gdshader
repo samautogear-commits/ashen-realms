@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 uniform sampler2DArray tex : source_color, filter_nearest_mipmap, repeat_disable;
-uniform sampler2D hmap : filter_nearest, repeat_disable; uniform sampler2D gmap : filter_nearest, repeat_disable; uniform vec2 dim = vec2(1920.0,1856.0); uniform float range = 96.0;
+uniform sampler2D hmap : filter_nearest, repeat_disable; uniform sampler2D gmap : filter_nearest, repeat_disable; uniform vec2 dim = vec2(4352.0,4224.0); uniform float range = 96.0;
 global uniform vec3 w_eye; global uniform float w_wind; global uniform vec3 w_season; global uniform float w_snow;
 varying vec3 tint; varying float lay;
 float hs(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }

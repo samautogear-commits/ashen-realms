@@ -3,11 +3,22 @@ class_name Kit
 static func at(g: Geo, p: Vector3, yaw: float) -> void:
 	g.xf = Transform3D(Basis(Vector3.UP, yaw), p)
 static func fire(g: Geo, p: Vector3, s: float) -> void:
-	for i in 3:
-		g.set_mat(42, Color.WHITE, 2.6, 0.6)
-		var a := i * 2.1
-		var q := p + Vector3(cos(a), 0, sin(a)) * s * 0.22
-		g.tube([[q, s * 0.28, s * 0.28], [q + Vector3(0, s * (0.9 - i * 0.2), 0), 0.01, 0.01]], 5, false)
+	# the shader opens each point into a living flame that always faces the eye
+	var k := g.xf.basis.y.length()
+	for i in 2 if s > 0.5 else 1:
+		var ph := G.h1(int((g.xf * p).x * 13.0) + i * 57, int((g.xf * p).z * 11.0))
+		g.set_mat(53, Color(ph, 0, 0), s * k * (1.0 - i * 0.3))
+		var n := g.v.size()
+		var q := p + Vector3(s * 0.2 * i, 0, s * 0.14 * i)
+		for c: Vector2 in [Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1)]: g._vert(q, Vector3.UP, c)
+		var was := g.solid
+		g.solid = false
+		g._tri(n, n + 1, n + 2)
+		g._tri(n, n + 2, n + 3)
+		g.solid = was
+	if s > 0.5:  # embers
+		g.set_mat(7, Color(0.9, 0.8, 0.8), 0.9, 0.7)
+		g.blob(p - Vector3(0, 0.02, 0) * s, Vector3(0.32, 0.1, 0.32) * s, 3)
 static func logs(g: Geo, s := 1.0) -> void:
 	g.set_mat(26, Color(0.6, 0.55, 0.5), 0, 0.8)
 	for i in 5:

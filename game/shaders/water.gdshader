@@ -21,7 +21,7 @@ float run(vec2 p, float sp){ float T=2.4; float a=fract(TIME/T), b=fract(TIME/T+
 void vertex(){
 	wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; crest=0.0; bed=0.0; amp=0.0;
 	if(flow<0.5){
-		bed=wp.y-textureLod(htex,(wp.xz+vec2(3840.0,3712.0))/vec2(7680.0,7424.0),0.0).r;
+		bed=wp.y-textureLod(htex,(wp.xz+vec2(8704.0,8448.0))/vec2(17408.0,16896.0),0.0).r;
 		float dist=length(wp.xz-CAMERA_POSITION_WORLD.xz);
 		float a=clamp(bed/9.0,0.05,1.0)*(0.35+0.5*w_wind)*smoothstep(900.0,150.0,dist);
 		float t=TIME; vec2 p=wp.xz;

@@ -60,7 +60,7 @@ func _ready() -> void:
 	float hh(vec2 u){ return max(texture(h,u).r,-6.0)*up; }
 	varying vec3 nn; varying float hy;
 	void vertex(){ float a=hh(UV); VERTEX.y=a; hy=a; float dx=hh(UV+vec2(px.x,0.0))-hh(UV-vec2(px.x,0.0)); float dz=hh(UV+vec2(0.0,px.y))-hh(UV-vec2(0.0,px.y)); NORMAL=normalize(vec3(-dx,0.08*2.0,-dz)); }
-	void fragment(){ vec3 c=texture(m,UV).rgb; float g=fract(sin(dot(floor(UV*vec2(1920.0,1856.0)),vec2(12.9,78.2)))*43758.5); ALBEDO=c*c*(1.25+0.2*g); ROUGHNESS=0.95; SPECULAR=0.1; }"""
+	void fragment(){ vec3 c=texture(m,UV).rgb; float g=fract(sin(dot(floor(UV*vec2(4352.0,4224.0)),vec2(12.9,78.2)))*43758.5); ALBEDO=c*c*(1.25+0.2*g); ROUGHNESS=0.95; SPECULAR=0.1; }"""
 	sm.shader = sh
 	sm.set_shader_parameter("h", w.htex)
 	sm.set_shader_parameter("m", w.map_tex)

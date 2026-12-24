@@ -1,5 +1,5 @@
 class_name World extends Node3D
-const W := 1920; const H := 1856; const OX := 3840.0; const OZ := 3712.0; const TC := 256.0; const PC := 128.0; const CW := 60; const CH := 58
+const W := 4352; const H := 4224; const OX := 8704.0; const OZ := 8448.0; const TC := 256.0; const PC := 128.0; const CW := 136; const CH := 132
 var hs: PackedFloat32Array
 var ground: PackedByteArray
 var trees: PackedByteArray
@@ -19,6 +19,9 @@ var m_river: ShaderMaterial
 var m_sky: ShaderMaterial
 var lods: Array[ArrayMesh] = []
 var chunks := {}
+var tiles := {}  # a square kilometre each: one coarse mesh from afar, sixteen fine ones close by
+var big: Array[ArrayMesh] = []
+var tm: ShaderMaterial
 var cols := {}
 var props := {}
 var fars := {}
@@ -59,6 +62,8 @@ var fogc := Color.WHITE
 
 static func bin(n: String) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes("res://baked/" + n)
+static func unzip(n: String, size: int) -> PackedByteArray:
+	return bin(n).decompress(size, FileAccess.COMPRESSION_GZIP)
 static func tex_array(n: String) -> Texture2DArray:
 	var im := Image.new()
 	im.load_png_from_buffer(bin(n))
@@ -74,12 +79,17 @@ static func tex_array(n: String) -> Texture2DArray:
 func _ready() -> void:
 	G.world = self
 	add_child(outdoor)
-	var hb := bin("height.bin")
-	hs = hb.to_float32_array()
-	ground = bin("ground.bin")
-	trees = bin("trees.bin")
 	data = JSON.parse_string(bin("world.json").get_string_from_utf8())
 	places = data.places
+	var hb := PackedByteArray()
+	var parts := [["height.bin", W * H * 4], ["ground.bin", W * H * 4], ["trees.bin", int(data.trees)]]
+	var got := [hb, hb, hb]
+	var job := WorkerThreadPool.add_group_task(func(i: int) -> void: got[i] = unzip(parts[i][0], parts[i][1]), 3)
+	WorkerThreadPool.wait_for_group_task_completion(job)
+	hb = got[0]
+	hs = hb.to_float32_array()
+	ground = got[1]
+	trees = got[2]
 	for p: Dictionary in places:
 		p.id = int(p.id)
 		p.lv = int(p.lv)
@@ -187,73 +197,100 @@ func deck_y(p: Vector3) -> float:
 	return -1000.0
 
 # ---- terrain ----
+static func grid(n: int, size: float) -> ArrayMesh:  # a flat square with a skirt; the shader lifts it onto the land
+	var st := size / n
+	var v := PackedVector3Array()
+	var ix := PackedInt32Array()
+	var N := n + 1
+	for j in N:
+		for i in N:
+			v.append(Vector3(i * st, 0, j * st))
+	for j in n:
+		for i in n:
+			var a := j * N + i
+			ix.append_array([a, a + 1, a + N, a + 1, a + N + 1, a + N])
+	var edge: Array[int] = []
+	for i in n: edge.append(i)
+	for j in n: edge.append(j * N + n)
+	for i in n: edge.append(n * N + n - i)
+	for j in n: edge.append((n - j) * N)
+	var b := v.size()
+	for e in edge: v.append(v[e] + Vector3(0, -st * 1.5 - 1.0, 0))
+	var m := edge.size()
+	for e in m:
+		var f := (e + 1) % m
+		ix.append_array([edge[e], b + e, edge[f], edge[f], b + e, b + f, edge[e], edge[f], b + e, edge[f], b + f, b + e])
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_INDEX] = ix
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return am
+func _piece(i0: int, j0: int, n: int, step: int, mesh: ArrayMesh) -> MeshInstance3D:
+	var lo := 1e9
+	var hi := -1e9
+	for j in range(0, n + 1, step):
+		for i in range(0, n + 1, step):
+			var y := hv(i0 + i, j0 + j)
+			lo = minf(lo, y)
+			hi = maxf(hi, y)
+	if hi < -6.0: return null
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = tm
+	m.position = Vector3(i0 * 4.0 - OX, 0, j0 * 4.0 - OZ)
+	m.custom_aabb = AABB(Vector3(0, lo - 60, 0), Vector3(n * 4.0, hi - lo + 120, n * 4.0))
+	outdoor.add_child(m)
+	return m
 func _lods() -> void:
-	for n: int in [64, 32, 16, 8, 4]:
-		var st := TC / n
-		var v := PackedVector3Array()
-		var ix := PackedInt32Array()
-		var N := n + 1
-		for j in N:
-			for i in N:
-				v.append(Vector3(i * st, 0, j * st))
-		for j in n:
-			for i in n:
-				var a := j * N + i
-				ix.append_array([a, a + 1, a + N, a + 1, a + N + 1, a + N])
-		var edge: Array[int] = []
-		for i in n:
-			edge.append(i)
-		for j in n:
-			edge.append(j * N + n)
-		for i in n:
-			edge.append(n * N + n - i)
-		for j in n:
-			edge.append((n - j) * N)
-		var b := v.size()
-		for e in edge:
-			v.append(v[e] + Vector3(0, -st * 1.5 - 1.0, 0))
-		var m := edge.size()
-		for e in m:
-			var f := (e + 1) % m
-			ix.append_array([edge[e], b + e, edge[f], edge[f], b + e, b + f, edge[e], edge[f], b + e, edge[f], b + f, b + e])
-		var a := []
-		a.resize(Mesh.ARRAY_MAX)
-		a[Mesh.ARRAY_VERTEX] = v
-		a[Mesh.ARRAY_INDEX] = ix
-		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		lods.append(am)
-	var tm := mat("terrain")
+	for n: int in [64, 32, 16, 8, 4]: lods.append(grid(n, TC))
+	big = [grid(32, TC * 4), grid(16, TC * 4)]
+	tm = mat("terrain")
 	tm.set_shader_parameter("hmap", htex)
 	tm.set_shader_parameter("gmap", gtex)
-	for cz in 29:
-		for cx in 30:
-			var lo := 1e9
-			var hi := -1e9
-			for j in range(0, 65, 4):
-				for i in range(0, 65, 4):
-					var y := hv(cx * 64 + i, cz * 64 + j)
-					lo = minf(lo, y)
-					hi = maxf(hi, y)
-			if hi < -6.0:
-				continue
-			var m := MeshInstance3D.new()
-			m.mesh = lods[4]
-			m.material_override = tm
-			m.position = Vector3(cx * TC - OX, 0, cz * TC - OZ)
-			m.custom_aabb = AABB(Vector3(0, lo - 30, 0), Vector3(TC, hi - lo + 60, TC))
-			outdoor.add_child(m)
-			chunks[Vector2i(cx, cz)] = m
+	for cz in ceili(H / 256.0):
+		for cx in ceili(W / 256.0):
+			var m := _piece(cx * 256, cz * 256, 256, 12, big[1])
+			if m:
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				tiles[Vector2i(cx, cz)] = {"m": m, "near": false, "kids": []}
 func _retile(p: Vector3) -> void:
-	for k: Vector2i in chunks:
-		var m: MeshInstance3D = chunks[k]
-		var c := m.position + Vector3(TC / 2, 0, TC / 2)
-		var d := maxf(absf(c.x - p.x), absf(c.z - p.z)) - TC / 2
-		var l := 0 if d < 190 else 1 if d < 520 else 2 if d < 1200 else 3 if d < 2400 else 4
-		if m.mesh != lods[l]:
-			m.mesh = lods[l]
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-func _collide(k: Vector2i) -> void:  # 64 m of ground as exact triangles
+	var half := TC * 2
+	for k: Vector2i in tiles:
+		var t: Dictionary = tiles[k]
+		var c: Vector3 = t.m.position + Vector3(half, 0, half)
+		var d := maxf(absf(c.x - p.x), absf(c.z - p.z)) - half
+		var near: bool = d < (900 if t.near else 700)
+		if near and t.kids.is_empty():
+			for j in 4:
+				for i in 4:
+					var m := _piece(k.x * 256 + i * 64, k.y * 256 + j * 64, 64, 8, lods[4])
+					if m:
+						t.kids.append(m)
+						chunks[Vector2i(k.x * 4 + i, k.y * 4 + j)] = m
+		if near != t.near:
+			t.near = near
+			t.m.visible = not near
+			for m: MeshInstance3D in t.kids: m.visible = near
+		if not near:
+			var b := big[0] if d < 3600 else big[1]
+			if t.m.mesh != b: t.m.mesh = b
+			if d > 3000 and not t.kids.is_empty():
+				for j in 4:
+					for i in 4: chunks.erase(Vector2i(k.x * 4 + i, k.y * 4 + j))
+				for m: MeshInstance3D in t.kids: m.queue_free()
+				t.kids = []
+			continue
+		for m: MeshInstance3D in t.kids:
+			c = m.position + Vector3(TC / 2, 0, TC / 2)
+			d = maxf(absf(c.x - p.x), absf(c.z - p.z)) - TC / 2
+			var l := 0 if d < 190 else 1 if d < 520 else 2 if d < 1100 else 3
+			if m.mesh != lods[l]:
+				m.mesh = lods[l]
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func _collide
+(k: Vector2i) -> void:  # 64 m of ground as exact triangles
 	var f := PackedVector3Array()
 	f.resize(16 * 16 * 6)
 	var n := 0
@@ -322,14 +359,21 @@ func _rivers() -> void:
 	sea.material_override = m_water
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	outdoor.add_child(sea)
-	for r: Array in data.rivers:
+	for rv: Array in data.rivers:
+		var all := rv.size() / 4
+		var from := 0
+		while from < all - 2:
+			_reach(rv.slice(maxi(0, from - 3) * 4, mini(all, from + 90) * 4), mini(from, 3), rv.size() - from * 4 > 360, from * 9.0)
+			from += 90 - 1
+func _reach(r: Array, lead: int, more: bool, L0: float) -> void:  # one stretch of a river
+	if true:
 		var n := r.size() / 4
 		var v := PackedVector3Array()
 		var nn := PackedVector3Array()
 		var uv := PackedVector2Array()
 		var uw := PackedVector2Array()
 		var ix := PackedInt32Array()
-		var L := 0.0
+		var L := L0
 		var sm := 0.0
 		var mist := -100.0
 		for i in n:
@@ -350,7 +394,7 @@ func _rivers() -> void:
 				nn.append(q)
 				uv.append(Vector2(u * w, L))
 				uw.append(Vector2(sm, absf(u)))
-			if i > 0:
+			if i > lead:
 				for c in 6:
 					var k := i * 7 + c
 					ix.append_array([k - 7, k - 6, k, k - 6, k + 1, k])
@@ -377,6 +421,7 @@ func _rivers() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = am
 		mi.material_override = m_river
+		mi.visibility_range_end = 5200
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		outdoor.add_child(mi)
 func _mist(p: Vector3, w: float) -> void:  # spray over falls and rapids
@@ -543,15 +588,32 @@ func _falls() -> void:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
 		fall[k[0]] = p
-func next_weather() -> void:
-	var t: Array = {0: ["clear", "snow", "snow", "cloud", "blizzard"], 1: ["clear", "clear", "cloud", "rain", "fog"], 2: ["fog", "fog", "cloud", "rain", "storm"], 3: ["clear", "clear", "clear", "cloud", "rain", "storm"], 4: ["ash", "ash", "cloud", "clear"], 5: ["clear", "clear", "cloud", "rain", "storm"], 7: ["cloud", "fog", "storm", "cloud", "clear"], 8: ["clear", "clear", "clear", "cloud", "rain"], 9: ["clear", "cloud", "storm", "storm", "rain"]}.get(region, ["clear"])
+func next_weather() -> void:  # rain and snow come to every land, each in its season
+	var y := season()
+	var t: Array = [["clear", "clear", "cloud", "rain", "rain", "storm", "fog"], ["clear", "clear", "clear", "cloud", "rain", "storm"], ["clear", "cloud", "cloud", "rain", "rain", "fog", "storm"], ["snow", "snow", "snow", "cloud", "blizzard", "clear"]][y].duplicate()
+	match region:
+		0:
+			if y in [0, 2]: t += ["snow", "snow"]
+		2: t += ["fog", "fog"] if y != 3 else ["fog"]
+		4: t += ["ash", "ash"]
+		7: t += ["cloud", "fog"]
+		9: t += ["storm"] if y != 3 else ["blizzard"]
 	weather = G.pick(t) if not G.on else t[int(G.h1(int(G.s.time / 2.0), region) * 997) % t.size()]  # online the sky is the same for everyone in a region
-	if season() == 3 and weather == "rain" and region != 5:
-		weather = "snow"
-	w_t = G.rng.randf_range(1.0, 3.5) if not G.on else 2.0 - fposmod(G.s.time, 2.0) + 0.01
+	if y == 3 and last_y != 3 and last_y >= 0: weather = "snow"  # winter announces itself
+	last_y = y
+	w_t = G.rng.randf_range(1.0, 2.8) if not G.on else 2.0 - fposmod(G.s.time, 2.0) + 0.01
+var last_y := -1
+const YEAR := 10.0  # a season lasts ten minutes, which is ten hours of the clock
 func season() -> int:  # spring, summer, autumn, winter
-	return int(G.day() / 7) % 4
-func sky_tick(dt: float, cam: Vector3) -> void:
+	return int(G.s.get("time", 0.0) / YEAR) % 4
+func season_mix() -> float:  # 0 all through a season, rising to 1 in its last minute and a half
+	return smoothstep(0.85, 1.0, fposmod(G.s.get("time", 0.0) / YEAR, 1.0))
+func snow_goal() -> float:
+	var a: float = [0.0, 0.0, 0.0, 1.0][season()]
+	if region == 0: a = [0.55, 0.0, 0.4, 1.0][season()]
+	return a
+func sky_tick
+(dt: float, cam: Vector3) -> void:
 	var hr := G.hour()
 	var a := (hr - 6.0) / 12.0 * PI
 	var sd := Vector3(cos(a), sin(a) * 0.86, 0.42).normalized()
@@ -560,14 +622,14 @@ func sky_tick(dt: float, cam: Vector3) -> void:
 	var night := smoothstep(0.02, -0.16, e)
 	var dusk := smoothstep(-0.2, 0.04, e) * smoothstep(0.42, 0.06, e)
 	w_t -= dt / 60.0 * G.cfg.get("timescale", 1.0)
-	if w_t <= 0:
+	if w_t <= 0 or (last_y >= 0 and season() != last_y and G.game.playing):
 		next_weather()
 	var tg: Dictionary = {"clear": [0.18, 0, 0, 0, 0.0, 0.8], "cloud": [0.62, 0, 0, 0, 0.1, 1.2], "rain": [0.9, 1, 0, 0, 0.35, 1.5], "storm": [1.0, 1, 0, 0, 0.45, 2.6], "snow": [0.8, 0, 1, 0, 0.45, 1.0], "blizzard": [1.0, 0, 1, 0, 1.6, 3.0], "ash": [0.7, 0, 0, 1, 0.6, 1.0], "fog": [0.7, 0, 0, 0, 1.7, 0.4]}
 	var q: Array = tg[weather]
 	var r := 1.0 - exp(-dt * 0.12)
 	cover = lerpf(cover, q[0], r)
 	wet = lerpf(wet, q[1], r)
-	snowy = lerpf(snowy, maxf(q[2], 0.55 if season() == 3 and region not in [4, 5] else 0.0), r)
+	if G.game.playing: snowy = move_toward(snowy, snow_goal(), dt / (70.0 if snow_goal() > snowy else 55.0) * G.cfg.get("timescale", 1.0))  # it settles in a minute or so, and melts as slowly
 	ash = lerpf(ash, q[3], r)
 	fogx = lerpf(fogx, q[4], r)
 	wind = lerpf(wind, q[5], r)
@@ -612,7 +674,9 @@ func sky_tick(dt: float, cam: Vector3) -> void:
 	RenderingServer.global_shader_parameter_set(&"w_snow", clampf(snowy, 0, 1))
 	RenderingServer.global_shader_parameter_set(&"w_wind", wind)
 	RenderingServer.global_shader_parameter_set(&"w_eye", cam)
-	var ss: Vector3 = [Vector3(1.0, 1.05, 0.95), Vector3(1, 1, 1), Vector3(1.32, 0.86, 0.55), Vector3(0.85, 0.82, 0.8)][season()]
+	var tints := [Vector3(0.98, 1.08, 0.9), Vector3(1, 1, 1), Vector3(1.38, 0.86, 0.5), Vector3(0.9, 0.84, 0.76)]
+	var ss: Vector3 = (tints[season()] as Vector3).lerp(tints[(season() + 1) % 4], season_mix())
+	RenderingServer.global_shader_parameter_set(&"w_bare", lerpf([0.12, 0.0, 0.25, 0.92][season()], [0.0, 0.25, 0.92, 0.12][season()], season_mix()))
 	RenderingServer.global_shader_parameter_set(&"w_season", ss)
 	if ins:
 		var th := G.inside.theme
@@ -704,14 +768,15 @@ func stream(cam: Vector3) -> void:
 		elif m > 2:
 			Flora.body_off(self, k)
 	var fc := Vector2i(floori((cam.x + OX) / 512), floori((cam.z + OZ) / 512))
-	for dz in range(-5, 6):
-		for dx in range(-5, 6):
-			var k := Vector3i(fc.x + dx, fc.y + dz, 1)
-			if k.x < 0 or k.y < 0 or k.x >= 15 or k.y >= 15 or fars.has(k):
+	for dz in range(-6, 7):
+		for dx in range(-6, 7):
+			var k := Vector3i(fc.x + dx, fc.y + dz, 1 if maxi(absi(dx), absi(dz)) <= 2 else 2)
+			if k.x < 0 or k.y < 0 or k.x >= 34 or k.y >= 33 or fars.has(k):
 				continue
 			_task(k, Flora.far.bind(self, k))
 	for k: Vector3i in fars.keys():
-		if maxi(absi(k.x - fc.x), absi(k.y - fc.y)) > 6:
+		var m := maxi(absi(k.x - fc.x), absi(k.y - fc.y))
+		if m > 7 or ((k.z == 1) != (m <= 2) and fars.has(Vector3i(k.x, k.y, 3 - k.z))):
 			_drop_far(k)
 	for p: Dictionary in places:
 		var d := Vector2(p.x - cam.x, p.z - cam.z).length()
@@ -734,7 +799,7 @@ func _finish(key: Variant, r: Variant) -> void:
 		var nodes: Array = []
 		for kd: int in r.buf:
 			var mi := _multi(kinds[kd], r.buf[kd], m_leaf)
-			if kd in [9, 11, 13, 14]:
+			if kd in [9, 11, 13, 14, 22, 23, 24, 26]:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			nodes.append(mi)
 			r.mm[kd] = mi.multimesh

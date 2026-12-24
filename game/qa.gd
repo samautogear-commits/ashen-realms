@@ -1692,3 +1692,75 @@ func t_slope() -> void: # houses on a slope: what is under the doorstep?
 					G.world.weather = "clear"
 					await wait(0.5)
 					await shot("slope%d" % id)
+func _look_at(at: Vector3, from: Vector3, n: String, w := 0.6) -> void:  # stand there, let the land load, take a picture
+	G.player.global_position = Vector3(from.x, maxf(G.world.height(from.x, from.z), 0) + 0.5, from.z)
+	await G.world.settle(from)
+	cam_at(from, at)
+	await wait(w)
+	await shot(n)
+func t_flora() -> void:  # every kind of tree in a row, then again in autumn, winter
+	await start("Human", "Soldier", 10)
+	god_on()
+	G.s.time = 11.0
+	G.ui.hud.visible = false
+	G.player.visible = false
+	var c: Vector3 = G.world.places[3].pos
+	await _look_at(c, c + Vector3(0, 60, 0), "fl_0", 0.1)
+	var y := 150.0
+	c.y += y
+	var row := [[2, 16, 8, 17, 21, 25, 27, 5], [0, 1, 20, 19, 18, 6, 3, 4], [22, 26, 23, 24, 11, 13, 14, 7]]
+	for i in 3:
+		for j in 8:
+			var m := MeshInstance3D.new()
+			m.mesh = G.world.kinds[row[i][j]]
+			var mt: ShaderMaterial = G.world.m_leaf.duplicate()
+			mt.set_shader_parameter("near_lod", 9000.0)
+			m.material_override = mt
+			add_child(m)
+			m.global_position = c + Vector3((j - 3.5) * [8.5, 8.5, 3.6][i], 0, i * 400)
+	for s in 3:
+		G.s.time = [11.0, 20.5, 30.5][s]
+		G.world.snowy = [0.0, 0.0, 1.0][s]
+		for i in 3:
+			if s > 0 and i == 2: continue
+			cam_at(c + Vector3(0, [5.0, 6.0, 2.4][i], i * 400 + [36.0, 40.0, 15.0][i]), c + Vector3(0, [4.6, 6.5, 0.8][i], i * 400))
+			await wait(0.4)
+			await shot("fl_%d_%d" % [s, i])
+func t_wild() -> void:  # borders between lands, meeting streams, mountains, seasons
+	await start("Human", "Soldier", 10)
+	god_on()
+	G.s.time = 11.0
+	G.ui.hud.visible = false
+	G.player.visible = false
+	print("INFO load ", Time.get_ticks_msec(), " ms, mem ", OS.get_static_memory_usage() / 1048576, " MB, video ", Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576)
+	var W := G.world
+	var ends: Array = []
+	for r: Array in W.data.rivers:  # where a stream ends in another
+		var p := Vector3(r[-4], r[-3], r[-2])
+		if p.y > 2.0 and ends.size() < 40: ends.append([p, r])
+	print("INFO joins ", ends.size())
+	for i in 3:
+		var q: Array = ends[i * 9 + 1]
+		var p: Vector3 = q[0]
+		await _look_at(p, p + Vector3(26, 22, 26), "w_join%d" % i)
+	var b := Vector3.ZERO  # a border between two lands
+	var n := 0
+	for i in range(-1800, 1800, 40):
+		for z: float in [-300.0, 2600.0]:
+			var a := W.region_at(Vector3(i * 4, 0, z))
+			var e := W.region_at(Vector3(i * 4 + 160, 0, z))
+			if a != e and n < 3 and W.height(i * 4, z) > 4:
+				b = Vector3(i * 4 + 80, W.height(i * 4 + 80, z), z)
+				await _look_at(b, b + Vector3(0, 95, 190), "w_border%d" % n)
+				print("INFO border ", a, " ", e, " fps ", Engine.get_frames_per_second(), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+				n += 1
+	for i in 3:
+		var pl: Dictionary = Quests.city([0, 9, 4][i])
+		var from: Vector3 = pl.pos + Vector3(900, 0, 900).rotated(Vector3.UP, i)
+		from.y = W.height(from.x, from.z) + 60
+		await _look_at(pl.pos + Vector3(0, 100, 0), from, "w_mount%d" % i)
+	for s in 4:
+		G.s.time = [2.0 + 8, 12.0, 25.0 + 8 - 24 * 0, 34.0][s]
+		G.s.time = [9.0, 12.0, 28.0 + 0.5, 39.0 - 5.5][s]
+		W.snowy = 1.0 if s == 3 else 0.0
+		await _look_at(b, b + Vector3(30, 12, 40), "w_season%d" % s)
