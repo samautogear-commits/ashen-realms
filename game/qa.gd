@@ -1,0 +1,1347 @@
+extends Node
+# Test driver, only used with:  AshenRealms.exe -- --qa=<name>
+var out := ""
+var fails := 0
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	out = ProjectSettings.globalize_path("res://") + "../shots/"
+	DirAccess.make_dir_recursive_absolute(out)
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)  # tests must not catch the keys of whoever sits at this computer
+	var n: String = OS.get_cmdline_user_args()[0].get_slice("=", 1)
+	await wait(1.0)
+	await call("t_" + n)
+	print("QA DONE ", n, " fails=", fails)
+	get_tree().quit()
+func wait(t: float) -> void: await get_tree().create_timer(t, true, false, true).timeout
+func shot(n: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(out + n + ".jpg", 0.85)
+	print("SHOT ", n, " fps=", Engine.get_frames_per_second())
+func ok(c: bool, t: String) -> void:
+	if not c: fails += 1
+	print("PASS " if c else "FAIL ", t)
+func start(race := "Human", bg := "Soldier", lv := 1) -> void:
+	await G.game.new_game({"name": "Tester", "race": race, "bg": bg})
+	G.ui.close()
+	G.s.lv = lv
+	G.player.recalc()
+	G.player.hp = G.player.mhp
+func go(p: Vector3, yaw := 0.0, pitch := -0.1) -> void:
+	p.y = G.world.height(p.x, p.z) + 0.3
+	G.player.global_position = p
+	await G.world.settle(p)
+	G.player.velocity = Vector3.ZERO
+	G.player.yaw = yaw
+	G.player.pitch = pitch
+	await wait(1.2)
+func find(type: String, reg := -1, sub := "") -> Dictionary:
+	for p: Dictionary in G.world.places:
+		if p.type == type and (reg < 0 or p.region == reg) and (sub == "" or p.sub == sub): return p
+	return {}
+func t_menu() -> void:
+	await wait(2)
+	await shot("menu")
+	G.ui.create()
+	await wait(0.8)
+	await shot("create")
+func t_begin() -> void:
+	await start()
+	await wait(2)
+	await shot("begin1")
+	G.player.yaw += PI
+	await wait(1)
+	await shot("begin2")
+	G.player.third = false
+	await wait(0.7)
+	await shot("begin_fp")
+func t_town() -> void:
+	await start()
+	G.s.time = 10.0
+	var c := Quests.city(3)
+	await go(c.pos + Vector3(8, 0, 14), 0.4)
+	await wait(2)
+	await shot("town1")
+	await go(c.pos + Vector3(c.rad + 70, 0, 40), 1.2, 0.0)
+	await shot("town2")
+	G.s.time = 21.5
+	await go(c.pos + Vector3(-12, 0, 20), -0.6)
+	await shot("town_night")
+func pose(m: Mob) -> void:
+	m.set_physics_process(false)
+	var r := m.rig
+	for i in 60: r.tick(0.03)
+func t_fight() -> void:
+	await start("Human", "Soldier", 8)
+	G.s.up_hp = 7
+	G.game.give(Items.weapon("sword", "Steel"))
+	G.game.equip(G.s.inv[-1])
+	G.player.hp = G.player.mhp
+	G.s.time = 11.0
+	var p := G.player
+	await go(find("town", 3).pos + Vector3(75, 0, 30), 0.0)
+	p.ready_t = 99
+	await wait(0.5)
+	await shot("f_ready")
+	var m := G.game._wild_put_("orc", p.global_position + Vector3(0.3, 0, -2.6)) as Mob
+	m.foe = p
+	await wait(0.3)
+	Input.action_press("attack")
+	await wait(0.1)
+	Input.action_release("attack")
+	await wait(0.22)
+	await shot("f_slash")
+	await wait(0.6)
+	p.third = false
+	await wait(0.4)
+	Input.action_press("attack")
+	await wait(0.1)
+	Input.action_release("attack")
+	await wait(0.16)
+	await shot("f_fpslash")
+	Input.action_press("block")
+	await wait(0.5)
+	await shot("f_block")
+	Input.action_release("block")
+	p.mp = 200
+	G.s.spells["Fireball"] = 1
+	p.cast("Fireball")
+	await wait(0.45)
+	await shot("f_cast")
+	var h := m.hp
+	print("INFO orc hp ", h, "/", m.mhp, " me ", p.hp)
+	ok(m.hp < m.mhp, "melee and magic hurt the orc")
+	p.third = true
+	for i in 40:
+		if not is_instance_valid(m) or m.dead: break
+		var v := m.global_position - p.global_position
+		p.yaw = atan2(-v.x, -v.z)
+		Input.action_press("attack")
+		await wait(0.06)
+		Input.action_release("attack")
+		await wait(0.5)
+	ok(m.dead, "orc can be killed")
+	ok(p.hp < p.mhp, "orc fights back")
+	await wait(1.5)
+	p.pitch = -0.4
+	await wait(0.3)
+	await shot("f_dead")
+	G.game.echo()
+	ok(G.s.echo == 1, "echo taken")
+	G.game.use({"kind": "corpse", "mob": m, "label": ""})
+	await wait(0.4)
+	await shot("f_loot")
+func t_zoo() -> void:
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.s.time = 12.0
+	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 14), 0.0, -0.05)
+	G.ui.hud.visible = false
+	var ids: Array = Mobs.M.keys()
+	var i := 0
+	var page := 0
+	cam_at(G.player.global_position + Vector3(0, 2.0, -2.4), G.player.global_position + Vector3(0, 0.9, -8.5))
+	while i < ids.size():
+		var ms: Array = []
+		var x := -7.0
+		while i < ids.size() and x < 7.5:
+			var d: Dictionary = Mobs.def(ids[i])
+			var big: float = d.look.get("s", 1.0)
+			if big > 2.5 or d.has("boss"):
+				i += 1
+				continue
+			var m := Mob.make(ids[i], 5, G.player.global_position + Vector3(x, 0, -8.5), {})
+			G.game.add_child(m)
+			m.global_position.y = G.floor_y(m.global_position)
+			m.rotation.y = PI + 0.35
+			pose(m)
+			ms.append(m)
+			m.rig.combat = true
+			x += 1.9 + big * 0.3
+			i += 1
+		G.player.visible = false
+		await wait(0.7)
+		await shot("zoo%d" % page)
+		page += 1
+		for m: Mob in ms: m.remove()
+		await wait(0.1)
+func god_on() -> void: G.game.god = true
+func t_big() -> void:
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.s.time = 12.0
+	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 14), 0.0, 0.12)
+	G.ui.hud.visible = false
+	cam_at(G.player.global_position + Vector3(0, 3.0, -3), G.player.global_position + Vector3(0, 3.5, -17))
+	G.player.visible = false
+	for id: String in ["giant", "boss:thromgar", "dragon", "boss:varkhul", "boss:webs", "boss:drowned", "boss:azareth", "boss:colossus", "boss:hollowking", "boss:nythrax"]:
+		if not Mobs.M.has(id):
+			print("INFO no mob ", id)
+			continue
+		var m := Mob.make(id, 20, G.player.global_position + Vector3(0, 0, -17), {})
+		G.game.add_child(m)
+		m.global_position.y = G.floor_y(m.global_position)
+		m.rotation.y = PI + 0.5
+		pose(m)
+		await wait(0.5)
+		await shot("big_" + id.replace("boss:", ""))
+		m.remove()
+		await wait(0.1)
+func t_inside() -> void:
+	await start("Human", "Soldier", 10)
+	god_on()
+	G.s.time = 12.0
+	var c := Quests.city(3)
+	await go(c.pos + Vector3(4, 0, 9))
+	var seen := {}
+	for sp: Dictionary in G.world.sites[c.id].spots:
+		if sp.kind != "door" or seen.has(sp.itype): continue
+		seen[sp.itype] = 1
+		await G.game.enter(sp)
+		await wait(0.7)
+		await shot("in_" + sp.itype)
+		G.game.leave()
+		await wait(0.1)
+		while G.game.loading: await wait(0.1)
+	ok(G.inside == null, "left every building")
+	print("INFO kinds ", seen.keys())
+func t_dungeon() -> void:
+	await start("Human", "Soldier", 12)
+	god_on()
+	var seen := {}
+	for p: Dictionary in G.world.places:
+		if p.type != "dungeon" or seen.has(p.sub) or seen.size() > 7: continue
+		seen[p.sub] = 1
+		var sp := {"itype": p.sub, "key": "p%d_d" % p.id, "name": p.name, "lv": p.lv, "out": p.pos, "yaw": 0.0, "region": p.region, "place": p.id}
+		await G.game.enter(sp)
+		await wait(0.5)
+		print("INFO ", p.sub, " rooms ", G.inside.rooms.size(), " mobs ", G.inside.actors.size(), " chests ", G.inside.chests.size())
+		await shot("dg_%s_a" % p.sub)
+		var r: Vector3 = G.inside.rc(G.inside.rooms[2])
+		G.player.global_position = r + Vector3(0, 0.2, 0)
+		await wait(0.6)
+		await shot("dg_%s_b" % p.sub)
+		G.game.leave()
+		await wait(0.1)
+		while G.game.loading: await wait(0.1)
+func cam_at(p: Vector3, look: Vector3) -> void:
+	var c := G.game.menu_cam as Camera3D
+	c.global_position = p
+	c.look_at(look)
+	c.current = true
+func t_magic() -> void:
+	await start("High Elf", "Apprentice", 30)
+	god_on()
+	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 20), 0.0, -0.05)
+	for a in G.actors.duplicate():
+		if a is Mob: a.remove()
+	var bad := []
+	var i := 0
+	for n: String in Magic.S:
+		G.s.spells[n] = 1
+		var tg := Mob.make("bandit", 60, G.player.global_position + Vector3(0, 0.2, -7), {})
+		G.game.add_child(tg)
+		tg.mhp = 9999
+		tg.hp = 9999
+		pose(tg)
+		G.player.mp = 500
+		G.player.busy = 0
+		G.player.hp = G.player.mhp * 0.5
+		G.player.cast(n)
+		await wait(0.62)
+		if G.player.mp >= 499 and Magic.S[n].c > 0: bad.append(n)
+		if i in [0, 2, 4, 9, 14, 20, 28, 40]: await shot("m%d" % [0, 2, 4, 9, 14, 20, 28, 40].find(i))
+		tg.remove()
+		i += 1
+		for a in G.actors.duplicate():
+			if a is Mob and a.has_meta("summon"): a.remove()
+	G.player.beast = 0.01
+	print("INFO spells ", Magic.S.size(), " did nothing: ", bad)
+	ok(bad.size() < 6, "spells cast")
+func t_bossa() -> void: await bosses(["thromgar", "varkhul"])
+func t_bossb() -> void: await bosses(["colossus", "hollowking"])
+func t_bossc() -> void: await bosses(["webs", "drowned"])
+func t_bossd() -> void: await bosses(["azareth", "nythrax"])
+func bosses(l: Array) -> void:
+	await start("Human", "Soldier", 25)
+	god_on()
+	for b: String in l:
+		if b == "nythrax": Quests.start(Quests.main(12))
+		var ar := Quests.arena(b)
+		G.s.time = 12.0
+		await go(ar.pos + Vector3(0, 0, 16), 0.0, 0.15)
+		await wait(6.0)
+		await shot("boss_%s1" % b)
+		ok(G.ui.boss != null, b + " noticed the player")
+		await wait(4.0)
+		await shot("boss_%s2" % b)
+		if G.ui.boss:
+			var m := G.ui.boss
+			m.hp = m.mhp * 0.3
+			await wait(2.0)
+			m.take(999999, "phys", G.player, {"nob": true})
+			await wait(0.4)
+			ok(m.dead and G.s.bosses.has(b), b + " dies and is recorded")
+			ok(not m.loot.is_empty(), b + " has loot")
+func t_quest() -> void: # walks the whole campaign with instant travel and kills
+	await start("Human", "Soldier", 25)
+	god_on()
+	var g := G.game
+	var guard := 0
+	while guard < 140:
+		guard += 1
+		var q := {}
+		for x: Dictionary in G.s.q.values():
+			if x.main and q.is_empty(): q = x
+			if x.has("parent"): q = x
+		if q.is_empty(): break
+		var s := Quests.cur(q)
+		var before := "%s_%d" % [q.id, q.st]
+		match s.t:
+			"kill":
+				for i in s.n:
+					var m := Mob.make(s.team, 1, Quests.at(s), {})
+					g.add_child(m)
+					m.take(9999, "phys", G.player, {"nob": true})
+			"talk":
+				for k: String in s.get("take", {}): ok(g.count(k) >= s.take[k], before + " has " + k)
+				var who := s.who as String
+				var p: Dictionary = G.world.places[int(s.place)]
+				G.player.global_position = p.pos
+				var n: Mob = g.person(who, 5, p, p.pos)
+				g.add_child(n)
+				ok(not Quests.talk_stage(n.npc).is_empty(), before + " can be spoken")
+				G.ui.talk(n)
+				for i in 12:
+					if not G.ui.open_win: break
+					press(0)
+					await wait(0.03)
+				n.remove()
+			"fetch":
+				for i in s.n:
+					var m := Mob.make(s.mobs[0], 1, G.player.global_position + Vector3(0, 0, -4), {})
+					g.add_child(m)
+					m.take(99999, "phys", G.player, {"nob": true})
+			"clear":
+				G.player.global_position = Quests.at(s)
+				var m := Mob.make("banchief", 1, Quests.at(s), {})
+				g.add_child(m)
+				m.take(99999, "phys", G.player, {"nob": true})
+			"place":
+				G.player.global_position = g.altar_pos(s)
+				if s.has("take"):
+					for k: String in s.take: ok(g.count(k) >= s.take[k], before + " has " + k)
+				g.use({"kind": "qplace", "q": q.id})
+			"guard":
+				G.player.global_position = g.altar_pos(s)
+				g.guards(q, s)
+				for a in G.actors.duplicate():
+					if a is Mob and a.get_meta("quest", "") == q.id: a.take(99999, "phys", G.player, {"nob": true})
+			"boss":
+				var m := Mob.make("boss:" + s.b, 20, Quests.at(s), {})
+				g.add_child(m)
+				m.take(9999999, "phys", G.player, {"nob": true})
+			"keep":
+				var p: Dictionary = G.world.places[int(s.place)]
+				await g.enter({"itype": "fort", "key": "p%d_k" % p.id, "name": p.name, "lv": p.lv, "out": p.pos, "yaw": 0.0, "region": p.region, "place": p.id, "who": p.sub})
+				await wait(0.3)
+				for a: Variant in G.inside.actors.duplicate():
+					if a.nm == s.who: a.take(9999999, "phys", G.player, {"nob": true})
+				await wait(0.1)
+				g.leave()
+				await wait(0.2)
+				while g.loading: await wait(0.1)
+			"choice":
+				G.ui.story(q)
+				for i in 12:
+					if not G.ui.open_win: break
+					press(0)
+					await wait(0.03)
+		await wait(0.1)
+		var after := before
+		if not G.s.q.has(q.id): after = "finished"
+		else: after = "%s_%d" % [q.id, q.st]
+		ok(after != before, "%s (%s) done" % [before, s.t])
+		if after == before: break
+	print("INFO flags ", G.s.flags.keys(), " done ", G.s.done.size())
+	ok(G.s.done.has("main23"), "campaign can be finished")
+	ok("wing" in G.s.mounts, "dragon mount earned")
+	if G.ui.open_win: await shot("ending")
+func press(i: int) -> void:
+	var bs := G.ui.win.find_children("*", "Button", true, false)
+	if bs.size() > i: bs[i].pressed.emit()
+func t_save() -> void:
+	await start("Orc", "Hunter", 5)
+	var p := G.player
+	G.s.gold = 777
+	G.game.give(Items.gear(9, G.rng, 1.0))
+	var n: int = G.s.inv.size()
+	await go(find("town", 8).pos + Vector3(9, 0, 9))
+	var pos := p.global_position
+	ok(G.game.save("qatest"), "save written")
+	G.s.gold = 1
+	await G.game.load_game("qatest")
+	await wait(0.5)
+	ok(G.s.gold == 777 and G.s.inv.size() == n and G.s.race == "Orc", "save restored")
+	ok(G.player.global_position.distance_to(pos) < 3, "position restored %s" % G.player.global_position.distance_to(pos))
+	ok(not G.player.eq("weapon").is_empty(), "equipment restored")
+	G.s.allies.append(G.game._advent(5, G.rng))
+	G.game.spawn_ally(G.s.allies[0])
+	await wait(1.0)
+	await shot("ally")
+	G.ui.sleep()
+	press(2)
+	await wait(1.2)
+	ok(G.player != null and not G.ui.open_win, "sleep works")
+	G.s.mounts = ["bay", "wing"]
+	G.s.mount = "bay"
+	p = G.player
+	await go(find("town", 8).pos + Vector3(70, 0, 40))
+	p.ride()
+	Input.action_press("fwd")
+	var a := p.global_position
+	await wait(2.0)
+	print("INFO horse speed ", a.distance_to(p.global_position) / 2.0)
+	await shot("horse")
+	Input.action_release("fwd")
+	p.dismount()
+	G.s.mount = "wing"
+	p.ride()
+	await wait(0.3)
+	Input.action_press("jump")
+	await wait(3.0)
+	Input.action_release("jump")
+	Input.action_press("fwd")
+	Input.action_press("sprint")
+	await wait(3.0)
+	await shot("flight")
+	ok(p.fly and p.global_position.y > G.floor_y(p.global_position) + 10, "dragon flight")
+	Input.action_release("fwd")
+	Input.action_release("sprint")
+	for e in [".sav", ".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path("user://qatest" + e))
+func t_ui() -> void:
+	await start("Human", "Apprentice", 12)
+	G.s.perk = 4
+	G.s.stat = 3
+	G.s.gold = 5000
+	for i in 14: G.game.give(Items.gear(14, G.rng, 0.4), true)
+	for k in ["ore", "wood", "ingot", "steel", "leather", "crystal", "ruby", "petal", "glowcap", "meat", "salt"]: G.game.give(Items.stack(k, 6), true)
+	for i in 8: G.game.learn(Magic.random_spell(20, G.rng), true)
+	Quests.start(Quests.side(G.player.global_position, G.rng))
+	for t in ["inv", "magic", "skills", "map", "journal", "char"]:
+		if t == "inv": G.ui.sel = G.s.inv[6]
+		G.ui.open_tab(t)
+		await wait(0.35)
+		await shot("ui_" + t)
+	G.ui.close()
+	var p := Quests.city(3)
+	var m: Mob = G.game.person("merchant", 9, p, G.player.global_position)
+	G.game.add_child(m)
+	G.ui.talk(m)
+	await wait(0.3)
+	await shot("ui_talk")
+	G.ui.shop(m, "merchant")
+	await wait(0.3)
+	await shot("ui_shop")
+	G.ui.close()
+	for st in ["forge", "alchemy", "cook", "enchant"]:
+		G.ui.craft(st)
+		await wait(0.2)
+	G.ui.craft("forge", "weapon")
+	await wait(0.3)
+	await shot("ui_forge")
+	G.ui.close()
+	G.ui.board(p.id)
+	await wait(0.3)
+	await shot("ui_board")
+	G.ui.close()
+	G.ui.carriage()
+	await wait(0.2)
+	G.ui.horses()
+	await wait(0.2)
+	G.ui.settings(G.ui.pause_menu)
+	await wait(0.2)
+	G.ui.help(G.ui.pause_menu)
+	await wait(0.2)
+	G.ui.close()
+	var had: int = G.game.count("pick")
+	G.game.give(Items.stack("pick", 5))
+	ok(G.game.count("pick") == had + 5, "stackable pickups are kept")
+	G.ui.lockpick(2)
+	await wait(0.3)
+	await shot("ui_lock")
+	G.ui.close()
+	ok(not G.ui.open_win, "menus close")
+func t_regions() -> void:
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.ui.hud.visible = false
+	for r in 10:
+		G.s.time = [11.0, 9.0, 17.6, 15.0, 20.5, 10.0, 12.0, 18.0, 16.0, 13.0][r]
+		var c := find("castle" if r % 2 else "town", r)
+		if c.is_empty(): c = find("city", r)
+		if c.is_empty(): continue
+		await go(c.pos + Vector3(c.rad + 22, 0, 26), 0.95, 0.02)
+		await shot("reg%d" % r)
+func t_arms() -> void: # limbs at every extreme, close up
+	await start("Human", "Soldier", 10)
+	god_on()
+	G.s.time = 11.0
+	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 14), 0.0, 0.0)
+	for a in G.actors.duplicate():
+		if a is Mob: a.remove()
+	G.ui.hud.visible = false
+	G.player.visible = false
+	var o := G.player.global_position + Vector3(0, 0, -6)
+	o.y = G.floor_y(o)
+	cam_at(o + Vector3(0, 1.5, 4.2), o + Vector3(0, 1.05, 0))
+	var sets := [{"look": {}, "eq": {"chest": {"m": "Cloth"}, "legs": {"m": "Cloth"}}}, {"look": {"bulk": 1.35, "skin": Color(0.4, 0.5, 0.33)}, "eq": {"chest": {"m": "Leather"}, "legs": {"m": "Leather"}, "feet": {"m": "Leather"}, "hands": {"m": "Leather"}}}, {"look": {}, "eq": {"chest": {"m": "Steel"}, "legs": {"m": "Steel"}, "hands": {"m": "Steel"}, "feet": {"m": "Steel"}, "head": {"m": "Steel"}}}, {"look": {"fem": true, "bulk": 0.95, "style": 2}, "eq": {}}]
+	var n := 0
+	for act: String in ["", "over", "slash1", "roar", "cast", "drink", "off", "bash"]:
+		var rs := []
+		for i in 4:
+			var r := Rig.new()
+			G.game.add_child(r)
+			r.build(sets[i].look, sets[i].eq)
+			r.global_position = o + Vector3(-2.1 + i * 1.4, 0, 0)
+			r.rotation.y = PI + (0.0 if n % 2 == 0 else 0.9)
+			r.combat = act != ""
+			if act != "": r.play(act, 1.0)
+			for k in (13 if act != "" else 20): r.tick(0.035)
+			rs.append(r)
+		await wait(0.12)
+		await shot("arm%d" % n)
+		for r: Rig in rs: r.queue_free()
+		n += 1
+func t_fp() -> void:
+	await start("Human", "Soldier", 10)
+	god_on()
+	G.s.time = 11.0
+	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 25), 0.0, 0.0)
+	G.player.third = false
+	G.player.ready_t = 99
+	await wait(0.6)
+	await shot("fp0")
+	var i := 1
+	for a: String in ["slash1", "slash2", "over", "cast", "drink"]:
+		G.player._anim(a, 1.2)
+		await wait(0.55)
+		await shot("fp%d" % i)
+		await wait(0.8)
+		i += 1
+	Input.action_press("block")
+	await wait(0.5)
+	await shot("fp6")
+	Input.action_release("block")
+	G.game.give(Items.weapon("bow", "Steel"))
+	G.game.equip(G.s.inv[-1])
+	await wait(0.3)
+	G.player.draw = 0.7
+	await shot("fp7")
+func t_recover() -> void:
+	await start("Human", "Soldier", 5)
+	var p := G.player
+	await go(find("town", 3).pos + Vector3(60, 0, 40))
+	p.hp = 20
+	p.mp = 0
+	p.sp = 5
+	p.sip(0)
+	await wait(1.2)
+	ok(p.hp > 60 and G.s.flask[0] == 2, "ember flask heals (%d)" % p.hp)
+	p.sip(1)
+	await wait(1.2)
+	ok(p.mp > 30 and p.sp > 90 and G.s.flask[1] == 1, "star flask restores (%d, %d)" % [p.mp, p.sp])
+	p.hp = 30
+	var h := p.hp
+	G.game._gift(5)
+	await wait(2.5)
+	ok(p.hp > h + 5 or p.mp > 60, "wisps restore")
+	var pl := find("town", 3)
+	var f := {}
+	await go(G.game.gate(pl))
+	for id: int in G.world.sites:
+		for s: Dictionary in G.world.sites[id].spots:
+			if s.kind == "fire" and s.pos.distance_to(p.global_position) < 12: f = s
+	ok(not f.is_empty(), "a memory fire stands in town")
+	G.s.time = 12.0
+	await shot("fire0")
+	G.game.fight_t = 0
+	G.game.use(f)
+	await wait(0.4)
+	ok(p.hp == p.mhp and G.s.flask == G.s.flaskm, "resting restores everything")
+	await shot("fire1")
+	G.ui.close()
+	G.game.give(Items.stack("seed"))
+	G.ui.rest_menu()
+	press(0)
+	await wait(0.1)
+	ok(G.s.flaskm[0] == 4 and G.game.count("seed") == 0, "flask deepened")
+	G.ui.close()
+	await go(find("town", 3).pos + Vector3(300, 0, 0))
+	p.take(99999, "phys", null, {"nob": true})
+	await wait(2.0)
+	G.ui.close()
+	await G.game.revive()
+	await wait(0.3)
+	ok(G.player.global_position.distance_to(G.s.fire.pos) < 6, "wakes at the fire")
+	var y0 := G.player.global_position.y
+	for i in 2:
+		Input.action_press("jump")
+		await wait(0.05)
+		Input.action_release("jump")
+		await wait(0.08)
+	await wait(1.5)
+	ok(G.player.soar, "double space takes off")
+	G.player.land()
+	G.player.global_position.y = y0
+	var m := Mob.make("orc", 5, G.player.global_position + Vector3(1, 0, -7), {})
+	G.game.add_child(m)
+	G.player.yaw = 0.0
+	await wait(0.2)
+	G.player.lock = G.player._pick_lock()
+	ok(G.player.lock == m, "lock-on finds the orc")
+	await wait(0.5)
+	await shot("lock")
+	G.s.done["main0"] = 1
+	var sh := Saga.shrine(3)
+	await go(sh.pos + Vector3(0, 0, 9))
+	var c: Mob = null
+	for a in G.actors:
+		if a.has_meta("champ"): c = a
+	ok(c != null, "a champion guards the shrine")
+	if c:
+		god_on()
+		G.player.global_position = c.global_position + Vector3(0, 0.5, 9)
+		G.player.yaw = 0
+		await wait(1.5)
+		await shot("champ")
+		c.take(999999, "phys", G.player, {"nob": true})
+		await wait(0.3)
+		ok(G.s.flags.has("champ%d" % sh.id), "champion falls once")
+func eye(tag: String, p: Vector3, h: float, look: Vector3, tm := 11.0, wx := "clear") -> void:
+	G.player.visible = false
+	G.player.arms.visible = false
+	G.s.time = float(int(G.s.time / 24.0) * 24) + tm
+	G.world.weather = wx
+	G.world.w_t = 99
+	var o := p
+	o.y = G.world.height(p.x, p.z)
+	G.player.global_position = o + Vector3(0, h, 0)
+	await G.world.settle(o)
+	if wx != "clear":
+		for i in 40: G.world.sky_tick(1.0, G.player.global_position)
+	else:
+		G.world.cover = 0.18
+		G.world.fogx = 0.0
+		G.world.wet = 0.0
+		G.world.snowy = 0.0
+	look.y = G.world.height(look.x, look.z) + 3.0
+	cam_at(o + Vector3(0, h, 0), look)
+	await wait(0.9)
+	await shot(tag)
+func sweep_on() -> void:
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.player.third = true
+	G.ui.hud.visible = false
+func t_sweepa() -> void:
+	await sweep_on()
+	for r in 10:
+		var c := Quests.city(r)
+		if c.is_empty(): continue
+		await eye("a%d" % r, c.pos + Vector3(c.rad + 60, 0, c.rad * 0.6), 34.0, c.pos + Vector3(0, 4, 0), [10.0, 12.0, 9.0, 15.0, 17.2, 13.0, 11.0, 16.0, 14.0, 10.0][r])
+func t_sweepb() -> void:
+	await sweep_on()
+	var i := 0
+	for t: Array in [["town", 3, 11.0, "clear"], ["town", 8, 18.0, "clear"], ["town", 0, 14.0, "snow"], ["town", 1, 12.0, "rain"], ["town", 9, 22.5, "clear"], ["camp", 3, 20.0, "clear"], ["castle", 3, 12.0, "clear"], ["dungeon", 3, 13.0, "clear"], ["shrine", 1, 6.6, "clear"], ["giantcamp", -1, 15.0, "clear"], ["nest", -1, 12.0, "clear"], ["dungeon", 2, 12.0, "fog"]]:
+		var c := find(t[0], t[1])
+		if c.is_empty(): c = find(t[0])
+		var o: float = maxf(c.rad * 0.5, 12.0)
+		await eye("b%d" % i, G.game.gate(c) + Vector3(0, 0, 3), 2.2, c.pos + Vector3(0, 2.0, 0), t[2], t[3])
+		i += 1
+func t_sweepc() -> void:
+	await sweep_on()
+	var i := 0
+	for b: String in ["varkhul", "webs", "drowned", "azareth", "colossus", "hollowking", "nythrax"]:
+		var c := Quests.arena(b)
+		await eye("c%d" % i, c.pos + Vector3(4, 0, 24), 4.0, c.pos + Vector3(0, 3.5, -8), 13.0)
+		i += 1
+	for q: Vector3 in [Vector3(0, 0, 0), Vector3(-1500, 0, 900), Vector3(1700, 0, 1300)]:
+		await eye("c%d" % i, q, 140.0, q + Vector3(700, 0, -700), 12.0)
+		i += 1
+func t_walk() -> void: # indoor places as the player sees them
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.ui.hud.visible = false
+	var i := 0
+	for sb in ["cave", "crypt", "ice", "mine", "ruin", "lava", "temple"]:
+		var d := find("dungeon", -1, sb)
+		if d.is_empty(): continue
+		await G.game.enter({"itype": sb, "key": "p%d_d" % d.id, "name": d.name, "lv": d.lv, "out": d.pos, "yaw": 0.0, "region": d.region, "place": d.id})
+		await wait(0.5)
+		await shot("w%d" % i)
+		var q: Rect2i = G.inside.rooms[-1]
+		G.player.global_position = G.inside.rc(q) + Vector3(0, 0.2, q.size.y * 2 - 1.5)
+		G.player.yaw = 0
+		await wait(0.7)
+		await shot("x%d" % i)
+		G.game.leave()
+		await wait(0.2)
+		while G.game.loading: await wait(0.1)
+		i += 1
+func t_pose() -> void:
+	await start("Human", "Soldier", 20)
+	god_on()
+	var d := find("dungeon", -1, "crypt")
+	await G.game.enter({"itype": "crypt", "key": "p%d_d" % d.id, "name": d.name, "lv": d.lv, "out": d.pos, "yaw": 0.0, "region": d.region, "place": d.id})
+	for i in 4:
+		await wait(0.5)
+		var r := G.player.rig
+		print("INFO act=", r.act, " t=", r.act_t, " air=", r.air, " swim=", r.swim, " block=", r.block, " combat=", r.combat, " w=", r.wtype, " draw=", r.draw, " floor=", G.player.is_on_floor(), " y=", G.player.global_position.y, " speed=", r.speed, " dead=", r.dead, " lua=", r.sk.get_bone_pose_rotation(r.sk.find_bone("lua")).get_euler() * 57.3)
+func meas(tag: String) -> void: # steady speed, vsync off
+	await wait(2.5)
+	var a := Engine.get_frames_drawn()
+	var t0 := Time.get_ticks_usec()
+	var worst := 0.0
+	var l := t0
+	while Time.get_ticks_usec() - t0 < 4000000:
+		await get_tree().process_frame
+		var n := Time.get_ticks_usec()
+		worst = maxf(worst, (n - l) / 1000.0)
+		l = n
+	print("INFO window ", get_viewport().get_texture().get_size())
+	print("INFO ", tag, " avg fps ", snappedf((Engine.get_frames_drawn() - a) * 1e6 / (Time.get_ticks_usec() - t0), 0.1), " worst frame ms ", snappedf(worst, 0.1), " cpu ms ", snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000, 0.1), "/", snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, 0.1), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+func t_perf() -> void:
+	await start("Human", "Soldier", 20)
+	god_on()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	G.s.time = 11.0
+	for t: Array in [["town", 3], ["city", 8], ["town", 1], ["dungeon", 2]]:
+		var c := find(t[0], t[1])
+		await go(G.game.gate(c) + Vector3(0, 0, 4))
+		await meas("%s %d" % t)
+	for sb: String in ["crypt", "cave"]:
+		var d := find("dungeon", -1, sb)
+		await G.game.enter({"itype": sb, "key": "p%d_d" % d.id, "name": d.name, "lv": d.lv, "out": d.pos, "yaw": 0.0, "region": d.region, "place": d.id})
+		await meas(sb)
+		G.game.leave()
+		await wait(0.2)
+		while G.game.loading: await wait(0.1)
+func key(k: int, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k as Key
+	e.keycode = k as Key
+	e.pressed = down
+	Input.parse_input_event(e)
+func tap(k: int) -> void:
+	key(k, true)
+	await wait(0.07)
+	key(k, false)
+func click(b: int, t := 0.07) -> void:
+	for d in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = b as MouseButton
+		e.pressed = d
+		e.position = Vector2(640, 360)
+		Input.parse_input_event(e)
+		if d: await wait(t)
+func t_play() -> void: # a fresh level 1 game played only with key presses and clicks
+	await G.game.new_game({"name": "Tester", "race": "Human", "bg": "Soldier"})
+	var t0 := Time.get_ticks_msec()
+	var deaths := 0
+	var told := 0
+	var low := 1.0
+	var w := false
+	var n := 0
+	while Time.get_ticks_msec() - t0 < 150000:
+		await wait(0.05)
+		var p := G.player
+		if p.dead:
+			deaths += 1
+			break
+		low = minf(low, p.hp / p.mhp)
+		if G.ui.open_win:
+			if w:
+				key(KEY_W, false)
+				w = false
+			await shot("play_win%d" % n)
+			n += 1
+			if n > 40: break
+			await tap(KEY_1)
+			await wait(0.3)
+			continue
+		if G.s.done.has("main0"): break
+		var foe: Mob = null
+		for a in G.actors:
+			if a is Mob and not a.dead and ((a.foe == p and not a.fled and a.global_position.distance_to(p.global_position) < 12) or (a.team == "bandit" and G.s.q.has("main0") and G.s.q.main0.st == 0)) and (foe == null or a.global_position.distance_to(p.global_position) < foe.global_position.distance_to(p.global_position)): foe = a
+		var q: Dictionary = {}
+		for x: Dictionary in G.s.q.values():
+			if x.main: q = x
+		var goal := foe.global_position if foe else Quests.at(Quests.cur(q))
+		if foe == null:
+			for a in G.actors:
+				if a is Mob and a.npc.get("role", "") == Quests.cur(q).get("who", "-"): goal = a.global_position
+		var v := goal - p.global_position
+		p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.4)
+		var far := Vector2(v.x, v.z).length() > (2.0 if foe else 1.8)
+		if Time.get_ticks_msec() - t0 > 35000 and Time.get_ticks_msec() > told:
+			told = Time.get_ticks_msec() + 3000
+			print("INFO stuck: st ", G.s.q.main0.st if G.s.q.has("main0") else -1, " me ", p.global_position, " vel ", p.velocity, " hp ", p.hp, " goal ", goal, " far ", far, " w ", w, " foe ", [foe.nm, foe.hp, foe.global_position, foe.foe == p, foe.safe] if foe else [], " focus ", G.game.find_focus().get("label", "none"), " cnt ", G.s.q.main0.cnt if G.s.q.has("main0") else -1)
+			for a in G.actors:
+				if a is Mob and a.global_position.distance_to(p.global_position) < 25: print("INFO   near ", a.nm, " team ", a.team, " hp ", a.hp, " at ", a.global_position, " foe ", a.foe.nm if is_instance_valid(a.foe) else "-", " dead ", a.dead)
+			if told - t0 < 45000: await shot("stuck%d" % OS.get_process_id())
+		if far != w:
+			key(KEY_W, far)
+			w = far
+		if p.hp < p.mhp * 0.4 and G.s.flask[0] > 0: await tap(KEY_X)
+		if foe and not far: await click(MOUSE_BUTTON_LEFT)
+		elif not foe and not far: await tap(KEY_E)
+	if w: key(KEY_W, false)
+	await shot("play_end")
+	print("INFO seconds ", (Time.get_ticks_msec() - t0) / 1000, " deaths ", deaths, " lowest health ", snappedf(low, 0.01), " quests ", G.s.q.keys(), " done ", G.s.done.keys(), " flask ", G.s.flask)
+	for x: Dictionary in G.s.q.values(): print("INFO ", x.id, " stage ", x.st, " ", Quests.cur(x))
+	ok(G.s.done.has("main0"), "first quest finished by keyboard and mouse")
+func t_raid() -> void:
+	await G.game.new_game({"name": "Tester", "race": "Human", "bg": "Soldier"})
+	for i in 9:
+		await wait(3.0)
+		if G.ui.open_win: G.ui.close()
+		print("INFO t=", i * 3, " kills ", G.s.q.main0.get("c", G.s.q.main0))
+		for a in G.actors:
+			if a is Mob: print("INFO   ", a.d.n, " team ", a.team, " hp ", a.hp, " dead ", a.dead, " foe ", a.foe, " at ", a.global_position.distance_to(G.player.global_position))
+func t_maera() -> void: # just the talk after the raiders
+	await G.game.new_game({"name": "Tester", "race": "Human", "bg": "Soldier"})
+	await wait(1.0)
+	while G.ui.open_win:
+		await tap(KEY_1)
+		await wait(0.3)
+	for a in G.actors.duplicate():
+		if a is Mob and a.team == "bandit": a.take(9999, "phys", G.player, {"nob": true})
+	await wait(1.0)
+	var m: Mob = null
+	for a in G.actors:
+		if a is Mob and a.npc.get("role", "") == "survivor": m = a
+	print("INFO survivor ", m, " stage ", G.s.q.main0.st)
+	for i in 60:
+		var p := G.player
+		var v := m.global_position - p.global_position
+		p.yaw = atan2(-v.x, -v.z)
+		var far := Vector2(v.x, v.z).length() > 1.8
+		key(KEY_W, far)
+		await wait(0.2)
+		if i % 6 == 0: print("INFO d=", v.length(), " pos ", p.global_position, " maera ", m.global_position, " home ", m.home, " foe ", m.foe, " focus ", G.game.find_focus().get("kind", "none"))
+		if not far:
+			await tap(KEY_E)
+			await wait(0.4)
+			if G.ui.open_win:
+				print("INFO window opened")
+				await shot("maera")
+				for k in 14:
+					await tap(KEY_1)
+					await wait(0.25)
+				break
+	key(KEY_W, false)
+	await wait(0.5)
+	ok(G.s.done.has("main0"), "first quest finished by talking")
+	print("INFO ", G.s.q.keys())
+func look_at_spot(s: Dictionary) -> Dictionary: # stand in front of it on foot, look, and ask what E would do
+	var p := G.player
+	var best := {}
+	for i in 8:
+		var o := Vector3(cos(i * TAU / 8), 0, sin(i * TAU / 8)) * 1.8
+		p.global_position = Vector3(s.pos.x + o.x, G.floor_y(s.pos + o) + 0.05, s.pos.z + o.z)
+		p.velocity = Vector3.ZERO
+		var v: Vector3 = s.pos - (p.global_position + Vector3(0, p.tall * 0.9, 0))
+		p.yaw = atan2(-v.x, -v.z)
+		p.pitch = atan2(v.y, Vector2(v.x, v.z).length())
+		await get_tree().process_frame
+		await get_tree().process_frame
+		best = G.game.find_focus()
+		if best.get("kind", "") == s.kind: break
+	return best
+func t_use() -> void:
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 11.0
+	G.player.third = false
+	var tot := {}
+	var good := {}
+	for pl: Array in [["town", 3], ["city", 3], ["ruin", -1], ["shrine", 3], ["castle", 3], ["dungeon", 3], ["camp", 3]]:
+		var c := find(pl[0], pl[1])
+		if c.is_empty(): c = find(pl[0])
+		if c.is_empty(): continue
+		await go(G.game.gate(c))
+		var seen := {}
+		for id: int in G.world.sites:
+			if not G.world.sites[id].live: continue
+			for s: Dictionary in G.world.sites[id].spots.duplicate():
+				if seen.get(s.kind, 0) >= 3: continue
+				seen[s.kind] = seen.get(s.kind, 0) + 1
+				tot[s.kind] = tot.get(s.kind, 0) + 1
+				var f := await look_at_spot(s)
+				if f.get("kind", "") == s.kind: good[s.kind] = good.get(s.kind, 0) + 1
+	var d := find("dungeon", -1, "crypt")
+	await G.game.enter({"itype": "crypt", "key": "p%d_d" % d.id, "name": d.name, "lv": d.lv, "out": d.pos, "yaw": 0.0, "region": d.region, "place": d.id})
+	for s: Dictionary in G.inside.spots.duplicate():
+		var k: String = s.kind
+		tot["in " + k] = tot.get("in " + k, 0) + 1
+		var f := await look_at_spot(s)
+		if f.get("kind", "") == k: good["in " + k] = good.get("in " + k, 0) + 1
+	for k: String in tot: ok(good.get(k, 0) >= ceili(tot[k] * 0.6), "%s can be used (%d of %d)" % [k, good.get(k, 0), tot[k]])
+func t_leaders() -> void: # every lair, camp and cave must hold a leader, or its quest could never end
+	await start("Human", "Soldier", 12)
+	god_on()
+	var kinds := {}
+	for p: Dictionary in G.world.places:
+		if p.type != "dungeon" or kinds.has(p.sub): continue
+		kinds[p.sub] = 1
+		await G.game.enter({"itype": p.sub, "key": "p%d_d" % p.id, "name": p.name, "lv": p.lv, "out": p.pos, "yaw": 0.0, "region": p.region, "place": p.id})
+		G.s.q["t"] = {"id": "t", "n": "Test", "d": "", "main": false, "st": 0, "cnt": 0, "stages": [{"t": "clear", "place": p.id, "txt": "x"}], "gold": 1, "xp": 1}
+		G.s.done.erase("t")
+		var c := G.inside.actors.filter(func(m: Mob) -> bool: return m.chief)
+		var who := ""
+		for m: Mob in c:
+			who = m.nm
+			m.take(999999, "phys", G.player, {"nob": true})
+		await wait(0.2)
+		ok(G.s.done.has("t"), "%s has a leader (%s) and its quest ends" % [p.sub, who])
+		G.game.leave()
+		await until_free()
+	kinds.clear()
+	for p: Dictionary in G.world.places:
+		if p.type != "camp" or kinds.has(p.region) or kinds.size() > 5: continue
+		kinds[p.region] = 1
+		await go(p.pos + Vector3(p.rad + 12, 0, 0))
+		var c := G.actors.filter(func(m: Actor) -> bool: return m is Mob and m.chief and m.get_meta("site", -1) == p.id)
+		ok(c.size() > 0, "camp in region %d has a leader" % p.region)
+func until_free() -> void:
+	await wait(0.1)
+	while G.game.loading: await wait(0.1)
+func t_shots() -> void: # the title pictures, one after the other
+	for i in G.game.shots.size():
+		G.game._shot(i)
+		G.ui.shade.color.a = 0.0
+		await G.world.settle(G.world.get_viewport().get_camera_3d().global_position)
+		G.game._shot(i)
+		G.game.shot_t = 2.0
+		await wait(2.5)
+		await shot("title%d" % i)
+	G.ui.create()
+	await wait(1.0)
+	await shot("create")
+func t_look() -> void: # every new window in its solid form
+	await start("Human", "Soldier", 12)
+	G.s.gold = 5000
+	for i in 10: G.game.give(Items.gear(14, G.rng, 0.4), true)
+	for k in ["hp2", "mp1", "bread", "apple", "cheese", "fish", "ore", "ingot", "leather", "crystal", "ruby", "petal", "glowcap", "meat", "salt", "skull", "crownb", "idol", "gear", "wood", "tmap", "scroll"]: G.game.give(Items.stack(k, 6), true)
+	for i in 3: G.game.learn(Magic.random_spell(20, G.rng), true)
+	G.ui.pause_menu()
+	await wait(1.2)
+	await shot("lk_pause")
+	G.ui.close()
+	await wait(0.3)
+	await shot("lk_hud")
+	G.ui.sel = G.s.inv[3]
+	G.ui.open_tab("inv")
+	await wait(1.2)
+	await shot("lk_inv")
+	G.ui.open_tab("map")
+	await wait(2.5)
+	await shot("lk_map1")
+	G.ui.map_z = 0.09
+	await wait(1.0)
+	await shot("lk_map2")
+	G.ui.map_z = 0.8
+	await wait(1.0)
+	await shot("lk_map3")
+	for t in ["journal", "skills", "magic", "char"]:
+		G.ui.open_tab(t)
+		await wait(0.6)
+		await shot("lk_" + t)
+	G.ui.close()
+	var p := Quests.city(3)
+	var m: Mob = G.game.person("merchant", 9, p, G.player.global_position)
+	G.game.add_child(m)
+	G.ui.talk(m)
+	await wait(1.0)
+	await shot("lk_talk")
+	G.ui.shop(m, "merchant")
+	await wait(1.0)
+	await shot("lk_shop")
+	G.ui.close()
+	G.ui.board(p.id)
+	await wait(1.0)
+	await shot("lk_board")
+	G.ui.close()
+func tapa(a: String, t := 0.05) -> void:
+	Input.action_press(a)
+	await wait(t)
+	Input.action_release(a)
+	await wait(0.06)
+func t_fly() -> void: # Space twice, the wheel, and 1,000 miles an hour across the whole realm
+	await start("Human", "Soldier", 12)
+	G.game.god = true
+	var p := G.player
+	await wait(1)
+	await tapa("jump")
+	await tapa("jump")
+	ok(p.soar, "Space twice takes off")
+	var y0 := p.global_position.y
+	for i in 12:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_WHEEL_UP
+		e.pressed = true
+		p._unhandled_input(e)
+	await wait(3)
+	ok(p.global_position.y > y0 + 25, "wheel up climbs (%.0f m)" % (p.global_position.y - y0))
+	await shot("fly_hang")
+	var y1 := p.global_position.y
+	for i in 5:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		e.pressed = true
+		p._unhandled_input(e)
+	await wait(2)
+	ok(p.global_position.y < y1 - 10, "wheel down sinks")
+	p.soar_y = G.floor_y(p.global_position) + 130
+	p.yaw = PI / 2 if p.global_position.x > 0 else -PI / 2
+	Input.action_press("fwd")
+	await wait(2)
+	await shot("fly_slow")
+	Input.action_press("sprint")
+	var top := 0.0
+	var worst := 0.0
+	var tm := Time.get_ticks_msec()
+	var a := p.global_position
+	while Time.get_ticks_msec() - tm < 12000:
+		var f := Time.get_ticks_usec()
+		await get_tree().process_frame
+		worst = maxf(worst, (Time.get_ticks_usec() - f) / 1000.0)
+		top = maxf(top, p.hsp())
+		if Time.get_ticks_msec() - tm > 6000 and a != Vector3.ZERO:
+			a = Vector3.ZERO
+			await shot("fly_fast")
+	ok(top > 425, "top speed %.0f m/s, %.0f miles an hour" % [top, top * 2.237])
+	print("INFO worst frame while flying: %.0f ms, fps %d" % [worst, Engine.get_frames_per_second()])
+	Input.action_release("fwd")
+	Input.action_release("sprint")
+	await wait(2.5)
+	ok(p.soar and not p.dead, "still flying, unharmed")
+	await tapa("jump")
+	await tapa("jump")
+	ok(not p.soar, "Space twice lets go")
+	var hp := p.hp
+	await wait(9)
+	ok(p.hp >= hp - 1 and not p.dead and p.global_position.y < G.floor_y(p.global_position) + 3 or p.swim, "comes down without harm")
+	await shot("fly_down")
+func t_water() -> void: # streams, rapids, lake and sea, by day
+	await start("Human", "Soldier", 12)
+	G.game.god = true
+	G.s.time = 11.0
+	G.world.w_t = 99
+	var W := G.world
+	var picks: Array = []
+	for ri in [0, 5, 6]:
+		var r: Array = W.data.rivers[ri]
+		var best := 0
+		var bv := -1.0
+		for i in range(30, r.size() / 4 - 30):
+			var s := absf(r[i * 4 + 1] - r[i * 4 + 5])
+			var v := s if ri == 0 else 1.0 - s
+			if v > bv and r[i * 4 + 1] > 2:
+				bv = v
+				best = i
+		picks.append([r, best])
+	for k in picks.size():
+		var r: Array = picks[k][0]
+		var i: int = picks[k][1]
+		var a := Vector3(r[i * 4], r[i * 4 + 1], r[i * 4 + 2])
+		var b := Vector3(r[(i + 12) * 4], r[(i + 12) * 4 + 1], r[(i + 12) * 4 + 2])
+		var d := (b - a) * Vector3(1, 0, 1)
+		d = d.normalized()
+		await go(b + d * 9, atan2(d.x, d.z))
+		G.player.set_physics_process(false)
+		G.player.visible = false
+		var c := Camera3D.new()
+		G.game.add_child(c)
+		c.far = 6000
+		c.global_position = b + d * 7 + Vector3(-d.z, 0, d.x) * 3 + Vector3(0, 3.2, 0)
+		c.global_position.y = maxf(c.global_position.y, W.height(c.global_position.x, c.global_position.z) + 1.4)
+		c.look_at(a + Vector3(0, 0.3, 0))
+		c.current = true
+		await wait(1.5)
+		await shot("water_%da" % k)
+		await wait(0.5)
+		await shot("water_%db" % k)
+		c.queue_free()
+		G.player.cam.make_current()
+		G.player.set_physics_process(true)
+	print("INFO fps by a stream %d" % Engine.get_frames_per_second())
+	G.player.visible = true
+	# a shore: walk from a coastal town toward the sea
+	var t := find("town", 5)
+	var best := Vector3.INF
+	for i in 9000:
+		var q: Vector3 = t.pos + Vector3(cos(i * 0.1), 0, sin(i * 0.1)) * (30 + i * 0.15)
+		var h := W.height(q.x, q.z)
+		if h > 0.5 and h < 1.8 and W.height(q.x + cos(i * 0.1) * 24, q.z + sin(i * 0.1) * 24) < -0.8:
+			best = q
+			G.player.yaw = atan2(-cos(i * 0.1), -sin(i * 0.1))
+			break
+	var y := G.player.yaw
+	var sea := Vector2.ZERO
+	for i in 32000: # a beach: low land with open water in front of it
+		var q := Vector2(-3600 + (i % 180) * 40, -3500 + (i / 180) * 40)
+		if W.height(q.x, q.y) > 0.6 and W.height(q.x, q.y) < 2.5:
+			for j in 8:
+				var d := Vector2(cos(j * PI / 4), sin(j * PI / 4))
+				if sea == Vector2.ZERO and W.height(q.x + d.x * 25, q.y + d.y * 25) < -0.8 and W.height(q.x + d.x * 160, q.y + d.y * 160) < -2:
+					sea = q
+					y = atan2(-d.x, -d.y)
+	await go(Vector3(sea.x, 0, sea.y), y, -0.12)
+	await wait(1)
+	await shot("water_sea")
+	G.s.time = 17.4
+	await wait(1)
+	await shot("water_sunset")
+	print("INFO fps by the sea %d" % Engine.get_frames_per_second())
+func t_talesa() -> void: await tales(0)
+func t_talesb() -> void: await tales(1)
+func tales(half: int) -> void: # every hand-written side story, from the first word to the reward
+	await start("Human", "Soldier", 25)
+	god_on()
+	var g := G.game
+	Tales.setup()
+	ok(Tales.all > 125, "%d side stories" % Tales.all)
+	var ids := {}
+	var n := 0
+	for p: int in Tales.by:
+		if p % 2 != half: continue
+		var pl: Dictionary = G.world.places[p]
+		for t: Dictionary in Tales.by[p]:
+			n += 1
+			ok(not ids.has(t.id), t.id + " has its own name")
+			ids[t.id] = 1
+			var i: int = Tales.POST[pl.type].get(t.who, 0) + t.j
+			if p == 6 and t.who == "citizen": i = 4
+			var folk: Mob = g.person(t.who, p * 1000 + i, pl, G.player.global_position + Vector3(0, 0, -2))
+			g.add_child(folk)
+			if Tales.offer(folk.npc).get("id", "") != t.id:
+				ok(false, t.id + " is offered")
+				folk.remove()
+				continue
+			var q: Dictionary = Tales.build(t, folk.npc.id)
+			if n % 9 == 0: # some through the real windows
+				G.ui.talk(folk)
+				for k in 8:
+					if G.s.q.has(t.id) or not G.ui.open_win: break
+					press(0)
+					await wait(0.02)
+				ok(G.s.q.has(t.id), t.id + " can be accepted")
+			if not G.s.q.has(t.id): Quests.start(q)
+			q = G.s.q[t.id]
+			var guard := 0
+			while G.s.q.has(t.id) and guard < 9:
+				guard += 1
+				var s := Quests.cur(q)
+				var was: int = q.st
+				if "{" in s.txt or "{" in str(s.get("say", "")): ok(false, t.id + " has a gap in its text")
+				match s.t:
+					"kill", "fetch":
+						for k in s.n:
+							var m := Mob.make(s.mob if s.t == "kill" else s.mobs[0], 1, G.player.global_position + Vector3(0, 0, -4), {})
+							g.add_child(m)
+							m.take(99999, "phys", G.player, {"nob": true})
+					"clear":
+						G.player.global_position = Quests.at(s)
+						var m := Mob.make("banchief", 1, Quests.at(s), {})
+						g.add_child(m)
+						m.take(99999, "phys", G.player, {"nob": true})
+					"have":
+						g.give(Items.stack(s.item, s.n), true)
+						Quests.on("have", 0)
+					"place":
+						G.player.global_position = g.altar_pos(s)
+						g.use({"kind": "qplace", "q": q.id})
+					"guard":
+						G.player.global_position = g.altar_pos(s)
+						g.guards(q, s)
+						for a in G.actors.duplicate():
+							if a is Mob and a.get_meta("quest", "") == q.id: a.take(99999, "phys", G.player, {"nob": true})
+					"talk":
+						for k: String in s.get("take", {}):
+							if g.count(k) < s.take[k]: ok(false, "%s still has %s" % [t.id, k])
+						var o: Mob = folk if s.has("npc") else g.person(s.who, int(s.place) * 1000 + 5, G.world.places[int(s.place)], G.player.global_position)
+						if o != folk: g.add_child(o)
+						if Quests.talk_stage(o.npc).get("id", "") != t.id: ok(false, "%s: %s can hear it" % [t.id, s.who])
+						G.ui.talk(o)
+						for k in 10:
+							if not G.ui.open_win: break
+							press(0)
+							await wait(0.02)
+						if o != folk: o.remove()
+				await wait(0.03)
+				if G.s.q.has(t.id) and q.st == was:
+					ok(false, "%s stage %d (%s) can be done" % [t.id, was, s.t])
+					G.s.q.erase(t.id)
+			ok(G.s.done.has(t.id), t.id + " finished")
+			for a in G.actors.duplicate():
+				if a is Mob and a.dead: a.remove()
+			if is_instance_valid(folk): folk.remove()
+	print("INFO stories walked ", n)
+func t_sea() -> void:
+	await start("Human", "Soldier", 12)
+	G.s.time = 11.0
+	G.world.w_t = 99
+	var W := G.world
+	for i in 32000:
+		var q := Vector2(3600 - (i % 180) * 40, -3500 + (i / 180) * 40)
+		if W.height(q.x, q.y) > 0.8 and W.height(q.x, q.y) < 1.8 and W.height(q.x + 25, q.y) < -0.8 and W.height(q.x + 160, q.y) < -2:
+			await go(Vector3(q.x, 0, q.y), -PI / 2, -0.16)
+			break
+	await shot("sea_a")
+	var p := G.player
+	await go(p.global_position + Vector3(24, 0, 0), -PI / 2, -0.12)
+	p.global_position.y = -1.3
+	await wait(1.5)
+	print("INFO bed ", W.height(p.global_position.x, p.global_position.z), " me ", p.global_position.y, " cam ", p.cam.global_position.y, " swim ", p.swim)
+	await shot("sea_b")
+	p.global_position.y = -6
+	await wait(0.4)
+	await shot("sea_u")
+	p.global_position.y = -1.3
+	await wait(1)
+	G.s.time = 17.6
+	await wait(1)
+	await shot("sea_c")
+func t_voice() -> void: # people speak, each in their own way, with moving mouths
+	await start("Human", "Soldier", 5)
+	god_on()
+	G.s.time = 11.0
+	var g := G.game
+	var pl := find("town", 3)
+	await go(pl.pos + Vector3(4, 0, 6))
+	var tones := {}
+	var n := 0
+	for i in 60:
+		var m: Mob = g.person(G.pick(["citizen", "farmer", "guard", "merchant"]), 11000 + i, pl, G.player.global_position)
+		g.add_child(m)
+		tones[str(Voice.tone(m))] = 1
+		n += 1
+		m.free()
+	ok(tones.size() == n, "%d people, %d different voices" % [n, tones.size()])
+	var slow := 0
+	var roles := ["innkeeper", "ruler", "survivor", "smith", "priest", "citizen"]
+	for i in roles.size():
+		var p := G.player
+		var f := Basis(Vector3.UP, p.yaw) * Vector3(0, 0, -2.0)
+		var m: Mob = g.person(roles[i], 500 + i * 7, pl, p.global_position + f, {"fix": true})
+		g.add_child(m)
+		await wait(0.2)
+		m.rotation.y = p.yaw + PI
+		G.ui.talk(m)
+		var t := 0
+		while not G.voice.busy() and t < 60:
+			t += 1
+			await wait(0.05)
+		ok(G.voice.busy(), "%s speaks after %d ms" % [roles[i], G.voice.t0])
+		slow = maxi(slow, G.voice.t0)
+		var top := 0.0
+		var low := 1.0
+		for k in 30:
+			await wait(0.03)
+			top = maxf(top, m.rig.mouth)
+			low = minf(low, m.rig.mouth)
+			if i < 3 and top == m.rig.mouth and top > 0.75 and k > 6:
+				await shot("voice_%d" % i)
+				break
+		ok(top > 0.3, "%s moves the mouth (%.2f to %.2f)" % [roles[i], low, top])
+		G.ui.close()
+		await wait(0.05)
+		ok(not G.voice.busy() and m.rig.mouth == 0.0, roles[i] + " stops when you leave")
+		m.remove()
+	print("INFO slowest first word ", slow, " ms")
+	var m2: Mob = g.person("citizen", 77, pl, G.player.global_position + Vector3(0, 0, -4))
+	g.add_child(m2)
+	G.voice.hush()
+	G.ui.bark(m2, "Good roads to you.")
+	await wait(0.5)
+	ok(G.voice.t0 > 0 and G.voice.who == m2, "a passer-by speaks")
+func t_world0() -> void: await tour(0)
+func t_world1() -> void: await tour(1)
+func t_world2() -> void: await tour(2)
+func t_world3() -> void: await tour(3)
+func tour(part: int) -> void: # every place in the realm, one after the other
+	await start("Human", "Soldier", 25)
+	god_on()
+	G.s.done["main0"] = 1
+	G.s.time = 11.0
+	G.world.w_t = 9999
+	G.ui.hud.visible = false
+	var W := G.world
+	var n := 0
+	var bad := 0
+	var doors := 0
+	var folk := 0
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.32
+	cap.height = 1.5
+	for p: Dictionary in W.places:
+		if (p.id not in [23, 95, 49, 193, 253, 289, 14, 18, 20, 172] if part == 4 else p.id % 4 != part) or p.sub == "under": continue
+		n += 1
+		var g: Vector3 = G.game.gate(p) if p.type in ["city", "town", "castle"] else p.pos + Vector3(0, 0, minf(p.rad * 0.7, 26))
+		g.y = W.height(g.x, g.z) + 0.3
+		G.player.global_position = g
+		G.player.velocity = Vector3.ZERO
+		var d: Vector3 = p.pos - g
+		G.player.yaw = atan2(-d.x, -d.z)
+		G.player.pitch = -0.1
+		await W.settle(g)
+		await wait(0.45)
+		for k in 40: # a slow computer may need a moment longer
+			if W.sites.has(p.id): break
+			await wait(0.1)
+			if k == 39: print("INFO waited in vain at ", p.id, " me ", G.player.global_position, " place ", p.pos, " loading ", G.game.loading)
+		var nm := "%s %s (%d, %s)" % [p.type, p.name, p.id, G.REG[p.region]]
+		var why := ""
+		var st: Site = W.sites.get(p.id)
+		if st == null: why += " not built;"
+		var me := G.player.global_position
+		if me.y < W.height(me.x, me.z) - 0.8: why += " fell under the ground;"
+		if me.distance_to(g) > 12: why += " thrown %d m away;" % me.distance_to(g)
+		if W.water_y(p.pos) > p.pos.y + 0.4 and p.region != 5: why += " centre under water;"
+		if st:
+			var sp := G.player.get_world_3d().direct_space_state
+			for h: Dictionary in st.homes:
+				doors += 1
+				var q := PhysicsShapeQueryParameters3D.new()
+				q.shape = cap
+				q.collision_mask = 1
+				q.transform.origin = Vector3(h.out.x, G.floor_y(h.out) + 1.15, h.out.z)
+				if not sp.intersect_shape(q, 1).is_empty(): why += " door of %s blocked;" % h.name
+				if absf(h.out.y - G.floor_y(h.out)) > 1.6: why += " door of %s %.1f m off the ground;" % [h.name, h.out.y - G.floor_y(h.out)]
+				if W.water_y(h.out) > h.out.y + 0.2: why += " door of %s under water;" % h.name
+			for a: Variant in st.actors:
+				if not is_instance_valid(a) or a.dead or a.gone or a.d.has("fly"): continue
+				folk += 1
+				var f := G.floor_y(a.global_position)
+				if a.global_position.y < f - 1.0: why += " %s under the ground;" % a.nm
+				elif a.global_position.y > f + 7.0: why += " %s %.0f m in the air;" % [a.nm, a.global_position.y - f]
+			if p.type in ["city", "town"] and st.actors.size() < 5: why += " only %d people;" % st.actors.size()
+			if p.type in ["camp", "giantcamp", "nest"] and st.actors.is_empty(): why += " nobody there;"
+		if why != "":
+			bad += 1
+			print("FAIL ", nm, ":", why.left(260))
+			fails += 1
+		if n % 7 == 0: await shot("wt%d_%d" % [part, n / 7])
+	print("INFO places ", n, " doors ", doors, " people and beasts ", folk, " with problems ", bad)
+func t_world4() -> void: await tour(4)
+func t_remenu() -> void: # in and out of a game, again and again
+	for i in 14:
+		await G.game.new_game({"name": "Again", "race": "Human", "bg": "Soldier"})
+		await wait(0.3 + 0.1 * (i % 5))
+		G.game.to_menu()
+		await wait(0.1 + 0.25 * (i % 4))
+		print("INFO round ", i)
+	ok(true, "fourteen times back to the menu")

@@ -1,0 +1,344 @@
+class_name Stage extends SubViewportContainer
+# The solid world behind the menus: carved boards, hanging signs, torches and turning items.
+# 100 pixels = 1 unit. Whatever lies at depth 0 stays exactly under its button however the camera sways.
+const D := 13.0
+var vp := SubViewport.new()
+var cam := Camera3D.new()
+var sun := DirectionalLight3D.new()
+var fires: Array = []  # [light, base energy]
+var board := Node3D.new()
+var board_key := ""
+var pics: Array = []  # {c: Control, n: Node3D, m: MeshInstance3D, side, sz, spin, clip}
+var signs: Array = []  # {b: Button, n: Node3D, t: MeshInstance3D, s: String, v}
+var rig: Rig = null
+var rig_c: Control = null
+var sway := Vector2.ZERO
+var t := 0.0
+var rise := 1.0
+var still := false  # hotbar: no swaying
+static var letters := {}
+static var fmat := {}
+func _init() -> void:
+	stretch = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(vp)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.positional_shadow_atlas_size = 1024
+	vp.gui_disable_input = true
+	var en := Environment.new()
+	en.background_mode = Environment.BG_COLOR
+	en.background_color = Color(0, 0, 0, 0)
+	en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	en.ambient_light_color = Color(0.72, 0.68, 0.7)
+	en.ambient_light_energy = 0.75
+	en.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	cam.environment = en
+	cam.current = true
+	vp.add_child(cam)
+	sun.rotation_degrees = Vector3(-38, 28, 0)
+	sun.light_color = Color(1, 0.9, 0.76)
+	sun.light_energy = 1.5
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 40
+	vp.add_child(sun)
+	vp.add_child(board)
+func at(p: Vector2, z := 0.0) -> Vector3:
+	return Vector3((p.x - size.x * 0.5) * 0.01, (size.y * 0.5 - p.y) * 0.01, z)
+func on(yes: bool) -> void:
+	visible = yes
+	set_process(yes)
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if yes else SubViewport.UPDATE_DISABLED
+func clear() -> void:
+	for q: Dictionary in pics + signs:
+		q.n.queue_free()
+	pics.clear()
+	signs.clear()
+	if is_instance_valid(rig):
+		rig.queue_free()
+	rig = null
+	rig_c = null
+# ---------- what stands on it ----------
+func pic(c: Control, i: Dictionary, sz := 0.0, side := "mid", orb := Color.TRANSPARENT) -> void:
+	var n := Node3D.new()
+	var m := MeshInstance3D.new()
+	m.mesh = Icon3.orb(orb) if orb.a > 0 else Icon3.mesh(i)
+	m.material_override = G.world.m_in
+	var b := Icon3.rest(i) if orb.a <= 0 else Basis.IDENTITY
+	var bx := Transform3D(b, Vector3.ZERO) * m.mesh.get_aabb()
+	var k := 1.0 / maxf(0.01, maxf(bx.size.x, bx.size.y))
+	m.transform = Transform3D(b.scaled(Vector3.ONE * k), -bx.get_center() * k)
+	n.add_child(m)
+	vp.add_child(n)
+	n.visible = false
+	var cl: Node = c.get_parent()
+	while cl and not cl is ScrollContainer:
+		cl = cl.get_parent()
+	pics.append({"c": c, "n": n, "side": side, "sz": sz, "a": G.h1(pics.size(), 5) * TAU, "clip": cl, "up": Icon3.upright(i), "h": 0.0})
+func sign_(b: Button) -> void:  # a wooden plank that swings out when the mouse is over it
+	var n := Node3D.new()
+	vp.add_child(n)
+	n.visible = false
+	signs.append({"b": b, "n": n, "s": "", "sz": Vector2.ZERO, "h": 0.0, "v": 0.0, "r": 0.0, "born": t + signs.size() * 0.03, "t": null})
+func hero(c: Control, look: Dictionary, eq: Dictionary) -> void:
+	if is_instance_valid(rig):
+		rig.queue_free()
+	rig = Rig.new()
+	vp.add_child(rig)
+	rig.build(look, eq)
+	rig_c = c
+static func text(s: String, sz: int, gold := true, bold := true) -> TextMesh:
+	var k := "%s|%d|%s" % [s, sz, bold]
+	if not letters.has(k):
+		var m := TextMesh.new()
+		m.font = UI.font(bold)
+		m.font_size = sz * 2
+		m.pixel_size = 0.005
+		m.depth = clampf(sz * 0.0022, 0.03, 0.22)
+		m.curve_step = 1.0
+		m.text = s
+		letters[k] = m
+	return letters[k]
+static func paint(c: Color) -> StandardMaterial3D:
+	var k := c.to_html()
+	if not fmat.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.metallic = 0.35
+		m.metallic_specular = 0.7
+		m.roughness = 0.32
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 0.1
+		fmat[k] = m
+	return fmat[k]
+func _mi(g: Geo, par: Node3D) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = g.mesh()
+	m.material_override = G.world.m_in
+	par.add_child(m)
+	return m
+static func _chain(g: Geo, a: Vector3, h: float) -> void:
+	g.set_mat(30, Color(0.5, 0.48, 0.46), 0, 0.3)
+	for i in int(h / 0.15):
+		var p := a + Vector3(0, 0.075 + i * 0.15, 0)
+		if i % 2:
+			g.box(p, Vector3(0.03, 0.2, 0.09))
+		else:
+			g.box(p + Vector3(0.04, 0, 0), Vector3(0.028, 0.2, 0.03))
+			g.box(p - Vector3(0.04, 0, 0), Vector3(0.028, 0.2, 0.03))
+# ---------- the big board ----------
+func panel(r: Rect2, style: String) -> void:
+	var k := "%s%s%s" % [r, style, size]
+	if k == board_key and board.get_child_count() > 0:
+		return
+	var fresh := board_key == "" or not visible
+	board_key = k
+	for c in board.get_children():
+		c.queue_free()
+	fires.clear()
+	if style == "none":
+		return
+	var c := at(r.get_center())
+	var w := r.size.x * 0.01
+	var h := r.size.y * 0.01
+	var g := Geo.new()
+	g.solid = false
+	var L := c.x - w * 0.5
+	var B := c.y - h * 0.5
+	# back: old planks, or a sheet of parchment nailed to them
+	var n := maxi(3, int(w / 0.8))
+	for i in n:
+		var q := G.h1(i, 31)
+		g.set_mat(17, Color(0.17, 0.155, 0.14) * (0.85 + q * 0.3), 0, 1.6)
+		g.box(Vector3(L + (i + 0.5) * w / n, c.y, -0.2 - q * 0.03), Vector3(w / n - 0.018, h, 0.12))
+	if style == "paper":
+		g.set_mat(32, Color(1.15, 0.98, 0.74), 0.04, 2.5)
+		g.box(Vector3(c.x, c.y, -0.09), Vector3(w - 0.06, h - 0.06, 0.02))
+	# beams
+	var T := 0.24
+	for s: float in [-1.0, 1.0]:
+		g.set_mat(17, Color(0.36, 0.33, 0.29), 0, 1.0)
+		g.box(Vector3(c.x + s * (w + T) * 0.5, c.y, -0.02), Vector3(T, h + T * 2.6, 0.38))
+		g.box(Vector3(c.x, c.y + s * (h + T) * 0.5, 0.0), Vector3(w + T * 2.6, T, 0.4))
+		g.set_mat(31, Color(1.15, 0.92, 0.5), 0.05, 0.6)
+		g.box(Vector3(c.x + s * w * 0.5, c.y, 0.06), Vector3(0.035, h, 0.1))
+		g.box(Vector3(c.x, c.y + s * h * 0.5, 0.06), Vector3(w, 0.035, 0.1))
+	# iron corners with rivets
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			var p := Vector3(c.x + x * (w + T) * 0.5, c.y + y * (h + T) * 0.5, 0.21)
+			g.set_mat(30, Color(0.3, 0.3, 0.32), 0, 0.7)
+			g.box(p + Vector3(-x * 0.16, 0, 0), Vector3(0.62, 0.27, 0.05))
+			g.box(p + Vector3(0, -y * 0.16, 0.004), Vector3(0.27, 0.62, 0.05))
+			g.set_mat(31, Color(1.2, 1, 0.6), 0.05, 0.4)
+			for q: Vector3 in [Vector3.ZERO, Vector3(-x * 0.36, 0, 0), Vector3(0, -y * 0.36, 0)]:
+				g.ball(p + q + Vector3(0, 0, 0.03), Vector3(0.05, 0.05, 0.035), 8, 5)
+	var top := c.y + h * 0.5 + T
+	var ceil_y := size.y * 0.005
+	if ceil_y - top > 0.1:
+		for s: float in [-1.0, 1.0]:
+			_chain(g, Vector3(c.x + s * w * 0.42, top, 0), ceil_y - top + 0.4)
+	_mi(g, board)
+	# arms over the board, torches beside it
+	if ceil_y - top > 0.28 and w > 5 and style != "paper":
+		var sh := MeshInstance3D.new()
+		sh.mesh = Gear.shield({"m": "Steel", "q": 3})
+		sh.material_override = G.world.m_in
+		sh.position = Vector3(c.x, top + 0.02, 0.36)
+		sh.rotation.y = PI / 2
+		sh.scale = Vector3.ONE * 1.15
+		board.add_child(sh)
+		for s: float in [-1.0, 1.0]:
+			var sw := MeshInstance3D.new()
+			sw.mesh = Gear.weapon({"t": "greatsword", "m": "Steel", "q": 3, "e": {}})
+			sw.material_override = G.world.m_in
+			sw.basis = (Basis(Vector3.BACK, s * 1.28) * Basis(Vector3.RIGHT, PI / 2)).scaled(Vector3.ONE * 1.05)
+			sw.position = Vector3(c.x + s * 0.62, top - 0.17, 0.3)
+			board.add_child(sw)
+	var room := minf(r.position.x, size.x - r.end.x) * 0.01
+	if room > 0.75:
+		for s: float in [-1.0, 1.0]:
+			var tg := Geo.new()
+			tg.solid = false
+			Kit.torch(tg)
+			var tm := _mi(tg, board)
+			tm.position = Vector3(c.x + s * (w * 0.5 + 0.55), c.y + h * 0.18, 0.1)
+			tm.scale = Vector3.ONE * 1.5
+			_glow(tm.position + Vector3(0, 0.6, 1.0), 3.2)
+	else:
+		_glow(Vector3(L + 0.6, c.y + h * 0.4, 1.8), 2.2)
+		_glow(Vector3(L + w - 0.6, c.y + h * 0.4, 1.8), 2.2)
+	if fresh:
+		rise = 0.0
+func _glow(p: Vector3, e: float) -> void:
+	var l := OmniLight3D.new()
+	l.position = p
+	l.light_color = Color(1, 0.6, 0.26)
+	l.omni_range = 7
+	l.omni_attenuation = 1.2
+	board.add_child(l)
+	fires.append([l, e])
+func title(p: Vector2, s := 1.0) -> void:  # the name of the game, in gilded letters between two chains
+	for q: Array in [["ASHEN", 118, 0.0], ["REALMS", 118, 1.2]]:
+		var m := MeshInstance3D.new()
+		m.mesh = text(q[0], q[1])
+		m.material_override = paint(Color(0.95, 0.62, 0.2))
+		m.position = at(p, 0.1) + Vector3(0, -q[2] * s, 0)
+		m.scale = Vector3.ONE * s
+		board.add_child(m)
+	_glow(at(p, 2.2) + Vector3(-1.8, 0.9, 0), 2.2)
+	_glow(at(p, 2.0) + Vector3(2.0, -1.8, 0), 1.6)
+# ---------- every frame ----------
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.05)
+	t += dt
+	var H := size.y * 0.01
+	if H <= 0.1:
+		return
+	var mo := get_local_mouse_position()
+	var want := Vector2.ZERO if still else Vector2(clampf(mo.x / size.x - 0.5, -0.5, 0.5) * 3.4 + sin(t * 0.5) * 0.18, clampf(0.5 - mo.y / size.y, -0.5, 0.5) * 2.0 + cos(t * 0.37) * 0.12)
+	sway = sway.lerp(want, 1.0 - exp(-dt * 4))
+	cam.position = Vector3(sway.x, sway.y, D)
+	cam.set_frustum(H / D, -sway / D, 1.0, 40.0)
+	for i in fires.size():
+		var f: Array = fires[i]
+		if is_instance_valid(f[0]):
+			f[0].light_energy = f[1] * (0.85 + 0.15 * sin(t * 11 + i * 2) * sin(t * 7.3 + i) + 0.08 * sin(t * 23 + i))
+	rise = minf(1.0, rise + dt * 3.2)
+	var u := 1.0 - rise
+	board.position = Vector3(0, u * u * 1.4, -u * 2.5)
+	board.rotation.x = -u * u * 0.5
+	for q: Dictionary in pics:
+		_pic(q, dt, mo)
+	for q: Dictionary in signs:
+		_sign(q, dt, mo)
+	if is_instance_valid(rig) and is_instance_valid(rig_c) and rig_c.is_inside_tree():
+		var r := Rect2(rig_c.global_position - global_position, rig_c.size)
+		var k := r.size.y * 0.01 / 2.05
+		rig.scale = Vector3.ONE * k
+		rig.position = at(Vector2(r.get_center().x, r.end.y), 0.55) + Vector3(0, 0.05, 0)
+		rig.rotation.y = PI + sin(t * 0.45) * 0.75 - sway.x * 0.15
+		rig.speed = 0
+		rig.tick(dt)
+func _pic(q: Dictionary, dt: float, mo: Vector2) -> void:
+	var c: Control = q.c if is_instance_valid(q.c) else null
+	if c == null or not c.is_visible_in_tree():
+		q.n.visible = false
+		return
+	var r := Rect2(c.global_position - global_position, c.size)
+	var p := r.get_center()
+	var sz: float = q.sz if q.sz > 0 else minf(r.size.x, r.size.y) * 0.74
+	if q.side == "left":
+		p.x = r.position.x + r.size.y * 0.62
+	elif q.side == "top":
+		p.y -= r.size.y * 0.09
+	var k := 1.0
+	if is_instance_valid(q.clip):
+		var cr := Rect2((q.clip as Control).global_position - global_position, (q.clip as Control).size)
+		k = clampf(minf(p.y - cr.position.y, cr.end.y - p.y) / (sz * 0.5), 0, 1)
+	q.n.visible = k > 0.05
+	if k <= 0.05:
+		return
+	var hot := r.has_point(mo) and not still
+	q.h = lerpf(q.h, 1.0 if hot else 0.0, 1.0 - exp(-dt * 10))
+	q.a += dt * (0.7 + q.h * 2.6)
+	var big: float = sz * 0.01 * k * (1.0 + q.h * 0.28)
+	var n: Node3D = q.n
+	n.position = at(p, 0.5 + q.h * 0.7) + Vector3(0, sin(t * 1.7 + q.a * 0.2) * 0.02, 0)
+	n.basis = Basis.IDENTITY
+	n.rotation = Vector3(0.22, sin(q.a) * 0.9 if q.up else q.a, 0)
+	n.scale = Vector3.ONE * big
+func _sign(q: Dictionary, dt: float, mo: Vector2) -> void:
+	var b: Button = q.b if is_instance_valid(q.b) else null
+	if b == null or not b.is_visible_in_tree():
+		q.n.visible = false
+		return
+	var n: Node3D = q.n
+	var z := b.size
+	var col: Color = b.get_meta("col", UI.CREAM)
+	var s := "%s|%s|%s" % [b.text, col.to_html(), b.disabled]
+	if q.s != s or q.sz != z:
+		q.s = s
+		q.sz = z
+		for c in n.get_children():
+			c.queue_free()
+		var g := Geo.new()
+		g.solid = false
+		var w := z.x * 0.01
+		var h := z.y * 0.01
+		var sh := 0.8 + G.h1(int(z.x) + b.text.length() * 7, 9) * 0.35
+		g.set_mat(17, Color(0.4, 0.35, 0.29) * (sh if not b.disabled else 0.45), 0, 1.0)
+		g.box(Vector3(0, 0, -0.05), Vector3(w - 0.03, h - 0.04, 0.13))
+		g.set_mat(17, Color(0.24, 0.21, 0.18) * (1.0 if not b.disabled else 0.6), 0, 1.0)
+		g.box(Vector3(0, 0, -0.06), Vector3(w, h, 0.07))
+		var e := minf(0.16, w * 0.12)
+		g.set_mat(30, Color(0.34, 0.34, 0.36), 0, 0.5)
+		for x: float in [-1.0, 1.0]:
+			g.box(Vector3(x * (w * 0.5 - e * 0.6), 0, -0.03), Vector3(e, h + 0.01, 0.12))
+			g.set_mat(31, Color(1.2, 1, 0.6), 0.05, 0.4)
+			g.ball(Vector3(x * (w * 0.5 - e * 0.6), 0, 0.035), Vector3(0.035, 0.035, 0.025), 7, 4)
+			g.set_mat(30, Color(0.34, 0.34, 0.36), 0, 0.5)
+		_mi(g, n)
+		var m := MeshInstance3D.new()
+		var fs := b.get_theme_font_size("font_size")
+		m.mesh = text(b.text, fs)
+		var wide: float = maxf(m.mesh.get_aabb().size.x, 0.01)
+		m.scale = Vector3.ONE * minf(1.0, (w - e * 3) / wide)
+		m.material_override = paint(col if not b.disabled else Color(0.32, 0.27, 0.22))
+		m.position = Vector3(0, 0, 0.04)
+		n.add_child(m)
+	var r := Rect2(b.global_position - global_position, z)
+	var hot := r.has_point(mo) and not b.disabled or b.has_focus()
+	var down := b.button_pressed
+	var tz := (0.42 if hot else 0.0) + (-0.1 if down else 0.0)
+	q.v += ((tz - q.h) * 190.0 - q.v * 14.0) * dt  # a springy board
+	q.h += q.v * dt
+	var bo := clampf((t - q.born) * 3.5, 0, 1)
+	n.visible = true
+	n.position = at(r.get_center(), 0.1 + q.h) + Vector3(0, (1 - bo) * (1 - bo) * 0.6, 0)
+	n.rotation = Vector3((1 - bo) * -1.2 + q.v * 0.03, (mo.x - r.get_center().x) / maxf(z.x, 1) * 0.22 * clampf(q.h * 2.4, 0, 1), sin(t * 1.3 + r.position.y) * 0.004)
+	var on_ := b.toggle_mode and down
+	n.scale = Vector3.ONE * (1.0 + (0.03 if hot or on_ else 0.0))

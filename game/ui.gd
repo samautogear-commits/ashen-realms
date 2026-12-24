@@ -1,0 +1,2565 @@
+class_name UI extends CanvasLayer
+# Everything on screen: HUD, menus, dialogue, shops, crafting. Built in code so it can be read in one place.
+signal lp_done(ok: bool)
+const INK := Color(0.2, 0.13, 0.07)
+const CREAM := Color(0.92, 0.86, 0.72)
+const GOLD := Color(0.86, 0.68, 0.34)
+const DIM := Color(0.66, 0.6, 0.5)
+static var fonts := {}
+static var box := {}
+var open_win := false
+var talking: Mob = null
+var boss: Mob = null
+var hurt := 0.0
+var flash_sp := 0.0
+var flash_mp := 0.0
+var hud: Hud
+var root := Control.new()
+var win: Control = null
+var stage: Stage = null
+var shade := ColorRect.new()  # darkens the title pictures while one gives way to the next
+var hot_stage: Stage = null
+static var blank: ImageTexture = null
+var fader := ColorRect.new()
+var load_box := Control.new()
+var load_txt := Label.new()
+var toasts: Array = []
+var banners: Array = []
+var ban_t := 0.0
+var sub := ["", "", 0.0]
+var barks: Array = []
+var tab := "inv"
+var kind := "All"
+var sel := {}
+var picks := {}
+var q_sel := ""
+var closable := true
+var map_c := Vector2.ZERO
+var map_z := 0.0
+var map_turn := 0.0
+var on_close := Callable()
+var lp := {}
+var err := ""
+var again := Callable()  # the online screen to show again with a message on it
+var soc := "acts"
+var chat_ms := 0
+var online_new := false
+
+static func font(bold: bool) -> Font:
+	if not fonts.has(bold):
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(["Palatino Linotype", "Book Antiqua", "Georgia", "serif"])
+		f.font_weight = 700 if bold else 400
+		fonts[bold] = f
+	return fonts[bold]
+
+static func paper(base: Color, edge: Color, seed_: int) -> StyleBoxTexture:
+	var im := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	var n := FastNoiseLite.new()
+	n.seed = seed_
+	n.frequency = 0.09
+	for y in 96:
+		for x in 96:
+			var e := mini(mini(x, y), mini(95 - x, 95 - y))
+			var c := base * (0.93 + n.get_noise_2d(x, y) * 0.16 + G.h1(x * 97 + y, seed_) * 0.05)
+			if e < 2: c = edge * 0.45
+			elif e < 4: c = edge * (1.1 if x + y < 96 else 0.75)
+			elif e == 4: c = edge * 0.35
+			elif e < 14: c = c.darkened((14 - e) * 0.022)
+			c.a = base.a if e > 4 else 1.0
+			im.set_pixel(x, y, c)
+	var s := StyleBoxTexture.new()
+	s.texture = ImageTexture.create_from_image(im)
+	s.set_texture_margin_all(16)
+	s.set_content_margin_all(18)
+	return s
+
+static func plank(base: Color, edge: Color, seed_: int, m := 7) -> StyleBoxTexture:  # a carved strip of wood with a raised rim
+	var im := Image.create(96, 40, false, Image.FORMAT_RGBA8)
+	var n := FastNoiseLite.new()
+	n.seed = seed_
+	n.frequency = 0.05
+	for y in 40:
+		for x in 96:
+			var e := mini(mini(x, y), mini(95 - x, 39 - y))
+			var c := base * (0.86 + n.get_noise_2d(x * 0.35, y * 5.0) * 0.4 + 0.18 * (1.0 - y / 39.0))
+			if e == 0: c = Color(0.03, 0.02, 0.015)
+			elif e <= 2: c = edge * (1.25 if y <= 2 or x <= 2 else 0.6)
+			elif e == 3: c = base * 0.4
+			c.a = base.a
+			im.set_pixel(x, y, c)
+	var s := StyleBoxTexture.new()
+	s.texture = ImageTexture.create_from_image(im)
+	s.set_texture_margin_all(6)
+	s.content_margin_left = m + 5
+	s.content_margin_right = m + 5
+	s.content_margin_top = m * 0.6
+	s.content_margin_bottom = m * 0.6
+	return s
+
+static func flat(c: Color, b := Color.TRANSPARENT, m := 8) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.border_color = b
+	s.set_border_width_all(1 if b.a > 0 else 0)
+	s.content_margin_left = m + 4
+	s.content_margin_right = m + 4
+	s.content_margin_top = m * 0.5
+	s.content_margin_bottom = m * 0.5
+	return s
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	layer = 5
+	box.leather = paper(Color(0.13, 0.095, 0.07, 0.97), GOLD, 3)
+	box.paper = paper(Color(0.83, 0.74, 0.55), Color(0.5, 0.36, 0.18), 8)
+	var t := Theme.new()
+	t.default_font = font(false)
+	t.default_font_size = 19
+	t.set_color("font_color", "Label", CREAM)
+	t.set_stylebox("normal", "Button", plank(Color(0.24, 0.165, 0.11), Color(0.36, 0.26, 0.15), 1))
+	t.set_stylebox("hover", "Button", plank(Color(0.42, 0.28, 0.15), GOLD, 1))
+	t.set_stylebox("pressed", "Button", plank(Color(0.5, 0.33, 0.14), GOLD, 1))
+	t.set_stylebox("hover_pressed", "Button", plank(Color(0.56, 0.38, 0.17), GOLD, 1))
+	t.set_stylebox("disabled", "Button", plank(Color(0.13, 0.105, 0.085), Color(0.2, 0.16, 0.11), 1))
+	var es := StyleBoxEmpty.new()
+	es.set_content_margin_all(18)
+	box.solid = es
+	blank = ImageTexture.create_from_image(Image.create(34, 30, false, Image.FORMAT_RGBA8))
+	t.set_stylebox("focus", "Button", flat(Color(1, 1, 1, 0.0), GOLD))
+	t.set_color("font_color", "Button", CREAM)
+	t.set_color("font_hover_color", "Button", Color(1, 0.95, 0.8))
+	t.set_color("font_disabled_color", "Button", Color(0.45, 0.4, 0.34))
+	t.set_stylebox("normal", "LineEdit", flat(Color(0.07, 0.05, 0.04), GOLD))
+	t.set_color("font_color", "LineEdit", CREAM)
+	t.set_stylebox("panel", "PanelContainer", box.leather)
+	t.set_color("default_color", "RichTextLabel", CREAM)
+	t.set_font("bold_font", "RichTextLabel", font(true))
+	t.set_font_size("normal_font_size", "RichTextLabel", 19)
+	t.set_font_size("bold_font_size", "RichTextLabel", 19)
+	t.set_stylebox("slider", "HSlider", flat(Color(0.08, 0.06, 0.05), Color(0.4, 0.3, 0.18), 4))
+	t.set_stylebox("grabber_area", "HSlider", flat(Color(0.55, 0.4, 0.2), Color.TRANSPARENT, 4))
+	t.set_stylebox("grabber_area_highlight", "HSlider", flat(Color(0.7, 0.52, 0.26), Color.TRANSPARENT, 4))
+	root.theme = t
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	shade.color = Color(0, 0, 0, 0)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(shade)
+	hud = Hud.new()
+	hud.ui = self
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.visible = false
+	root.add_child(hud)
+	fader.color = Color(0, 0, 0, 0)
+	fader.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fader.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fader)
+	load_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_box.theme = t
+	load_box.visible = false
+	add_child(load_box)
+	var bg := ColorRect.new()
+	bg.color = Color(0.045, 0.035, 0.03)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	load_box.add_child(bg)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 18)
+	load_box.add_child(v)
+	v.add_child(label("ASHEN REALMS", 64, GOLD, true, true))
+	load_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	load_txt.add_theme_font_size_override("font_size", 22)
+	v.add_child(load_txt)
+
+# ---------- small builders ----------
+func label(t: String, size := 19, c := CREAM, bold := false, mid := false, wrap := false) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", c)
+	if bold: l.add_theme_font_override("font", font(true))
+	if mid: l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if wrap: l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+func btn(t: String, f: Callable, on := true, c := CREAM, left := false) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.disabled = not on
+	b.add_theme_color_override("font_color", c)
+	if left: b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.set_meta("col", c)
+	b.pressed.connect(func() -> void:
+		G.sfx("click", Vector3.INF, -9)
+		f.call())
+	b.ready.connect(func() -> void: _carve(b))
+	return b
+
+func _carve(b: Button) -> void:  # buttons that stay put become solid signs; those in long lists stay flat
+	if stage == null or b.has_meta("flat"):
+		return
+	var p: Node = b.get_parent()
+	while p and p != win:
+		if p is ScrollContainer: return
+		p = p.get_parent()
+	if p != win or win == null:
+		return
+	for s: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var e := StyleBoxEmpty.new()
+		e.set_content_margin_all(6)
+		e.content_margin_left = 24
+		e.content_margin_right = 24
+		b.add_theme_stylebox_override(s, e)
+	for s: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
+		b.add_theme_color_override(s, Color(0, 0, 0, 0))
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 40)
+	stage.sign_(b)
+
+func ibtn(i: Dictionary, t: String, f: Callable, on := true, c := CREAM) -> Button:  # a line in a list, with the thing itself turning beside its name
+	var b := btn(t, f, on, c, true)
+	b.icon = blank
+	b.custom_minimum_size.y = 42
+	for s: String in ["normal", "hover", "pressed", "disabled"]:
+		var st: StyleBoxTexture = root.theme.get_stylebox(s, "Button").duplicate()
+		st.expand_margin_left = -46
+		b.add_theme_stylebox_override(s, st)
+	if stage: b.ready.connect(func() -> void: stage.pic(b, i, 36, "left"))
+	return b
+
+func rich(t: String, c := CREAM) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.text = t
+	r.add_theme_color_override("default_color", c)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+func vbox(sep := 8) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", sep)
+	return v
+
+func hbox(sep := 10) -> HBoxContainer:
+	var v := HBoxContainer.new()
+	v.add_theme_constant_override("separation", sep)
+	return v
+
+func scroll(child: Control) -> ScrollContainer:
+	var s := ScrollContainer.new()
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.add_child(child)
+	return s
+
+func hexc(c: Color) -> String:
+	return "#" + c.to_html(false)
+
+func window(size: Vector2, title := "", pause := true, style := "leather", can_close := true, pos := Vector2.INF) -> VBoxContainer:
+	if win:
+		win.queue_free()
+		root.remove_child(win)
+	win = Control.new()
+	win.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(win)
+	var sc := root.size
+	size = Vector2(minf(size.x, sc.x - 24), minf(size.y, sc.y - 24))
+	var p := PanelContainer.new()
+	if stage == null and G.world and G.world.is_node_ready():
+		stage = Stage.new()
+		stage.set_anchors_preset(Control.PRESET_FULL_RECT)
+		root.add_child(stage)
+		root.move_child(stage, win.get_index())
+		stage.size = root.size
+	if stage: stage.clear()
+	p.add_theme_stylebox_override("panel", box[style] if stage == null else box.solid)
+	p.custom_minimum_size = size
+	p.position = (sc - size) * 0.5 if pos == Vector2.INF else pos
+	p.size = size
+	win.add_child(p)
+	if stage:
+		stage.panel(Rect2(p.position, size), style)
+		stage.on(true)
+		if not open_win:
+			win.modulate.a = 0.0
+			var tw := win.create_tween()
+			tw.tween_interval(0.12)
+			tw.tween_property(win, "modulate:a", 1.0, 0.18)
+	var v := vbox()
+	p.add_child(v)
+	if title != "":
+		v.add_child(label(title, 30, GOLD if style == "leather" else INK, true, true))
+	if not open_win: G.sfx("page", Vector3.INF, -8)
+	open_win = true
+	closable = can_close
+	get_tree().paused = pause and G.game.playing and not G.on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	return v
+
+func close() -> void:
+	if win:
+		win.queue_free()
+		root.remove_child(win)
+		win = null
+	if stage:
+		stage.clear()
+		stage.board_key = ""
+		stage.on(false)
+	open_win = false
+	_unface()
+	if talking or not G.game.playing: G.voice.hush()
+	talking = null
+	get_tree().paused = false
+	if not lp.is_empty():
+		lp = {}
+		lp_done.emit(false)
+	if on_close.is_valid():
+		var f := on_close
+		on_close = Callable()
+		f.call()
+	if G.game.playing: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func loading(on: bool, t := "") -> void:
+	load_box.visible = on
+	load_txt.text = t
+
+func fade(on: bool) -> void:
+	var t := create_tween()
+	t.tween_property(fader, "color:a", 1.0 if on else 0.0, 0.28)
+	await t.finished
+
+# ---------- messages ----------
+func toast(t: String, c := CREAM) -> void:
+	for x: Array in toasts:
+		if x[0] == t:
+			x[2] = 4.0
+			return
+	toasts.append([t, c, 4.0])
+	if toasts.size() > 7: toasts.pop_front()
+
+func subtitle(n: String, t: String) -> void:
+	sub = [n, t, 3.0 + t.length() * 0.05]
+
+func bark(m: Actor, t: String) -> void:
+	barks = barks.filter(func(b: Array) -> bool: return is_instance_valid(b[0]) and b[0] != m)
+	barks.append([m, t, 3.5])
+	if m is Mob and G.player and m.global_position.distance_to(G.player.global_position) < 16: G.voice.say(m, t, true)
+
+func banner(a: String, b: String) -> void:
+	banners.append([a, b])
+	if banners.size() > 2: banners.pop_front()
+
+func _process(dt: float) -> void:
+	for x: Array in toasts: x[2] -= dt
+	toasts = toasts.filter(func(x: Array) -> bool: return x[2] > 0)
+	for x: Array in barks: x[2] -= dt
+	barks = barks.filter(func(x: Array) -> bool: return x[2] > 0 and is_instance_valid(x[0]))
+	sub[2] -= dt
+	hurt = maxf(0, hurt - dt * 1.4)
+	flash_sp -= dt
+	flash_mp -= dt
+	if banners.size() > 0:
+		ban_t += dt
+		if ban_t > (4.2 if banners.size() < 2 else 2.4):
+			ban_t = 0
+			banners.pop_front()
+	if not lp.is_empty(): _lock_tick(dt)
+	hud.queue_redraw()
+	if not G.game or not G.game.playing or G.game.loading: return
+	var hit := func(a: String) -> bool: return Input.is_action_just_pressed(a)
+	if open_win:
+		if closable and (hit.call("pause") or (hit.call("inv") and tab != "" and lp.is_empty())): close()
+		return
+	if G.player.dead: return
+	if hit.call("pause"): pause_menu()
+	elif hit.call("inv"): open_tab("inv")
+	elif hit.call("magic"): open_tab("magic")
+	elif hit.call("skills"): open_tab("skills")
+	elif hit.call("map"): open_tab("map")
+	elif hit.call("journal"): open_tab("journal")
+	elif hit.call("party"): open_tab("char")
+	elif hit.call("wait"): sleep(true)
+	elif G.on and hit.call("social"): open_tab("social")
+	elif G.on and hit.call("chat") and Time.get_ticks_msec() - chat_ms > 250: chat()
+	elif hit.call("qsave"):
+		if G.game.save("quick"): toast("Game saved")
+	elif hit.call("qload") and not G.on: G.game.load_game("quick")
+
+func _input(e: InputEvent) -> void:
+	if not lp.is_empty() and (e.is_action_pressed("interact") or e.is_action_pressed("jump") or e.is_action_pressed("attack")):
+		_lock_hit()
+		get_viewport().set_input_as_handled()
+	elif open_win and tab == "inv" and e is InputEventKey and e.pressed and not sel.is_empty() and G.game.playing:
+		var n: int = e.physical_keycode - KEY_1
+		if n >= 0 and n < 8: assign(n, ("it:" + String(sel.id)) if sel.has("id") else ("eq:%d" % sel.uid))
+	elif open_win and tab == "magic" and e is InputEventKey and e.pressed and q_sel != "" and G.game.playing:
+		var n: int = e.physical_keycode - KEY_1
+		if n >= 0 and n < 8: assign(n, "sp:" + q_sel)
+
+func assign(i: int, v: String) -> void:
+	for k in 8:
+		if G.s.hot[k] == v: G.s.hot[k] = ""
+	G.s.hot[i] = v
+	toast("Set to slot %d" % (i + 1))
+	G.sfx("click", Vector3.INF, -8)
+
+# ---------- main menu ----------
+func main_menu() -> void:
+	tab = ""
+	var h := root.size.y
+	var v := window(Vector2(440, minf(h - 24, 820)), "", false, "none", false, Vector2(110, maxf(12, (h - 820) * 0.5)))
+	v.add_theme_constant_override("separation", 9)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 262
+	v.add_child(gap)
+	if stage: stage.title(Vector2(330, maxf(12, (h - 820) * 0.5) + 92))
+	v.add_child(label("The Awakening of the Ashen Crown", 21, Color(1, 0.9, 0.7), true, true))
+	var last := ""
+	var best := ""
+	for s: String in ["auto", "quick", "slot1", "slot2", "slot3"]:
+		var p: Dictionary = G.game.peek(s)
+		if not p.is_empty() and String(p.get("stamp", "")) > best:
+			best = p.stamp
+			last = s
+	if last != "": v.add_child(btn("Continue", func() -> void: G.game.load_game(last)))
+	v.add_child(btn("New Game", func() -> void:
+		online_new = false
+		err = ""
+		create()))
+	v.add_child(btn("Load Game", func() -> void: slots(false, main_menu), last != ""))
+	v.add_child(btn("Play Online", func() -> void:
+		err = ""
+		join_menu()))
+	v.add_child(btn("Settings", func() -> void: settings(main_menu)))
+	v.add_child(btn("How to Play", func() -> void: help(main_menu)))
+	v.add_child(btn("Quit", func() -> void: get_tree().quit()))
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	v.add_child(label("Version " + G.game.VERSION + "  ·  alone or online", 15, CREAM, false, true))
+
+func pause_menu() -> void:
+	tab = "pause"
+	if G.on:
+		var w := window(Vector2(400, 480), G.net.srv_name)
+		w.add_theme_constant_override("separation", 12)
+		w.add_child(label("The world does not stop while this is open.", 16, DIM, false, true))
+		w.add_child(btn("Resume", close))
+		w.add_child(btn("Players, party, guild, market", func() -> void: open_tab("social")))
+		w.add_child(btn("Settings", func() -> void: settings(pause_menu)))
+		w.add_child(btn("How to Play", func() -> void: help(pause_menu)))
+		w.add_child(btn("I am stuck: move me to the last town", func() -> void:
+			close()
+			if G.game.in_fight(): toast("Not while enemies are near.")
+			else: G.game.recall()))
+		w.add_child(btn("Leave the world", func() -> void:
+			close()
+			G.net.leave()))
+		return
+	var v := window(Vector2(400, 540), "Paused")
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(btn("Resume", close))
+	v.add_child(btn("Save Game", func() -> void: slots(true, pause_menu)))
+	v.add_child(btn("Load Game", func() -> void: slots(false, pause_menu)))
+	v.add_child(btn("Settings", func() -> void: settings(pause_menu)))
+	v.add_child(btn("How to Play", func() -> void: help(pause_menu)))
+	v.add_child(btn("I am stuck: move me to the last town", func() -> void:
+		close()
+		if G.game.in_fight(): toast("Not while enemies are near.")
+		else: G.game.recall()))
+	v.add_child(btn("Save and Quit to Menu", func() -> void:
+		G.game.save("auto")
+		close()
+		G.game.to_menu()))
+
+func slots(saving: bool, back: Callable) -> void:
+	var v := window(Vector2(720, 520), "Save Game" if saving else "Load Game")
+	for s: String in (["slot1", "slot2", "slot3"] if saving else ["auto", "quick", "slot1", "slot2", "slot3"]):
+		var p: Dictionary = G.game.peek(s)
+		var n: String = {"auto": "Autosave", "quick": "Quicksave", "slot1": "Slot 1", "slot2": "Slot 2", "slot3": "Slot 3"}[s]
+		var t := n + ":  empty"
+		if not p.is_empty(): t = "%s:  %s, level %d %s, %s   (%s)" % [n, p.name, p.lv, p.race, p.get("where", ""), p.get("stamp", "")]
+		v.add_child(btn(t, func() -> void:
+			if saving:
+				if G.game.save(s): toast("Game saved")
+				slots(true, back)
+			else: G.game.load_game(s), saving or not p.is_empty(), CREAM, true))
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	v.add_child(btn("Back", back))
+
+func settings(back: Callable) -> void:
+	var v := window(Vector2(860, 680), "Settings")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 30)
+	g.add_theme_constant_override("v_separation", 8)
+	v.add_child(scroll(g))
+	var opt := func(name_: String, key: String, names: Array) -> void:
+		g.add_child(label(name_))
+		var cur: int = int(G.cfg[key])
+		var b := btn(names[cur], func() -> void: pass)
+		b.custom_minimum_size.x = 380
+		b.pressed.connect(func() -> void:
+			var n: int = (int(G.cfg[key]) + 1) % names.size()
+			G.cfg[key] = n if not G.cfg[key] is bool else n == 1
+			b.text = names[n]
+			G.game.apply_cfg())
+		g.add_child(b)
+	var sl := func(name_: String, key: String, a: float, b: float) -> void:
+		g.add_child(label(name_))
+		var s := HSlider.new()
+		s.min_value = a
+		s.max_value = b
+		s.step = (b - a) / 40.0
+		s.value = G.cfg[key]
+		s.custom_minimum_size = Vector2(380, 26)
+		s.value_changed.connect(func(x: float) -> void:
+			G.cfg[key] = x
+			if G.snd: G.snd.apply())
+		g.add_child(s)
+	opt.call("Graphics quality", "quality", ["Low", "Medium", "High", "Ultra"])
+	opt.call("Retro pixels", "pixel", ["Off", "Fine", "Chunky"])
+
+	opt.call("Vertical sync", "vsync", ["Off", "On"])
+	sl.call("Field of view", "fov", 60, 105)
+	sl.call("Mouse sensitivity", "sens", 0.2, 3.0)
+	sl.call("Camera shake", "shake", 0.0, 1.0)
+	opt.call("Difficulty", "diff", ["Story", "Adventurer", "Ashen"])
+	opt.call("Damage numbers", "numbers", ["Off", "On"])
+	opt.call("Finishing blows in slow motion", "finish", ["Off", "On"])
+	opt.call("Survival hunger", "survival", ["Off", "On"])
+	sl.call("Speed of time", "timescale", 0.25, 4.0)
+	sl.call("Master volume", "vol", 0, 1)
+	sl.call("Music", "music", 0, 1)
+	sl.call("Effects", "sfx", 0, 1)
+	sl.call("Ambience", "amb", 0, 1)
+	sl.call("Voices", "voice", 0, 1)
+	v.add_child(btn("Back", func() -> void:
+		G.game.apply_cfg()
+		back.call()))
+
+const HELP := [["Ember Flask: health", "X"], ["Star Flask: magicka and stamina", "V"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and fast travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
+func help(back: Callable) -> void:
+	var v := window(Vector2(900, 720), "How to Play")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 40)
+	for a: Array in HELP:
+		g.add_child(label(a[0], 18))
+		g.add_child(label(a[1], 18, GOLD))
+	v.add_child(scroll(g))
+	v.add_child(btn("Back", back))
+
+# ---------- character creation ----------
+const SKINS := [Color(0.9, 0.72, 0.6), Color(0.82, 0.62, 0.48), Color(0.72, 0.52, 0.38), Color(0.62, 0.44, 0.32), Color(0.42, 0.29, 0.21), Color(0.3, 0.2, 0.15)]
+const HAIRS := [Color(0.12, 0.09, 0.07), Color(0.32, 0.2, 0.11), Color(0.6, 0.42, 0.2), Color(0.8, 0.68, 0.4), Color(0.5, 0.2, 0.08), Color(0.55, 0.53, 0.5), Color(0.9, 0.9, 0.92), Color(0.2, 0.25, 0.4)]
+const EYES := [Color(0.3, 0.45, 0.6), Color(0.35, 0.25, 0.15), Color(0.3, 0.5, 0.3), Color(0.6, 0.45, 0.15), Color(0.6, 0.2, 0.2)]
+var cc := {}
+var cc_rig: Rig = null
+var cc_vp: SubViewport = null
+var cc_spin := 0.0
+func create() -> void:
+	tab = ""
+	if cc.is_empty(): cc = {"name": "", "race": "Human", "bg": "Wanderer", "fem": false, "skin": 0, "hair": 1, "style": 2, "beard": 1, "eyes": 0, "bulk": 1.0, "s": 1.0, "nose": 1.0, "jaw": 1.0, "scar": 0, "tattoo": 0}
+	var v := window(Vector2(1240, 780), "Who were you, before the fire?", false, "leather", false)
+	var h := hbox(18)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	var a := vbox(5)
+	a.custom_minimum_size.x = 330
+	h.add_child(a)
+	var info := label("", 17, DIM, false, false, true)
+	info.custom_minimum_size = Vector2(320, 78)
+	var binfo := label("", 17, DIM, false, false, true)
+	binfo.custom_minimum_size = Vector2(320, 50)
+	var rg := GridContainer.new()
+	rg.columns = 2
+	a.add_child(label("People", 22, GOLD, true))
+	a.add_child(rg)
+	a.add_child(info)
+	var bgb := GridContainer.new()
+	bgb.columns = 2
+	a.add_child(label("Past", 22, GOLD, true))
+	a.add_child(bgb)
+	a.add_child(binfo)
+	var ref := func() -> void:
+		info.text = Player.RACES[cc.race][0]
+		binfo.text = Player.BG[cc.bg][0]
+		for b: Button in rg.get_children(): b.set_pressed_no_signal(b.text == cc.race)
+		for b: Button in bgb.get_children(): b.set_pressed_no_signal(b.text == cc.bg)
+		_cc_show()
+	for r: String in Player.RACES:
+		var b := btn(r, func() -> void:
+			cc.race = r
+			ref.call())
+		b.toggle_mode = true
+		b.custom_minimum_size.x = 158
+		rg.add_child(b)
+	for r: String in Player.BG:
+		var b := btn(r, func() -> void:
+			cc.bg = r
+			ref.call())
+		b.toggle_mode = true
+		b.custom_minimum_size.x = 158
+		bgb.add_child(b)
+	var sv := SubViewportContainer.new()
+	sv.stretch = true
+	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	h.add_child(sv)
+	cc_vp = SubViewport.new()
+	cc_vp.own_world_3d = true
+	cc_vp.msaa_3d = Viewport.MSAA_4X
+	sv.add_child(cc_vp)
+	var cam := Camera3D.new()
+	cam.position = Vector3(0, 1.05, -3.5)
+	cam.rotation.y = PI
+	cam.fov = 36
+	var en := Environment.new()
+	en.background_mode = Environment.BG_COLOR
+	en.background_color = Color(0.09, 0.07, 0.06)
+	en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	en.ambient_light_color = Color(0.75, 0.7, 0.65)
+	en.ambient_light_energy = 0.55
+	cam.environment = en
+	cc_vp.add_child(cam)
+	for q: Array in [[Vector3(-35, 150, 0), Color(1, 0.85, 0.65), 1.3], [Vector3(-15, -40, 0), Color(0.5, 0.6, 1.0), 0.7]]:
+		var l := DirectionalLight3D.new()
+		l.rotation_degrees = q[0]
+		l.light_color = q[1]
+		l.light_energy = q[2]
+		cc_vp.add_child(l)
+	var c := vbox(6)
+	c.custom_minimum_size.x = 340
+	h.add_child(c)
+	c.add_child(label("Appearance", 22, GOLD, true))
+	var cyc := func(t: String, key: String, n: int) -> void:
+		var b := btn("%s  %d" % [t, int(cc[key]) + 1], func() -> void: pass)
+		b.pressed.connect(func() -> void:
+			cc[key] = (int(cc[key]) + 1) % n
+			b.text = "%s  %d" % [t, int(cc[key]) + 1]
+			_cc_show())
+		c.add_child(b)
+	var fb := btn("Body: " + ("feminine" if cc.fem else "masculine"), func() -> void: pass)
+	fb.pressed.connect(func() -> void:
+		cc.fem = not cc.fem
+		fb.text = "Body: " + ("feminine" if cc.fem else "masculine")
+		_cc_show())
+	c.add_child(fb)
+	cyc.call("Skin", "skin", SKINS.size())
+	cyc.call("Hair", "style", 6)
+	cyc.call("Hair colour", "hair", HAIRS.size())
+	cyc.call("Beard", "beard", 4)
+	cyc.call("Eyes", "eyes", EYES.size())
+	cyc.call("Scar", "scar", 2)
+	cyc.call("Tattoo", "tattoo", 2)
+	for q: Array in [["Build", "bulk", 0.82, 1.25], ["Height", "s", 0.9, 1.1], ["Nose", "nose", 0.6, 1.6], ["Jaw", "jaw", 0.8, 1.3]]:
+		var row := hbox()
+		var l := label(q[0], 18)
+		l.custom_minimum_size.x = 80
+		row.add_child(l)
+		var s := HSlider.new()
+		s.min_value = q[2]
+		s.max_value = q[3]
+		s.step = 0.01
+		s.value = cc[q[1]]
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s.custom_minimum_size.y = 24
+		s.value_changed.connect(func(x: float) -> void:
+			cc[q[1]] = x
+			_cc_show())
+		row.add_child(s)
+		c.add_child(row)
+	c.add_child(label("Name", 22, GOLD, true))
+	var le := LineEdit.new()
+	le.text = cc.name
+	le.placeholder_text = "Traveller"
+	le.max_length = 22
+	le.text_changed.connect(func(t: String) -> void: cc.name = t)
+	c.add_child(le)
+	if online_new and err != "": c.add_child(label(err, 16, Color(1, 0.5, 0.4), false, false, true))
+	var row2 := hbox()
+	v.add_child(row2)
+	for q: Array in [["Back", chars_menu if online_new else main_menu], ["Surprise me", func() -> void:
+		var keep: String = cc.name
+		cc = {"name": keep, "race": G.pick(Player.RACES.keys()), "bg": G.pick(Player.BG.keys()), "fem": G.rng.randf() < 0.5, "skin": G.rng.randi() % 6, "hair": G.rng.randi() % 8, "style": G.rng.randi() % 6, "beard": G.rng.randi() % 4, "eyes": G.rng.randi() % 5, "bulk": G.rng.randf_range(0.85, 1.2), "s": G.rng.randf_range(0.92, 1.08), "nose": G.rng.randf_range(0.7, 1.5), "jaw": G.rng.randf_range(0.85, 1.2), "scar": G.rng.randi() % 2, "tattoo": G.rng.randi() % 2}
+		create()], ["Begin", begin]]:
+		var b := btn(q[0], q[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row2.add_child(b)
+	ref.call()
+
+func cc_look() -> Dictionary:
+	var l := {"skin": SKINS[cc.skin], "hair": HAIRS[cc.hair], "style": cc.style, "fem": cc.fem, "bulk": cc.bulk, "s": cc.s, "eyes": EYES[cc.eyes], "nose": cc.nose, "jaw": cc.jaw}
+	if cc.beard > 0 and not cc.fem: l.beard = cc.beard
+	if cc.scar: l.scar = 1
+	if cc.tattoo: l.tattoo = 1
+	var r: Dictionary = Player.RACES[cc.race][2]
+	for k: String in r:
+		if k in ["s", "bulk", "jaw"]: l[k] = l[k] * r[k]
+		elif k == "skin": l.skin = Color(r.skin).lerp(l.skin, 0.12) * (0.88 + cc.skin * 0.05)
+		else: l[k] = r[k]
+	return l
+
+func _cc_show() -> void:
+	if not is_instance_valid(cc_vp): return
+	if is_instance_valid(cc_rig): cc_rig.queue_free()
+	cc_rig = Rig.new()
+	cc_vp.add_child(cc_rig)
+	var e := {}
+	var m: String = "Leather" if cc.bg in ["Soldier", "Berserker", "Hunter", "Thief"] else "Cloth"
+	for s: String in ["chest", "legs", "feet"]: e[s] = Items.armor(s, m)
+	for k: String in Player.BG[cc.bg][1]:
+		if Items.WT.has(k) and not e.has("weapon"): e.weapon = Items.weapon(k, "Iron")
+		elif k == "shield": e.shield = Items.armor("shield", "Iron")
+	cc_rig.build(cc_look(), e)
+	cc_rig.combat = false
+	cc_rig.set_process(true)
+	cc_rig.rotation.y = 0.25
+	var r := cc_rig
+	var go := func() -> void:
+		while is_instance_valid(r) and r.is_inside_tree():
+			r.tick(get_process_delta_time())
+			r.rotation.y += get_process_delta_time() * 0.35
+			await get_tree().process_frame
+	go.call()
+
+func begin() -> void:
+	var o := {"name": cc.name.strip_edges() if cc.name.strip_edges() != "" else "Traveller", "race": cc.race, "bg": cc.bg, "look": cc_look()}
+	if online_new:
+		again = create
+		G.game.make_hero(o)
+		G.s.hero_new = 1
+		G.net.send("new", [Wire.pack(G.s)])
+		return
+	close()
+	G.game.new_game(o)
+
+# ---------- the tabbed book ----------
+const TABS := [["inv", "Inventory"], ["magic", "Spells"], ["skills", "Skills"], ["map", "Map"], ["journal", "Journal"], ["char", "Character"]]
+func open_tab(t: String) -> void:
+	tab = t
+	var v := window(Vector2(1280, 800))
+	var row := hbox(6)
+	v.add_child(row)
+	for a: Array in TABS + ([["social", "Online"]] if G.on else []):
+		var b := btn(a[1], func() -> void: open_tab(a[0]))
+		b.toggle_mode = true
+		b.button_pressed = a[0] == t
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	match t:
+		"inv": _inv(v)
+		"magic": _magic(v)
+		"skills": _skills(v)
+		"map": _map(v)
+		"journal": _journal(v)
+		"char": _char(v)
+		"social": _social(v)
+
+func stats_text(i: Dictionary, vs := {}) -> String:
+	var t := "[b][color=%s]%s[/color][/b]\n" % [hexc(Items.col(i)), Items.name(i)]
+	if i.has("id"):
+		var d: Dictionary = Items.D[i.id]
+		var x: Dictionary = d.x
+		for k: String in x:
+			if k == "sp" and x[k] is String: t += "Casts %s once\n" % x[k]
+			elif k == "buff": t += "Effect: %s\n" % {"might": "stronger blows", "stone": "tougher skin", "swift": "faster feet", "invis": "unseen", "fireward": "fire resistance"}.get(x[k], x[k])
+			elif k != "food" or G.cfg.survival: t += "Restores %d %s\n" % [x[k], {"hp": "health", "mp": "mana", "sp": "stamina", "food": "hunger"}.get(k, k)]
+	else:
+		if i.k in ["weapon", "armor"]: t += "[color=%s]%s[/color]\n" % [hexc(Items.RCOL[i.q]), Items.RAR[i.q]]
+		if i.k == "weapon":
+			t += "Damage %.1f" % Items.dmg(i)
+			if not vs.is_empty() and vs.k == "weapon":
+				var df := Items.dmg(i) - Items.dmg(vs)
+				t += "  [color=%s](%+.1f)[/color]" % ["#8fd36a" if df >= 0 else "#e2664e", df]
+			t += "\n%s, swing %.2f s\n" % ["Two-handed" if Items.WT[i.t][4] else "One-handed", Items.WT[i.t][2]]
+		elif i.k == "armor" and i.a > 0:
+			t += "Armour %.1f" % Items.arm(i)
+			if not vs.is_empty():
+				var df := Items.arm(i) - Items.arm(vs)
+				t += "  [color=%s](%+.1f)[/color]" % ["#8fd36a" if df >= 0 else "#e2664e", df]
+			t += "\n%s armour\n" % ("Heavy" if i.hv else "Light")
+		for e: String in i.get("e", {}):
+			var tb: Dictionary = Items.WE if i.k == "weapon" else Items.AE
+			t += "[color=#9fc4ff]+%d %s[/color]\n" % [i.e[e], tb[e][1].trim_prefix("% ")] if not tb[e][1].begins_with("%") else "[color=#9fc4ff]+%d%s[/color]\n" % [i.e[e], tb[e][1]]
+		if i.has("curse"): t += "[color=#e2664e]Cursed: drains your health while worn[/color]\n"
+		if i.k == "tome": t += "Teaches %s\n%s magic\n" % [i.sp, Magic.S[i.sp].s]
+	t += "[color=#a59a80]Weight %.1f    Value %d[/color]" % [Items.weight(i), Items.value(i)]
+	return t
+
+const KINDS := {"All": [], "Weapons": ["weapon"], "Armour": ["armor"], "Potions": ["potion", "scroll"], "Food": ["food"], "Books": ["book", "tome", "map"], "Materials": ["mat", "ingr", "gem"], "Other": ["junk", "tool", "ammo", "quest"]}
+func sorted(a: Array) -> Array:
+	var b := a.duplicate()
+	var ord := ["weapon", "armor", "potion", "scroll", "food", "tome", "book", "map", "ammo", "tool", "gem", "mat", "ingr", "junk", "quest"]
+	b.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		var i := ord.find(Items.kind(x))
+		var j := ord.find(Items.kind(y))
+		if i != j: return i < j
+		if x.get("q", 0) != y.get("q", 0): return x.get("q", 0) > y.get("q", 0)
+		return Items.name(x) < Items.name(y))
+	return b
+
+func worn(i: Dictionary) -> bool:
+	return i.has("uid") and G.s.equip.values().has(i.uid) and i.get("k", "") in ["weapon", "armor"]
+
+func rival(i: Dictionary) -> Dictionary:
+	if i.get("k", "") == "weapon": return G.player.eq("weapon")
+	if i.get("k", "") == "armor": return G.player.eq(i.t)
+	return {}
+
+func _inv(v: VBoxContainer) -> void:
+	var ks := hbox(6)
+	v.add_child(ks)
+	for k: String in KINDS:
+		var b := btn(k, func() -> void:
+			kind = k
+			open_tab("inv"))
+		b.toggle_mode = true
+		b.button_pressed = k == kind
+		b.add_theme_font_size_override("font_size", 16)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ks.add_child(b)
+	var h := hbox(16)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	var me := Control.new()
+	me.custom_minimum_size.x = 250
+	h.add_child(me)
+	if stage: stage.hero(me, G.player.rig.look, G.player.rig.eq)
+	var l := HFlowContainer.new()
+	l.add_theme_constant_override("h_separation", 7)
+	l.add_theme_constant_override("v_separation", 7)
+	h.add_child(scroll(l))
+	var side := vbox(8)
+	side.custom_minimum_size.x = 330
+	h.add_child(side)
+	var n := 0
+	if not G.s.inv.has(sel): sel = {}
+	for i: Dictionary in sorted(G.s.inv):
+		if kind != "All" and Items.kind(i) not in KINDS[kind]: continue
+		n += 1
+		var b := btn("", func() -> void:
+			if sel == i and i.get("k", "") != "": _use_item(i)
+			sel = i
+			_inv_side(side))
+		_niche(b, i)
+		b.focus_entered.connect(func() -> void:
+			sel = i
+			_inv_side(side))
+		l.add_child(b)
+	if n == 0: l.add_child(label("Nothing here.", 19, DIM))
+	_inv_side(side)
+	var w: float = G.game.weight()
+	v.add_child(label("Gold %d        Weight %.0f / %.0f        Click to select, click again to use. Press 1 to 8 to put it on the hotbar." % [G.s.gold, w, G.player.carry_max()], 17, DIM if w <= G.player.carry_max() else Color(1, 0.45, 0.35)))
+
+func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with the thing itself turning in it
+	b.custom_minimum_size = Vector2(98, 112)
+	b.clip_contents = true
+	var c := Items.col(i)
+	var w := worn(i)
+	for s: Array in [["normal", 0.16, 0.45], ["hover", 0.34, 1.0], ["pressed", 0.4, 1.0], ["focus", 0.3, 1.0]]:
+		var st := flat(Color(c.r * s[1] * 0.5, c.g * s[1] * 0.45, c.b * s[1] * 0.42, 0.5), GOLD if w else c * s[2])
+		st.set_border_width_all(3 if w else 2)
+		st.set_corner_radius_all(9)
+		st.shadow_color = Color(c.r, c.g, c.b, 0.22 if i.get("q", 0) >= 2 else 0.0)
+		st.shadow_size = 5
+		b.add_theme_stylebox_override(s[0], st)
+	var t := label(Items.name(i).get_slice(" (", 0), 12, c, false, true)
+	t.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	t.offset_top = -21
+	t.offset_left = 4
+	t.offset_right = -4
+	t.clip_text = true
+	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.add_child(t)
+	if i.get("c", 1) > 1 or w or i.get("up", 0) > 0:
+		var m := label("worn" if w else "+%d" % i.up if i.get("up", 0) > 0 else str(int(i.c)), 15 if not w else 12, GOLD if w else CREAM, true)
+		m.position = Vector2(8, 3)
+		b.add_child(m)
+	b.tooltip_text = _plain(stats_text(i, rival(i)))
+	if stage: b.ready.connect(func() -> void: stage.pic(b, i, 70, "top"))
+
+func _use_item(i: Dictionary) -> void:
+	var k := Items.kind(i)
+	if k in ["weapon", "armor"]: G.game.equip(i)
+	elif k in ["potion", "food", "tome", "map", "book"]: G.game.consume(i)
+	elif k == "scroll":
+		close()
+		G.game.consume(i)
+	if tab == "inv" and open_win: open_tab("inv")
+
+func _inv_side(side: VBoxContainer) -> void:
+	for c in side.get_children(): c.queue_free()
+	if sel.is_empty():
+		side.add_child(label("Armour %.0f\nHealth %.0f\nMana %.0f\nStamina %.0f" % [G.player.armor, G.player.mhp, G.player.mmp, G.player.msp], 20))
+		return
+	var r := rival(sel)
+	var show := Control.new()
+	show.custom_minimum_size.y = 190
+	side.add_child(show)
+	if stage: stage.pic(show, sel, 170)
+	side.add_child(rich(stats_text(sel, r if r != sel else {})))
+	var k := Items.kind(sel)
+	var i := sel
+	if k in ["weapon", "armor"]:
+		side.add_child(btn("Take off" if worn(i) else "Equip", func() -> void: _use_item(i)))
+		if k == "weapon" and Items.WT[i.t][4] == 0 and i.t != "knives" and not worn(i):
+			side.add_child(btn("Equip in off hand", func() -> void:
+				G.game.equip(i, true)
+				open_tab("inv")))
+	elif k in ["potion", "food", "scroll", "tome", "book", "map"]:
+		side.add_child(btn({"potion": "Drink", "food": "Eat", "scroll": "Cast", "tome": "Learn", "book": "Read", "map": "Study"}[k], func() -> void: _use_item(i)))
+	if k != "quest":
+		side.add_child(btn("Drop", func() -> void:
+			G.game.remove_item(i)
+			open_tab("inv")))
+
+func _magic(v: VBoxContainer) -> void:
+	var h := hbox(16)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	var l := vbox(3)
+	h.add_child(scroll(l))
+	var side := vbox()
+	side.custom_minimum_size.x = 400
+	h.add_child(side)
+	var show := func(n: String) -> void:
+		q_sel = n
+		for c in side.get_children(): c.queue_free()
+		var s: Dictionary = Magic.S[n]
+		var rk: int = G.s.spells[n]
+		side.add_child(rich("[b][color=%s]%s[/color][/b]\n%s magic, rank %d of 5\nMana %d\n\n%s\n\n[color=#a59a80]Learn the same spell again from a tome to raise its rank. Press 1 to 8 to put it on the hotbar.[/color]" % [hexc(Magic.col(n).lightened(0.3)), n, s.s, rk, s.c, s.d]))
+		side.add_child(btn("Make ready (cast with Q)", func() -> void:
+			G.s.spell = n
+			G.player.cast_n = n
+			toast(n + " is ready")))
+	var any := false
+	for sc: String in Magic.SCH:
+		var known: Array = G.s.spells.keys().filter(func(n: String) -> bool: return Magic.S[n].s == sc)
+		if known.is_empty(): continue
+		any = true
+		l.add_child(label("%s  (%d)" % [sc, G.player.sk(sc)], 22, Magic.COL[sc].lightened(0.25), true))
+		for n: String in known:
+			var b := btn("%s   rank %d   %d mana%s" % [n, G.s.spells[n], Magic.S[n].c, "   ◆" if G.player.cast_n == n else ""], func() -> void: show.call(n), true, CREAM, true)
+			l.add_child(b)
+	if not any: l.add_child(label("You know no spells yet. Tomes, shrines and mages can teach you.", 19, DIM))
+	elif G.s.spells.has(G.player.cast_n): show.call(G.player.cast_n)
+
+func _skills(v: VBoxContainer) -> void:
+	var row := hbox(14)
+	v.add_child(row)
+	row.add_child(label("Level %d    Perk points %d    Attribute points %d" % [G.s.lv, G.s.perk, G.s.stat], 21, GOLD, true))
+	for a: Array in [["Health +12", "up_hp"], ["Mana +12", "up_mp"], ["Stamina +12", "up_sp"]]:
+		row.add_child(btn(a[0], func() -> void:
+			G.s.stat -= 1
+			G.s[a[1]] += 1
+			G.player.recalc()
+			open_tab("skills"), G.s.stat > 0))
+	var l := vbox(4)
+	v.add_child(scroll(l))
+	for n: String in Skills.all():
+		var r := hbox(8)
+		var a: Array = G.s.skills.get(n, [1, 0.0])
+		var t := label("%s  %d" % [Skills.title(n), a[0]], 19)
+		t.custom_minimum_size.x = 250
+		r.add_child(t)
+		var pb := ProgressBar.new()
+		pb.show_percentage = false
+		pb.custom_minimum_size = Vector2(90, 14)
+		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pb.max_value = 30 + a[0] * 14
+		pb.value = a[1]
+		pb.add_theme_stylebox_override("fill", flat(GOLD, Color.TRANSPARENT, 0))
+		pb.add_theme_stylebox_override("background", flat(Color(0.06, 0.05, 0.04), Color(0.3, 0.24, 0.14), 0))
+		r.add_child(pb)
+		var ps := Skills.perks(n)
+		for i in ps.size():
+			var p: Array = ps[i]
+			var own: bool = G.s.perks.has(n + str(i))
+			var b := btn(p[0], func() -> void:
+				if Skills.buy(n, i): open_tab("skills"), not own and G.s.perk > 0 and a[0] >= p[4], CREAM)
+			b.tooltip_text = "%s\nNeeds skill %d%s" % [p[1], p[4], "\nLearned" if own else ""]
+			b.add_theme_font_size_override("font_size", 16)
+			if own:
+				b.add_theme_color_override("font_disabled_color", Color(1, 0.85, 0.45))
+				b.add_theme_stylebox_override("disabled", flat(Color(0.35, 0.25, 0.1), GOLD))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(b)
+		l.add_child(r)
+	v.add_child(label("Skills grow with use. Point at a perk to read it. Gold perks are learned.", 17, DIM))
+
+func _map(v: VBoxContainer) -> void:
+	var m := MapView.new()
+	m.ui = self
+	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	m.clip_contents = true
+	v.add_child(m)
+	v.add_child(label("Drag to move, wheel to zoom, right mouse button to turn it, click a discovered place to travel there.   %s, day %d of %s, %02d:%02d" % [G.REG[G.world.region], G.day() + 1, ["spring", "summer", "autumn", "winter"][G.world.season()], int(G.hour()), int(fmod(G.hour(), 1.0) * 60)], 17, DIM))
+
+func travel_ask(p: Dictionary) -> void:
+	if G.game.in_fight() or (G.inside and G.inside.dungeon):
+		toast("You cannot travel from here right now.")
+		return
+	var here: Vector3 = G.game.stack[0].out if not G.game.stack.is_empty() else G.player.global_position
+	var hrs: float = maxf(0.5, here.distance_to(p.pos) / 900.0)
+	ask("Travel to %s?\nThe journey takes about %d hour%s." % [p.name, ceili(hrs), "" if ceili(hrs) == 1 else "s"], func() -> void:
+		close()
+		G.game.travel(G.game.gate(p), hrs), func() -> void: open_tab("map"))
+
+func ask(t: String, yes: Callable, no: Callable) -> void:
+	var v := window(Vector2(560, 230))
+	var l := label(t, 22, CREAM, false, true, true)
+	l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(l)
+	var h := hbox()
+	v.add_child(h)
+	for a: Array in [["Yes", yes], ["No", no]]:
+		var b := btn(a[0], a[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(b)
+
+func _journal(v: VBoxContainer) -> void:
+	var h := hbox(16)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	var l := vbox(4)
+	var s := scroll(l)
+	s.custom_minimum_size.x = 430
+	s.size_flags_horizontal = Control.SIZE_FILL
+	h.add_child(s)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box.paper)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(p)
+	var side := vbox(10)
+	p.add_child(side)
+	if not G.s.q.has(q_sel): q_sel = G.s.track if G.s.q.has(G.s.track) else ""
+	for m: bool in [true, false]:
+		l.add_child(label("The Awakening" if m else "Work and Favours", 22, GOLD, true))
+		for q: Dictionary in G.s.q.values():
+			if q.main != m: continue
+			l.add_child(btn(("◆ " if G.s.track == q.id else "    ") + q.n, func() -> void:
+				q_sel = q.id
+				G.s.track = q.id
+				open_tab("journal"), true, CREAM, true))
+	Tales.setup()
+	l.add_child(label("%d quests finished\n%d of %d side stories told" % [G.s.done.size(), Tales.told(), Tales.all], 17, DIM))
+	if q_sel == "":
+		side.add_child(label("No quest is being followed.", 20, INK))
+		return
+	var q: Dictionary = G.s.q[q_sel]
+	side.add_child(label(q.n, 28, INK, true))
+	side.add_child(label(q.d, 20, INK, false, false, true))
+	for i in q.stages.size():
+		if i > q.st: break
+		var st: Dictionary = q.stages[i]
+		side.add_child(label(("✓  " if i < q.st else "•  ") + st.txt + ("   %d / %d" % [q.cnt, st.n] if st.has("n") and i == q.st else ""), 20, INK if i == q.st else Color(0.45, 0.35, 0.22), i == q.st, false, true))
+	side.add_child(label("Reward: %d gold" % q.gold, 18, Color(0.45, 0.32, 0.12)))
+	if not q.main and not q.has("parent"):
+		side.add_child(btn("Abandon", func() -> void:
+			G.s.q.erase(q.id)
+			if G.s.track == q.id: G.s.track = ""
+			open_tab("journal")))
+
+func _char(v: VBoxContainer) -> void:
+	var h := hbox(24)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	var p := G.player
+	var a := vbox(6)
+	a.custom_minimum_size.x = 360
+	h.add_child(a)
+	a.add_child(label(G.s.name, 28, GOLD, true))
+	a.add_child(label("Level %d %s, once a %s" % [G.s.lv, G.s.race, String(G.s.bg).to_lower()], 19, DIM))
+	a.add_child(label("Experience %d / %d\nHealth %.0f\nMana %.0f\nStamina %.0f\nArmour %.0f\nBounty %d gold\nFoes felled %d\nEchoes taken %d\nPlaces found %d of %d" % [G.s.xp, p.need_xp(), p.mhp, p.mmp, p.msp, p.armor, G.s.bounty, G.s.kills, G.s.echo, G.s.disc.size(), G.world.places.size()], 19))
+	var res := ""
+	for e: String in ["fire", "frost", "shock", "poison"]: res += "%s resistance %d%%\n" % [e.capitalize(), int(p.res.get(e, 0.0) * 100)]
+	a.add_child(label(res, 18, DIM))
+	var b := vbox(6)
+	h.add_child(scroll(b))
+	b.add_child(label("Companions", 24, GOLD, true))
+	if G.s.allies.is_empty(): b.add_child(label("You travel alone. Adventurers can be hired in taverns.", 18, DIM))
+	for al: Dictionary in G.s.allies: b.add_child(label("%s, level %d %s, %s" % [al.name, al.lv, al.cls, "devoted" if al.like > 40 else "friendly" if al.like > 15 else "uneasy" if al.like < 0 else "content"], 19))
+	b.add_child(label("Mounts", 24, GOLD, true))
+	for m: String in G.s.mounts:
+		b.add_child(btn({"wing": "Ash dragon", "elk": "Great elk"}.get(m, m.capitalize() + " horse") + ("  ◆" if G.s.mount == m else ""), func() -> void:
+			G.s.mount = m
+			open_tab("char"), true, CREAM, true))
+	if G.s.mounts.is_empty(): b.add_child(label("None. Horses are sold in town squares.", 18, DIM))
+	b.add_child(label("Factions", 24, GOLD, true))
+	for f: String in Quests.FAC:
+		var r: int = G.s.fac.get(f, 0)
+		b.add_child(label("%s: %s" % [f, Quests.RANK[r]] + ("   gift: " + Quests.FTXT[f][1] if r >= 3 else "   (gift at Veteran: %s)" % Quests.FTXT[f][1] if r > 0 else "   guildhall in " + String(Quests.city(Quests.FAC.find(f)).name)), 18, CREAM if r > 0 else DIM))
+
+# ---------- containers and shops ----------
+func loot(title: String, L: Array, done: Callable) -> void:
+	tab = "loot"
+	on_close = done
+	_loot(title, L, done)
+
+func _loot(title: String, L: Array, done: Callable) -> void:
+	on_close = Callable()
+	if L.is_empty():
+		close()
+		done.call()
+		return
+	var v := window(Vector2(480, 460), title)
+	on_close = done
+	var l := vbox(3)
+	v.add_child(scroll(l))
+	var first: Button = null
+	for i: Dictionary in L.duplicate():
+		var t: String = "%d gold" % i.c if i.get("id", "") == "gold" else Items.name(i)
+		var b := ibtn(i, t, func() -> void:
+			L.erase(i)
+			G.game.give(i)
+			_loot(title, L, done), true, GOLD if i.get("id", "") == "gold" else Items.col(i))
+		if i.get("id", "") != "gold": b.tooltip_text = _plain(stats_text(i))
+		if first == null: first = b
+		l.add_child(b)
+	var h := hbox()
+	v.add_child(h)
+	var all := func() -> void:
+		for i: Dictionary in L.duplicate(): G.game.give(i)
+		L.clear()
+		close()
+	for a: Array in [["Take all (E)", all], ["Leave", close]]:
+		var b := btn(a[0], a[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if a[0] != "Leave":
+			var sc := Shortcut.new()
+			var e := InputEventKey.new()
+			e.physical_keycode = KEY_E
+			sc.events = [e]
+			b.shortcut = sc
+			b.shortcut_in_tooltip = false
+		h.add_child(b)
+
+func _plain(t: String) -> String:
+	var r := RegEx.create_from_string("\\[[^\\]]*\\]")
+	return r.sub(t, "", true)
+
+const STOCK := {"merchant": ["gear", "hp1", "hp1", "mp1", "sp1", "arrow", "pick", "bread", "rod", "pickaxe", "hatchet", "cloth", "leather", "tmap", "salt", "book"], "smith": ["weapon", "sore", "ore", "weapon", "weapon", "weapon", "armor", "armor", "armor", "armor", "arrow", "ingot", "steel", "ore", "pickaxe", "hatchet"], "alchemist": ["hp1", "hp1", "hp2", "mp1", "mp2", "sp1", "might", "ward", "swift", "unseen", "firep", "petal", "glowcap", "silk", "venom"], "tailor": ["cloth_", "cloth_", "cloth_", "light", "light", "light", "jewel", "cloth", "leather"], "mage": ["tome", "tome", "tome", "tome", "tome", "scroll", "scroll2", "scroll3", "crystal", "mp1", "mp2", "staff"], "innkeeper": ["bread", "cheese", "apple", "ale", "mead", "stew", "steak", "wheat", "salt", "meat"], "pedlar": ["gear", "gear", "jewel", "hp1", "mp1", "tmap", "scroll", "book", "crystal", "pick"], "jeweller": ["jewel", "jewel", "jewel", "jewel", "ruby", "sapphire", "emerald", "amethyst"]}
+const ROLE := {"smith_in": "smith", "clothier": "tailor", "trader": "merchant", "shop": "merchant", "herbalist": "alchemist", "barkeep": "innkeeper", "keeper": "innkeeper", "stall": "merchant", "guildmaster": "mage"}
+func stock_role(r: String) -> String:
+	r = ROLE.get(r, r)
+	return r if STOCK.has(r) else ""
+
+func stock(id: String, role: String, lv: int) -> Dictionary:
+	var c: Dictionary = G.s.stock.get(id, {})
+	if not c.is_empty() and c.day + 2 > G.day(): return c
+	var r := G.rng
+	var L: Array = []
+	var l := maxi(lv, int(G.s.lv * 0.8))
+	for t: String in STOCK[role]:
+		match t:
+			"gear": L.append(Items.gear(l, r))
+			"weapon": L.append(Items.weapon(G.pick(Items.WT.keys()), Items.pick_mat(Items.WM, l, r), mini(3, Items.roll_q(r)), l, r))
+			"armor": L.append(Items.armor(G.pick(Items.SLOTS.keys()), Items.pick_mat(Items.AM, l, r), mini(3, Items.roll_q(r)), l, r))
+			"cloth_": L.append(Items.armor(G.pick(["head", "chest", "hands", "legs", "feet"]), "Cloth", r.randi_range(1, 3), l, r))
+			"light": L.append(Items.armor(G.pick(["head", "chest", "hands", "legs", "feet"]), "Leather" if l < 11 else "Elven", r.randi_range(0, 3), l, r))
+			"jewel": L.append(Items.jewel(r.randi_range(1, 3), l, r))
+			"tome": L.append(Items.tome(Magic.random_spell(l + 3, r)))
+			"staff": L.append(Items.weapon(G.pick(["staff", "wand"]), Items.pick_mat(Items.WM, l, r), r.randi_range(1, 3), l, r))
+			"book": L.append(Items.book(r))
+			_:
+				if Items.D.has(t): L.append(Items.stack(t, 30 if t == "arrow" else 1 if Items.D[t].k in ["tool", "map", "gem"] else r.randi_range(2, 5)))
+	c = {"day": G.day(), "L": L, "gold": 200 + l * 60 + r.randi() % 200}
+	G.s.stock[id] = c
+	return c
+
+func shop(m: Mob, role: String) -> void:
+	tab = "shop"
+	talking = m
+	var c := stock(m.npc.id, role, m.lv)
+	var disp: int = G.s.mem.get(m.npc.id, {"disp": 0}).disp
+	var v := window(Vector2(1180, 740), m.nm)
+	v.add_child(label("Your gold %d          Their gold %d" % [G.s.gold, c.gold], 20, GOLD, true, true))
+	var h := hbox(18)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	for buy: bool in [true, false]:
+		var col := vbox(4)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(col)
+		col.add_child(label("Buy" if buy else "Sell", 22, GOLD, true))
+		var l := vbox(3)
+		col.add_child(scroll(l))
+		for i: Dictionary in sorted(c.L if buy else G.s.inv):
+			if not buy and (Items.kind(i) == "quest" or worn(i)): continue
+			var pr: int = G.game.price(i, buy, disp)
+			var b := ibtn(i, "%s     %d" % [Items.name(i), pr], func() -> void:
+				if buy:
+					if G.s.gold < pr: return
+					G.s.gold -= pr
+					c.gold += pr
+					G.game.give(Items.stack(i.id, 1) if i.has("id") else i, true)
+				else:
+					if c.gold < pr: return
+					G.s.gold += pr
+					c.gold -= pr
+					var one: Dictionary = Items.stack(i.id, 1) if i.has("id") else i
+					var put := false
+					for j: Dictionary in c.L:
+						if one.has("id") and j.get("id", "") == one.id:
+							j.c += 1
+							put = true
+					if not put: c.L.append(one.duplicate(true))
+					G.game.remove_item(i)
+				if buy:
+					if i.has("id"):
+						i.c -= 1
+						if i.c <= 0: c.L.erase(i)
+					else: c.L.erase(i)
+				G.sfx("coin", Vector3.INF, -6)
+				G.player.gain("speech", 2 + pr * 0.02)
+				shop(m, role), (G.s.gold if buy else c.gold) >= pr, Items.col(i))
+			b.tooltip_text = _plain(stats_text(i, rival(i)))
+			l.add_child(b)
+	v.add_child(btn("Done", func() -> void: talk(m)))
+
+func stash() -> void:
+	tab = "stash"
+	var v := window(Vector2(1100, 700), "Your Chest")
+	var h := hbox(18)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	for mine: bool in [true, false]:
+		var col := vbox(4)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(col)
+		col.add_child(label("Carried" if mine else "Stored", 22, GOLD, true))
+		var l := vbox(3)
+		col.add_child(scroll(l))
+		for i: Dictionary in sorted(G.s.inv if mine else G.s.stash):
+			if mine and worn(i): continue
+			l.add_child(ibtn(i, Items.name(i), func() -> void:
+				if mine:
+					G.s.inv.erase(i)
+					G.s.stash.append(i)
+				else:
+					G.s.stash.erase(i)
+					G.game.give(i, true)
+				stash(), true, Items.col(i)))
+	v.add_child(btn("Done", close))
+
+# ---------- talk ----------
+const RUMOR := ["Three braziers in the old crypts. Light all of them and a wall moves, they say.", "Giants keep treasure by their fires. They also keep fires by their treasure, so mind yourself.", "The Mother of Webs hates flame. Everything in that forest does.", "A miller's boy found a map in a dead man's coat. Dug up more gold than the mill is worth.", "The guildmaster in the city takes anyone who can hold a blade and a promise.", "Lightning is worse in the rain. My brother-in-law can't tell you himself.", "If a chest is locked and you are patient, it is not locked.", "Horses hate the Withered Lands. Horses are wise.", "There is a house for sale here, if you have twelve hundred gold and no better sense.", "Wolves go for the slow one. Do not be the slow one.", "Read the shrines. Someone made each of them for a reason."]
+var face_cam: Camera3D
+
+func _face(m: Mob) -> void: # look the speaker in the eye
+	if m == null or G.player == null or not m.is_inside_tree(): return
+	var v := (G.player.global_position - m.global_position) * Vector3(1, 0, 1)
+	v = v.normalized() if v.length() > 0.1 else -m.global_basis.z
+	m.rotation.y = atan2(-v.x, -v.z)
+	if face_cam == null:
+		face_cam = Camera3D.new()
+		G.game.add_child(face_cam)
+		face_cam.near = 0.06
+		face_cam.fov = 46
+	face_cam.far = G.player.cam.far
+	var head := m.global_position + Vector3(0, m.tall * 0.92, 0)
+	var k := clampf(m.tall / 1.8, 0.7, 2.6)
+	var r := v.rotated(Vector3.UP, 0.32)
+	face_cam.global_position = head + r * 1.5 * k + Vector3(0, -0.02, 0)
+	face_cam.look_at(head + Vector3(0, -0.29 * k, 0))
+	face_cam.make_current()
+	G.player.rig.visible = false
+
+func _unface() -> void:
+	if face_cam and face_cam.current and is_instance_valid(G.player):
+		G.player.cam.make_current()
+		G.player.rig.visible = true
+
+func say_win(m: Mob, text: String, opts: Array, name_ := "") -> void:
+	talking = m
+	_face(m)
+	tab = ""
+	var sc := root.size
+	var v := window(Vector2(900, 330), "", false, "leather", true, Vector2((sc.x - 900) * 0.5, sc.y - 350))
+	v.add_child(label(name_ if name_ != "" else m.nm if m else "The choice is yours", 24, GOLD, true))
+	v.add_child(label(text, 21, CREAM, false, false, true))
+	G.voice.say(m, text)
+	var l := vbox(3)
+	v.add_child(scroll(l))
+	var i := 0
+	for o: Array in opts:
+		i += 1
+		var b := btn("%d.  %s" % [i, o[0]], o[1], o.size() < 3 or o[2], CREAM, true)
+		if i < 10:
+			var s := Shortcut.new()
+			var e := InputEventKey.new()
+			e.physical_keycode = (KEY_0 + i) as Key
+			s.events = [e]
+			b.shortcut = s
+			b.shortcut_in_tooltip = false
+		l.add_child(b)
+
+func pages(m: Mob, say: Array, end: Callable, name_ := "", i := 0) -> void:
+	say_win(m, say[i], [["Continue" if i < say.size() - 1 else "I understand", func() -> void:
+		if i < say.size() - 1: pages(m, say, end, name_, i + 1)
+		else: end.call()]], name_)
+	if i < say.size() - 1: G.voice.fetch(m, say[i + 1])
+
+func talk(m: Mob) -> void:
+	var n: Dictionary = m.npc
+	if n.role == "ally":
+		_ally(m)
+		return
+	if not G.s.mem.has(n.id): G.s.mem[n.id] = {"met": 0, "disp": 0}
+	var mem: Dictionary = G.s.mem[n.id]
+	if mem.disp < -60:
+		say_win(m, "I have nothing to say to you.", [["Leave", close]])
+		return
+	var q := Quests.talk_stage(n)
+	if not q.is_empty():
+		var s := Quests.cur(q)
+		var many: bool = not s.get("opts", []).is_empty() and s.say.size() > 1
+		pages(m, s.say.slice(0, -1) if many else s.say, func() -> void:
+			if s.get("opts", []).is_empty():
+				close()
+				Quests.advance(q)
+			else:
+				var o: Array = []
+				for x: Array in s.opts:
+					o.append([x[0], func() -> void:
+						G.s.flags[x[1]] = 1
+						say_win(m, x[2], [["Farewell", func() -> void:
+							close()
+							Quests.advance(q)]])])
+				say_win(m, s.say[-1], o))
+		return
+	mem.met += 1
+	var hs := absi(hash(n.id))
+	var hi: String = ["Well met, stranger.", "Good day to you, traveller.", "A new face. We do not get many.", "Come closer, I do not bite. Not before supper.", "You have the look of the road about you.", "Hail and be welcome.", "Mind the step. Everyone forgets the step.", "Ah. I thought you were somebody else.", "What brings you to these parts?", "Speak up, friend, I am listening."][hs % 10] if mem.met <= 1 else ["Back again? Good.", "There you are! Sit, sit.", "My favourite stranger."][hs % 3] if mem.disp > 15 else ["You again.", "Back so soon?", "Still in one piece, I see.", "What is it this time?"][hs % 4]
+	match n.role:
+		"guard": hi = "Keep your blade sheathed inside the walls."
+		"ruler": hi = "Speak. The realm does not wait."
+		"survivor": hi = "The road runs west. Do not sleep near it."
+		"adventurer": hi = "%s. %s, for hire. %s" % [m.nm, n.ad.cls.capitalize(), {"loyal": "I do not leave people behind.", "greedy": "I do not work for thanks.", "grim": "I have buried better company than this.", "merry": "Buy the first round and I am half hired already."}[n.ad.mood]]
+		"priest": hi = "The light finds everyone eventually."
+		"guildmaster": hi = Quests.FTXT[Quests.FAC[n.region]][0]
+		"pedlar": hi = "Mind the wheel. Rare goods, honest dirt."
+	var o: Array = []
+	var tale := Tales.offer(n)
+	if not tale.is_empty():
+		o.append(["You look as if something is on your mind.   ◆ %s" % tale.n, func() -> void:
+			var qq := Tales.build(tale, n.id)
+			var ask: Array = Array(Tales.names(tale.ask, G.world.places[tale.p]).split("~"))
+			var yes := func() -> void: say_win(m, ask[-1], [["I will do it.   (%d gold, about level %d)" % [qq.gold, Tales.level(tale)], func() -> void:
+				close()
+				Quests.start(qq)], ["Not now.", close]])
+			if ask.size() > 1: pages(m, ask.slice(0, -1), yes)
+			else: yes.call()])
+	var sr := stock_role(n.role)
+	if sr != "": o.append(["Show me what you have for sale.", func() -> void: shop(m, sr)])
+	if sr == "innkeeper": o.append(["I need a room. (10 gold)", func() -> void:
+		if G.s.gold >= 10:
+			G.s.gold -= 10
+			sleep()
+		else: say_win(m, "Beds cost money. Straw is free. That way.", [["Leave", close]])])
+	if n.role == "adventurer":
+		var fee: int = n.ad.fee + G.s.lv * 10
+		var here := false
+		for a: Dictionary in G.s.allies:
+			if a.seed == n.ad.seed: here = true
+		if not here:
+			o.append(["Travel with me. (%d gold)" % fee, func() -> void:
+				if G.s.allies.size() >= 3: say_win(m, "You have company enough already. Four is a party. Five is a parade.", [["Fair.", close]])
+				elif G.s.gold < fee: say_win(m, "Come back with a heavier purse.", [["Leave", close]])
+				else:
+					G.s.gold -= fee
+					var a: Dictionary = n.ad.duplicate(true)
+					G.s.allies.append(a)
+					m.remove()
+					close()
+					G.game.spawn_ally(a)
+					banner(a.name, "has joined you")
+					G.sfx("quest")])
+	if n.role == "guildmaster":
+		var f: String = Quests.FAC[n.region]
+		var r: int = G.s.fac.get(f, 0)
+		if r == 0: o.append(["I want to join the %s." % f, func() -> void:
+			G.s.fac[f] = 1
+			banner(f, "You are now an Initiate")
+			talk(m)])
+		elif G.s.q.has("fac_" + f): o.append(["About my contract...", func() -> void: say_win(m, "It is not finished. You would look more pleased.", [["Leave", close]])])
+		elif r < 5: o.append(["Give me a contract. (%s)" % Quests.RANK[r], func() -> void:
+			var qq := Quests.side(m.global_position if not G.inside else G.game.stack[0].out, G.rng, {"id": "fac_" + f, "fac": f})
+			close()
+			Quests.start(qq)])
+	if n.role == "priest":
+		o.append(["Heal me, please.", func() -> void:
+			G.player.hp = G.player.mhp
+			G.player.fx.erase("poison")
+			G.sfx("heal")
+			say_win(m, "There. Try to keep it that way.", [["Thank you.", close]])])
+		if G.s.bounty > 0: o.append(["I want to atone. (%d gold)" % G.s.bounty, func() -> void:
+			if G.s.gold >= G.s.bounty:
+				G.s.gold -= G.s.bounty
+				G.s.bounty = 0
+				say_win(m, "It is forgiven. Not forgotten. Forgiven.", [["Thank you.", close]])
+			else: say_win(m, "The light is patient. The magistrate is not. Come back with the coin.", [["Leave", close]])])
+	if n.role in ["mage", "guildmaster"]: o.append(["Teach me a spell. (%d gold)" % (90 + G.s.lv * 12), func() -> void:
+		var c: int = 90 + G.s.lv * 12
+		if G.s.gold < c: say_win(m, "Knowledge has a price, and that is not it.", [["Leave", close]])
+		else:
+			G.s.gold -= c
+			close()
+			G.game.learn(Magic.random_spell(G.s.lv + 2, G.rng))])
+	if n.role not in ["guard", "ruler", "survivor", "pedlar", "guildmaster"]:
+		var k := "job_" + String(n.id)
+		if int(G.s.flags.get(k, -9)) + 3 <= G.day(): o.append(["Do you need help with anything?", func() -> void:
+			var qq := Quests.side(m.global_position if not G.inside else G.game.stack[0].out, G.rng, {"npc": n.id})
+			say_win(m, qq.d + " I can pay %d gold." % qq.gold, [["I will do it.", func() -> void:
+				G.s.flags[k] = G.day()
+				close()
+				Quests.start(qq)], ["Not now.", close]])])
+	o.append(["What news is there?", func() -> void: say_win(m, _news(m), [["I see.", func() -> void: talk(m)]])])
+	var pk := "pers%s_%d" % [n.id, G.day()]
+	if n.role != "guard" and mem.disp < 60 and not G.s.flags.has(pk): o.append(["Flatter them. (Speech)", func() -> void:
+		G.s.flags[pk] = 1
+		if G.rng.randf() < 0.45 + G.player.sk("speech") * 0.006 + G.player.pk("pers"):
+			G.game.remember(n.id, 14)
+			G.player.gain("speech", 20)
+			say_win(m, "Oh. Well. That is kind of you. Come by any time.", [["Farewell.", close]])
+		else:
+			G.game.remember(n.id, -4)
+			G.player.gain("speech", 7)
+			say_win(m, "Does that usually work?", [["Farewell.", close]])])
+	o.append(["Farewell.", close])
+	say_win(m, hi, o)
+
+func _news(m: Mob) -> String:
+	var a: Array = [G.pick(RUMOR)]
+	if G.s.flags.has("crown"): a.append("Goldenreach has bent the knee to Aldermere. My cousin there spits when he says it.")
+	if G.s.flags.has("free"): a.append("The Free Cities march beside the Queen, not behind her. There will be trouble over that. Later.")
+	if G.s.flags.has("notes"): a.append("The healers have something new for the grey fever. Nobody will say where it came from.")
+	for b: String in G.s.bosses:
+		if Mobs.M.has(b): a.append("They say %s is dead. They say it was one person." % Mobs.M[b].n)
+	var p := Quests.near(["dungeon", "camp", "giant", "nest"], G.player.global_position if not G.inside else G.game.stack[0].out, 0, G.rng.randi() + 1)
+	if not p.is_empty() and G.rng.randf() < 0.5:
+		G.s.disc[str(p.id)] = G.s.disc.get(str(p.id), 0)
+		return "You want trouble? Try %s. I will mark it on your map." % p.name
+	if m.npc.role == "guard": return "Quiet watch. I do not trust it."
+	return G.pick(a)
+
+func _ally(m: Mob) -> void:
+	var a := m.ally
+	var stay: bool = a.get("stay", false)
+	say_win(m, {"loyal": "I am with you.", "greedy": "Is this about money?", "grim": "Say it.", "merry": "You look like someone with a plan. Or wind."}[a.mood], [["Follow me." if stay else "Wait here.", func() -> void:
+		a.stay = not stay
+		close()], ["Tell me about yourself.", func() -> void:
+		var t: String = {"loyal": "I was a sergeant at Vigil's End. I came home early. No one else did. So now I stand next to people.", "greedy": "I had a shop in Goldenreach. It burned. Insurance is a lie told by men in soft hats. I am starting again, one purse at a time.", "grim": "I dug graves in the Withered Lands. After the third week they were digging themselves out. I changed trades.", "merry": "I have been thrown out of every tavern from Saltspire to Stormhall. I am doing the rest of the realm now."}[a.mood]
+		if a.like > 40: t += "\n\nI have not told many people that. I am glad it was you."
+		say_win(m, t, [["I am glad you are here.", func() -> void:
+			if not G.s.flags.has("bond%d" % a.seed):
+				G.s.flags["bond%d" % a.seed] = 1
+				a.like += 8
+			close()]])], ["Here, take this. (10 gold)", func() -> void:
+		G.s.gold -= 10
+		a.like += 3 if a.mood != "greedy" else 6
+		close(), G.s.gold >= 10], ["We part ways here.", func() -> void:
+		G.s.allies.erase(a)
+		close()
+		toast(a.name + " heads off down the road.")
+		m.remove()], ["Never mind.", close]])
+
+func arrest(g: Mob) -> void:
+	var o: Array = [["Pay the fine. (%d gold)" % G.s.bounty, func() -> void:
+		G.s.gold -= G.s.bounty
+		G.s.bounty = 0
+		close()
+		toast("Your debt is settled."), G.s.gold >= G.s.bounty], ["Take me to the gaol.", func() -> void:
+		close()
+		G.game.jail()], ["Never.", func() -> void:
+		close()
+		G.game.crime("assault", 40, g)]]
+	if G.player.sk("speech") >= 10: o.insert(1, ["You have the wrong person. (Speech)", func() -> void:
+		if G.rng.randf() < 0.25 + G.player.sk("speech") * 0.007 + G.player.pk("pers"):
+			G.s.bounty = 0
+			G.player.gain("speech", 40)
+			say_win(g, "Hm. The drawing does look more like a goat. On your way.", [["Good day.", close]])
+		else: say_win(g, "I have heard that one. Coin or cell.", [["Pay.", func() -> void:
+			close()
+			if G.s.gold >= G.s.bounty:
+				G.s.gold -= G.s.bounty
+				G.s.bounty = 0
+			else: G.game.jail()], ["Cell, then.", func() -> void:
+			close()
+			G.game.jail()]])])
+	say_win(g, "Stop there. You owe the realm %d gold for your crimes." % G.s.bounty, o)
+	closable = false
+
+func story_text(name_: String, say: Array) -> void:
+	pages(null, say, close, name_)
+
+func story(q: Dictionary) -> void: # a decision made alone
+	if not G.game.playing or not G.s.q.has(q.id): return
+	var s := Quests.cur(q)
+	var o: Array = []
+	for x: Array in s.opts:
+		o.append([x[0], func() -> void:
+			G.s.flags[x[1]] = 1
+			say_win(null, x[2], [["...", func() -> void:
+				close()
+				Quests.advance(q)]], "")])
+	pages(null, s.say, func() -> void:
+		say_win(null, s.say[-1], o, "A choice")
+		closable = false, "An echo")
+	closable = false
+
+func credits(e: String) -> void:
+	var v := window(Vector2(820, 520), {"end_keeper": "The Keeper", "end_free": "The Open Sky", "end_emperor": "The Ashen Emperor"}[e], true, "paper")
+	var t := "The Awakening of the Ashen Crown is over.\n\n"
+	t += "Goldenreach stands under one crown with Aldermere.\n" if G.s.flags.has("crown") else "Goldenreach stands beside Aldermere, an equal.\n"
+	t += "The grey fever has a cure, and a history.\n" if G.s.flags.has("notes") else "Azareth's work died with him.\n"
+	t += "\nYou felled %d foes, found %d places and took %d echoes.\n\nThe realm is still there. So are you." % [G.s.kills, G.s.disc.size(), G.s.echo]
+	var l := label(t, 22, INK, false, true, true)
+	l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(l)
+	v.add_child(btn("Keep exploring", close))
+
+func read(title: String, t: String) -> void:
+	tab = "read"
+	var v := window(Vector2(620, 560), title, true, "paper")
+	var l := label(t, 22, INK, false, false, true)
+	l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(l)
+	v.add_child(btn("Close", close))
+
+# ---------- services ----------
+func board(id: int) -> void:
+	tab = "board"
+	var k := "board%d" % id
+	var b: Dictionary = G.s.stock.get(k, {})
+	if b.is_empty() or b.day + 2 <= G.day():
+		b = {"day": G.day(), "L": []}
+		for i in 5: b.L.append(Quests.side(G.world.places[id].pos, G.rng))
+		G.s.stock[k] = b
+	var v := window(Vector2(860, 660), "Notice Board", true, "paper")
+	var l := vbox(10)
+	v.add_child(scroll(l))
+	for t: Dictionary in Tales.open_at(id):
+		l.add_child(label("◆ " + t.n, 22, INK, true))
+		l.add_child(label("%s  Ask the %s." % [Tales.names(t.d, G.world.places[id]), Tales.ROLE.get(t.who, t.who)], 19, INK, false, false, true))
+	if b.L.is_empty(): l.add_child(label("Nothing but old nails. New notices go up every other day.", 20, INK))
+	for q: Dictionary in b.L:
+		l.add_child(label(q.n, 22, INK, true))
+		l.add_child(label(q.d, 19, INK, false, false, true))
+		l.add_child(btn("Take this work (%d gold)" % q.gold, func() -> void:
+			b.L.erase(q)
+			close()
+			Quests.start(q)))
+	v.add_child(btn("Close", close))
+
+func carriage() -> void:
+	tab = "carriage"
+	var v := window(Vector2(620, 660), "Where to?")
+	var l := vbox(4)
+	v.add_child(scroll(l))
+	var ps: Array = G.world.places.filter(func(p: Dictionary) -> bool: return p.type == "city" and p.sub != "under")
+	for p: Dictionary in ps:
+		var c := 15 + int(G.player.global_position.distance_to(p.pos) / 90.0)
+		l.add_child(btn("%s, %s     %d gold" % [p.name, G.REG[p.region], c], func() -> void:
+			G.s.gold -= c
+			close()
+			G.game.travel(G.game.gate(p), G.player.global_position.distance_to(p.pos) / 1400.0), G.s.gold >= c, CREAM, true))
+	v.add_child(btn("Not today", close))
+
+func horses() -> void:
+	tab = "horse"
+	var v := window(Vector2(520, 460), "Stable")
+	for a: Array in [["bay", "Bay horse", 250], ["grey", "Grey horse", 320], ["black", "Black horse", 400], ["gold", "Golden horse", 650], ["elk", "Great elk", 1100]]:
+		var own: bool = a[0] in G.s.mounts
+		v.add_child(btn("%s     %s" % [a[1], "owned" if own else "%d gold" % a[2]], func() -> void:
+			G.s.gold -= a[2]
+			G.s.mounts.append(a[0])
+			G.s.mount = a[0]
+			toast("Press H outdoors to ride.")
+			horses(), not own and G.s.gold >= a[2], CREAM, true))
+	v.add_child(btn("Close", close))
+
+func sleep(waiting := false) -> void:
+	tab = "sleep"
+	if G.game.in_fight():
+		close()
+		toast("You cannot rest with enemies near.")
+		return
+	var v := window(Vector2(460, 420), "Wait" if waiting else "Sleep")
+	for a: Array in [["1 hour", 1.0], ["4 hours", 4.0], ["8 hours", 8.0], ["Until morning", fposmod(7.0 - G.hour(), 24.0)], ["Until nightfall", fposmod(21.0 - G.hour(), 24.0)]]:
+		v.add_child(btn(a[0], func() -> void:
+			close()
+			await fade(true)
+			if not G.on: G.s.time += a[1]
+			G.player.hp = G.player.mhp if not waiting else minf(G.player.mhp, G.player.hp + G.player.mhp * 0.1 * a[1])
+			G.player.mp = G.player.mmp
+			G.player.sp = G.player.msp
+			if not waiting:
+				G.s.rested = G.s.time + 8.0
+				toast("You feel rested. Skills improve faster for a while.")
+			G.game.save("auto")
+			fade(false)))
+	v.add_child(btn("Never mind", close))
+
+func rest_menu() -> void:
+	var sd: int = G.game.count("seed")
+	var o := []
+	for i in 2:
+		var nm: String = ["Ember Flask (health)", "Star Flask (magicka and stamina)"][i]
+		o.append(["Deepen the %s: %d sips to %d.  One Memory Seed." % [nm, G.s.flaskm[i], G.s.flaskm[i] + 1], func() -> void:
+			G.game.take_item("seed", 1)
+			G.s.flaskm[i] += 1
+			G.s.flask = G.s.flaskm.duplicate()
+			G.sfx("level", Vector3.INF, -6, 1.3)
+			rest_menu(), sd > 0 and G.s.flaskm[i] < 9])
+	o.append(["Rest for some hours", func() -> void: sleep()])
+	o.append(["Stand up", close])
+	say_win(null, "You are whole again, and your flasks are full. If you fall, you will wake here.   Memory Seeds: %d" % sd, o, "Memory Fire")
+
+func death() -> void:
+	tab = ""
+	var v := window(Vector2(480, 360), "You have fallen", false, "leather", false)
+	v.add_child(label("The echoes scatter. Somewhere, someone remembers you.", 19, DIM, false, true, true))
+	var best := ""
+	var bs := ""
+	for s: String in ["auto", "quick", "slot1", "slot2", "slot3"]:
+		var p: Dictionary = G.game.peek(s)
+		if not p.is_empty() and String(p.get("stamp", "")) > bs:
+			bs = p.stamp
+			best = s
+	if G.on: v.add_child(label("Another player can help you up, if one reaches you.", 17, CREAM, false, true, true))
+	if G.deeds.kind() in ["raid", "run", "bout"]: v.add_child(btn("Stand up again at the entrance" if G.deeds.kind() != "raid" else "Stand up again at the nearest fire of this raid", func() -> void: G.deeds.stand(G.deeds.checkpoint())))
+	if not G.on: v.add_child(btn("Load the last save", func() -> void: G.game.load_game(best), best != ""))
+	v.add_child(btn("Wake at the last memory fire (lose a tenth of your gold)", func() -> void:
+		close()
+		G.game.revive()))
+	v.add_child(btn("Quit to menu", func() -> void:
+		close()
+		if G.on: G.net.leave()
+		else: G.game.to_menu()))
+
+# ---------- crafting ----------
+func cost_text(c: Dictionary) -> String:
+	var a := PackedStringArray()
+	for k: String in c: a.append("%s %d/%d" % [Items.D[k].n, G.game.count(k), c[k]])
+	return ", ".join(a)
+
+func craft(st: String, page := "") -> void:
+	tab = "craft"
+	var title: String = {"forge": "Forge", "alchemy": "Alchemy", "cook": "Cooking", "enchant": "Enchanting"}[st]
+	var v := window(Vector2(980, 720), title)
+	if st == "forge":
+		if page == "": page = "smelt"
+		var row := hbox(6)
+		v.add_child(row)
+		for a: Array in [["smelt", "Materials"], ["weapon", "Weapons"], ["armor", "Armour"], ["up", "Improve"]]:
+			var b := btn(a[1], func() -> void: craft(st, a[0]))
+			b.toggle_mode = true
+			b.button_pressed = page == a[0]
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(b)
+	var l := vbox(4)
+	v.add_child(scroll(l))
+	var skill: String = {"forge": "smithing", "alchemy": "alchemy", "cook": "cooking", "enchant": "enchanting"}[st]
+	if st in ["alchemy", "cook"] or page == "smelt":
+		for r: Array in G.game.RC[page if page == "smelt" else st]:
+			var ok: bool = G.game.can(r[2])
+			l.add_child(btn("%s%s      %s" % [Items.D[r[0]].n, " x%d" % r[1] if r[1] > 1 else "", cost_text(r[2])], func() -> void:
+				G.game.pay(r[2])
+				var n: int = r[1]
+				if st == "alchemy" and G.rng.randf() < G.player.pk("brew"): n *= 2
+				G.game.give(Items.stack(r[0], n))
+				G.player.gain(skill, 14 + Items.D[r[0]].v * 0.15)
+				G.sfx("anvil" if st == "forge" else "splash", Vector3.INF, -6)
+				craft(st, page), ok, CREAM, true))
+	elif page in ["weapon", "armor"]:
+		var tb: Dictionary = Items.WM if page == "weapon" else Items.AM
+		for m: String in tb:
+			if not G.game.MC.has(m): continue
+			var mc: Array = G.game.MC[m]
+			if G.player.pk("smith") < mc[1]: 
+				l.add_child(label("%s work needs a smithing perk" % m, 17, DIM))
+				continue
+			l.add_child(label(m, 21, GOLD, true))
+			for t: String in (Items.WT if page == "weapon" else Items.SLOTS):
+				var amt: int = maxi(1, int((2 + Items.WT[t][5] / 5.0) if page == "weapon" else 1 + Items.SLOTS[t][2] * 2))
+				var c := {mc[0]: amt}
+				if mc[0] != "leather" and mc[0] != "cloth": c["leather"] = 1
+				var nm: String = m + " " + (Items.WT[t][0] if page == "weapon" else Items.SLOTS[t][0 if tb[m][5] else 1])
+				l.add_child(btn("%s      %s" % [nm, cost_text(c)], func() -> void:
+					G.game.pay(c)
+					var q := 1 if G.rng.randf() * 100 < G.player.sk("smithing") else 0
+					G.game.give(Items.weapon(t, m, q, G.s.lv) if page == "weapon" else Items.armor(t, m, q, G.s.lv))
+					G.player.gain(skill, 22 + tb[m][4] * 5)
+					G.sfx("anvil")
+					craft(st, page), G.game.can(c), CREAM, true))
+	elif page == "up":
+		var cap := 1 + int(G.player.sk("smithing") / 10.0)
+		l.add_child(label("Each level adds 12%% strength. Your skill allows up to +%d." % cap, 18, DIM))
+		for i: Dictionary in sorted(G.s.inv):
+			if i.get("k", "") not in ["weapon", "armor"] or i.t in ["ring", "amulet"]: continue
+			var u: int = i.get("up", 0)
+			var c := {G.game.MC.get(i.m, ["steel"])[0]: 1 + u}
+			l.add_child(ibtn(i, "%s      %s" % [Items.name(i), cost_text(c)], func() -> void:
+				G.game.pay(c)
+				i.up = u + 1
+				G.player.recalc()
+				G.player.gain(skill, 20 + u * 8)
+				G.sfx("anvil")
+				craft(st, page), u < cap and G.game.can(c), Items.col(i)))
+	else:
+		l.add_child(label("One soul crystal and one gem bind an enchantment to an item that has none.", 18, DIM))
+		var gems := {"ruby": ["fire", "hp"], "sapphire": ["frost", "mp"], "emerald": ["poison", "sp"], "amethyst": ["shock", "spell"], "diamond": ["holy", "crit"]}
+		for i: Dictionary in sorted(G.s.inv):
+			if i.get("k", "") not in ["weapon", "armor"] or not i.e.is_empty(): continue
+			l.add_child(label(Items.name(i), 19, Items.col(i), true))
+			var row := hbox(5)
+			l.add_child(row)
+			for g: String in gems:
+				var e: String = gems[g][0 if i.k == "weapon" else 1]
+				var c := {"crystal": 1, g: 1}
+				var b := btn(Items.D[g].n, func() -> void:
+					G.game.pay(c)
+					var tbl: Dictionary = Items.WE if i.k == "weapon" else Items.AE
+					i.e[e] = int(tbl[e][2] * (1.0 + G.player.sk("enchanting") * 0.03 + G.s.lv * 0.03) * (1.0 + G.player.pk("ench")))
+					i.n += " " + tbl[e][0]
+					i.q = maxi(i.q, 1)
+					G.player.gain(skill, 34)
+					G.player.recalc()
+					G.sfx("heal", Vector3.INF, -3, 0.7)
+					craft(st), G.game.can(c))
+				b.tooltip_text = "Adds " + (Items.WE if i.k == "weapon" else Items.AE)[e][1].trim_prefix("% ")
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				row.add_child(b)
+		l.add_child(label("Soul crystals %d     " % G.game.count("crystal") + cost_text({"ruby": 1, "sapphire": 1, "emerald": 1, "amethyst": 1, "diamond": 1}), 17, DIM))
+	v.add_child(btn("Done", close))
+
+# ---------- lock picking: stop the sweeping pick inside the notch, once per pin ----------
+func lockpick(lv: int) -> bool:
+	tab = "lock"
+	var v := window(Vector2(560, 420), ["", "Simple", "Sturdy", "Cunning", "Master"][clampi(lv, 1, 4)] + " Lock", true)
+	var w := LockView.new()
+	w.ui = self
+	w.custom_minimum_size = Vector2(500, 230)
+	v.add_child(w)
+	v.add_child(label("Press E, Space or click when the pick is inside the gold notch.\nLockpicks: %d" % G.game.count("pick"), 18, DIM, false, true))
+	v.add_child(btn("Give up", close))
+	lp = {"lv": lv, "a": 0.0, "dir": 1.0, "pin": 0, "need": 1 + lv, "at": G.rng.randf_range(0.6, 5.6), "w": (0.62 - lv * 0.09) * (1.0 + G.player.sk("lockpick") * 0.008 + G.player.pk("lock")), "view": w}
+	return await lp_done
+
+func _lock_tick(dt: float) -> void:
+	lp.a = fposmod(lp.a + dt * lp.dir * (1.7 + lp.lv * 0.45 + lp.pin * 0.25), TAU)
+	if is_instance_valid(lp.view): lp.view.queue_redraw()
+
+func _lock_hit() -> void:
+	var d: float = absf(angle_difference(lp.a, lp.at))
+	if d <= lp.w * 0.5:
+		lp.pin += 1
+		lp.dir = -lp.dir
+		lp.at = fposmod(lp.at + G.rng.randf_range(1.4, 4.6), TAU)
+		G.sfx("click", Vector3.INF, 0, 0.8 + lp.pin * 0.15)
+		if lp.pin >= lp.need:
+			lp = {}
+			G.sfx("pickup")
+			close()
+			lp_done.emit(true)
+	else:
+		G.game.take_item("pick", 1)
+		G.sfx("block", Vector3.INF, -8, 1.8)
+		G.player.gain("lockpick", 2)
+		toast("The pick snaps.")
+		if G.game.count("pick") <= 0: close()
+
+class LockView extends Control:
+	var ui: UI
+	func _draw() -> void:
+		if ui.lp.is_empty(): return
+		var l := ui.lp
+		var c := size * 0.5
+		draw_circle(c, 104, Color(0.3, 0.24, 0.15))
+		draw_circle(c, 96, Color(0.09, 0.07, 0.05))
+		draw_arc(c, 84, l.at - l.w * 0.5, l.at + l.w * 0.5, 20, UI.GOLD, 18)
+		draw_line(c, c + Vector2.from_angle(l.a) * 94, Color(0.85, 0.85, 0.9), 5)
+		draw_circle(c, 16, Color(0.4, 0.32, 0.2))
+		for i in l.need: draw_circle(c + Vector2((i - (l.need - 1) * 0.5) * 26, 50), 8, UI.GOLD if i < l.pin else Color(0.25, 0.2, 0.14))
+
+# ---------- map ----------
+const ICON := {"city": "♜", "town": "⌂", "castle": "♖", "dungeon": "▼", "camp": "▲", "giant": "◆", "nest": "✶", "shrine": "✚", "arena": "♛", "ruin": "✕"}
+
+# ---------- heads-up display ----------
+# ---------- online ----------
+func nope(t: String) -> void:
+	err = t
+	if again.is_valid() and not G.game.playing: again.call()
+	else: toast(t, Color(1, 0.5, 0.4))
+
+func refresh(t: String) -> void:
+	if open_win and tab == t and get_viewport().gui_get_focus_owner() is not LineEdit: open_tab(t)
+
+func join_menu() -> void:
+	tab = ""
+	again = join_menu
+	var v := window(Vector2(520, 660), "Play Online", false, "leather", false)
+	v.add_child(label("Join a server that you or a friend is running. New here? Choose a name and password, then Create account.", 17, DIM, false, true, true))
+	var f := {}
+	for a: Array in [["Server address", "srv", "127.0.0.1"], ["Port", "port", str(Wire.PORT)], ["Account name", "acc", ""], ["Password", "", ""]]:
+		var row := hbox()
+		var l := label(a[0], 18)
+		l.custom_minimum_size.x = 160
+		row.add_child(l)
+		var e := LineEdit.new()
+		e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		e.max_length = 60
+		if a[1] != "": e.text = str(G.cfg.get(a[1], a[2]))
+		else: e.secret = true
+		row.add_child(e)
+		v.add_child(row)
+		f[a[0]] = e
+	v.add_child(label("Use a password you use nowhere else.", 15, DIM, false, true))
+	var msg := label(err, 17, Color(1, 0.5, 0.4), false, true, true)
+	msg.custom_minimum_size.y = 50
+	v.add_child(msg)
+	err = ""
+	var go := func(make: bool) -> void:
+		var nm: String = f["Account name"].text.strip_edges()
+		var pw: String = f["Password"].text
+		if nm.length() < 3 or pw.length() < 6:
+			msg.text = "The name needs 3 letters or more, the password 6 or more."
+			return
+		G.cfg.srv = f["Server address"].text.strip_edges()
+		G.cfg.port = f["Port"].text.strip_edges()
+		G.cfg.acc = nm
+		G.game.apply_cfg()
+		msg.text = "Knocking..."
+		G.net.sign_in(G.cfg.srv, int(G.cfg.port), nm, pw, make)
+	v.add_child(btn("Sign in", func() -> void: go.call(false)))
+	v.add_child(btn("Create account", func() -> void: go.call(true)))
+	var sv := OS.get_executable_path().get_base_dir().path_join("AshenRealmsServer.exe")
+	if FileAccess.file_exists(sv): v.add_child(btn("Start a server on this computer", func() -> void:
+		f["Server address"].text = "127.0.0.1"
+		f["Port"].text = str(Wire.PORT)
+		msg.text = "The server is starting in its own window. Leave that window open while you play. Now sign in or create an account." if OS.create_process(sv, []) > 0 else "The server could not be started."))
+	f["Password"].text_submitted.connect(func(_t: String) -> void: go.call(false))
+	v.add_child(btn("Back", func() -> void:
+		G.net.sign_out()
+		again = Callable()
+		main_menu()))
+
+func chars_menu() -> void:
+	tab = ""
+	again = chars_menu
+	var v := window(Vector2(620, 560), G.net.srv_name, false, "leather", false)
+	v.add_child(label(G.net.srv_say, 18, DIM, false, true, true))
+	var l := vbox(6)
+	v.add_child(scroll(l))
+	for i: int in G.net.chars.size():
+		var c: Dictionary = G.net.chars[i]
+		var row := hbox()
+		var b := btn("%s   level %d %s %s,  %s" % [c.name, c.lv, c.race, c.bg, c.where], func() -> void: G.net.send("pick", [i]), true, CREAM, true)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+		row.add_child(btn("Delete", func() -> void: ask("Delete %s for ever?" % c.name, func() -> void: G.net.send("del", [i]), chars_menu), true, Color(1, 0.6, 0.5)))
+		l.add_child(row)
+	if G.net.chars.is_empty(): l.add_child(label("You have no character on this server yet.", 18, CREAM, false, true))
+	if err != "": v.add_child(label(err, 17, Color(1, 0.5, 0.4), false, true, true))
+	err = ""
+	v.add_child(btn("New character", func() -> void:
+		online_new = true
+		create(), G.net.chars.size() < G.net.slots))
+	v.add_child(btn("Sign out", func() -> void:
+		G.net.sign_out()
+		join_menu()))
+
+func chat() -> void:
+	tab = "chat"
+	win = Control.new()
+	win.set_anchors_preset(Control.PRESET_FULL_RECT)
+	win.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(win)
+	var e := LineEdit.new()
+	e.position = Vector2(24, root.size.y - 172)
+	e.size = Vector2(560, 34)
+	e.max_length = 180
+	e.placeholder_text = "Say something   (/all  /party  /guild  /w name)"
+	win.add_child(e)
+	open_win = true
+	closable = true
+	for l: Array in G.net.lines: l[2] = maxf(l[2], 8.0)
+	e.grab_focus.call_deferred()
+	e.text_submitted.connect(func(t: String) -> void:
+		chat_ms = Time.get_ticks_msec()
+		close()
+		G.net.talk(t))
+
+func person(p: int) -> void:
+	var i: Dictionary = G.net.info.get(p, {})
+	if i.is_empty(): return
+	tab = "person"
+	var v := window(Vector2(420, 430), i.name)
+	v.add_child(label("Level %d%s" % [i.lv, "   <" + i.guild + ">" if i.guild != "" else ""], 18, DIM, false, true))
+	for a: Array in [["Trade", "trade", true], ["Invite to party", "party", i.party == 0], ["Invite to guild", "guild", not G.net.guild.is_empty() and i.guild == ""], ["Duel", "duel", true]]:
+		v.add_child(btn(a[0], func() -> void:
+			close()
+			G.net.send("ask", [a[1], p]), a[2]))
+	v.add_child(btn("Add friend", func() -> void:
+		close()
+		G.net.send("friend", [i.name, true])))
+	v.add_child(btn("Close", close))
+
+func _social(v: VBoxContainer) -> void:
+	var n := G.net
+	var row := hbox(6)
+	v.add_child(row)
+	for a: Array in [["acts", "Adventures"], ["people", "Players"], ["party", "Party"], ["guild", "Guild"], ["land", "Territory"], ["biz", "Businesses"], ["market", "Market"]]:
+		var b := btn(a[1], func() -> void:
+			soc = a[0]
+			if soc == "market": n.send("mlist", [])
+			if soc == "people": n.send("who", [])
+			if soc == "acts": n.send("acts", [])
+			open_tab("social"))
+		b.toggle_mode = true
+		b.button_pressed = soc == a[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	var l := vbox(4)
+	var line := func(t: String, bs: Array, c := CREAM) -> void:
+		var h := hbox()
+		var x := label(t, 18, c)
+		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(x)
+		for q: Array in bs: h.add_child(btn(q[0], q[1], q[2] if q.size() > 2 else true))
+		l.add_child(h)
+	match soc:
+		"acts": _acts(l, line)
+		"land": _land(l, line)
+		"biz": _shops(l, line)
+		"people":
+			if n.who.is_empty(): n.send("who", [])
+			for q: Dictionary in n.who:
+				var me: bool = q.id == n.id
+				line.call("%s   level %d%s    %s" % [q.name, q.lv, "   <" + q.guild + ">" if q.guild != "" else "", q.where], [] if me else [["Invite", func() -> void: n.send("ask", ["party", q.id]), q.party == 0], ["Friend" if not q.friend else "Unfriend", func() -> void:
+					n.send("friend", [q.name, not q.friend])
+					n.send("who", [])]], GOLD if me else CREAM)
+			if not n.friends.is_empty(): l.add_child(label("Friends", 20, GOLD, true))
+			for q: Array in n.friends: line.call(q[0] + ("   is here" if q[1] else "   is away"), [], CREAM if q[1] else DIM)
+			var pv: bool = n.info.get(n.id, {}).get("pvp", false)
+			v.add_child(btn("Open fighting between players: " + ("ON" if pv else "OFF") + "   (both must allow it; duels always work)", func() -> void: n.send("pvp", [not pv])))
+		"party":
+			if n.party.is_empty(): l.add_child(label("You are travelling alone. Invite people from the Players page, or walk up to them and press E. Up to six share a party: everyone close by gets credit for each kill, and you see each other's health.", 18, DIM, false, false, true))
+			for q: Array in n.party: line.call(q[1], [])
+			if not n.party.is_empty(): v.add_child(btn("Leave the party", func() -> void: n.send("unparty", [])))
+		"guild":
+			if n.guild.is_empty():
+				l.add_child(label("Founding a guild costs 500 gold. Members share a chest, a treasury and a chat channel, can build a hall, hold territory and go to war.", 18, DIM, false, false, true))
+				var e := LineEdit.new()
+				e.placeholder_text = "Name of the guild"
+				e.max_length = 24
+				l.add_child(e)
+				l.add_child(btn("Found it", func() -> void:
+					var t := e.text
+					e.release_focus()
+					n.send("gmake", [t, n.bytes()])))
+			else:
+				l.add_child(label("<%s>   led by %s" % [n.guild.name, n.guild.lead], 22, GOLD, true))
+				for q: Array in n.guild.mem: line.call(q[0] + ("" if q[1] else "   (away)"), [["Remove", func() -> void: n.send("gkick", [q[0]])]] if n.guild.lead == G.s.name and q[0] != G.s.name else [], CREAM if q[1] else DIM)
+				_hall(l, line)
+				l.add_child(label("Guild chest", 20, GOLD, true))
+				for i: int in n.guild.chest.size():
+					var it: Dictionary = n.guild.chest[i]
+					line.call(Items.name(it), [["Take", func() -> void: n.send("gtake", [i, it.hash(), n.bytes()])]], Items.col(it))
+				l.add_child(btn("Put something in", func() -> void: pick_item("Put in the guild chest", false, func(r: Variant, c: int, _p: int) -> void:
+					n.send("gput", [r, c, n.bytes()])
+					open_tab("social"))))
+				v.add_child(btn("Leave the guild", func() -> void: ask("Leave %s?" % n.guild.name, func() -> void:
+					n.send("gleave", [])
+					close(), func() -> void: open_tab("social"))))
+		"market":
+			if n.market.is_empty(): l.add_child(label("Nothing is for sale right now.", 18, DIM))
+			for q: Dictionary in n.market:
+				var mine: bool = q.who == G.s.name
+				line.call("%s     %d gold     from %s" % [Items.name(q.item), q.price, q.who], [["Take back", func() -> void: n.send("mback", [q.id, n.bytes()])] if mine else ["Buy", func() -> void: n.send("mbuy", [q.id, n.bytes()]), G.s.gold >= q.price]], Items.col(q.item))
+			v.add_child(btn("Sell something   (the market keeps a twentieth)", func() -> void: pick_item("What will you sell?", true, func(r: Variant, c: int, p: int) -> void:
+				n.send("msell", [r, c, p, n.bytes()])
+				open_tab("social"))))
+	v.add_child(scroll(l))
+	v.move_child(l.get_parent(), 2)
+
+# ---------- raids, arena, groups, territory, businesses ----------
+func _acts(l: VBoxContainer, line: Callable) -> void:
+	var n := G.net
+	var a: Dictionary = G.deeds.acts
+	if a.is_empty():
+		n.send("acts", [])
+		return
+	if a.back != "": line.call("%s is still open to you." % a.back, [["Go back in", func() -> void: n.send("back", [])], ["Give it up", func() -> void: n.send("quitx", [])]], Color(0.75, 0.88, 1))
+	l.add_child(label("Raids", 24, GOLD, true))
+	l.add_child(label("Three keepers, one after the other. Any number up to %d, from one party or many. The keepers grow with the group. The great prize can be won once a day in each raid." % Feats.RAID_MOST, 17, DIM, false, false, true))
+	var mine := 0
+	for q: Dictionary in a.lobs:
+		for m: Array in q.mem: mine = q.id if m[0] == n.id else mine
+	for k: String in Feats.RAIDS:
+		var R: Dictionary = Feats.RAIDS[k]
+		var wait: int = 72000 - (int(a.now) - int(a.won.get(k, 0)))
+		line.call("%s     level %d     %s" % [R.n, R.lv, "great prize again in %d h" % ceili(wait / 3600.0) if a.won.get(k, 0) != 0 and wait > 0 else "great prize waiting"], [["Gather a raid", func() -> void: n.send("rcall", [k]), mine == 0]], Color(1, 0.72, 0.5) if G.s.lv < R.lv - 2 else CREAM)
+	for q: Dictionary in a.lobs:
+		var names: Array = q.mem.map(func(m: Array) -> String: return "%s (%d)" % [m[1], m[2]])
+		var bs: Array = []
+		if q.id == mine:
+			if q.lead == n.id: bs.append(["Set out now", func() -> void: n.send("rgo", [])])
+			bs.append(["Leave", func() -> void: n.send("rleave", [])])
+		else: bs.append(["Join", func() -> void: n.send("rjoin", [q.id]), q.mem.size() < Feats.RAID_MOST])
+		line.call("   Gathering for %s:  %s" % [Feats.RAIDS[q.raid].n, ", ".join(names)], bs, Color(0.75, 0.88, 1))
+	l.add_child(label("Dungeon group", 24, GOLD, true))
+	l.add_child(label("You are matched with others into a group of four and taken to a dungeon of your own. If too few people are waiting after half a minute, hired adventurers fill the gaps. A party goes in together: its leader signs up.", 17, DIM, false, false, true))
+	line.call("You are waiting. Carry on playing meanwhile." if a.q == "dungeon" else "Find a group", [["Stop waiting", func() -> void: n.send("qleave", [])] if a.q == "dungeon" else ["Find a group", func() -> void: n.send("qjoin", ["dungeon"]), a.q == ""]])
+	l.add_child(label("Arena", 24, GOLD, true))
+	l.add_child(label("Best of three rounds. Strength is evened out, so a low level can beat a high one. Nothing is lost by losing but rating.", 17, DIM, false, false, true))
+	for t: Array in [["arena1", "One against one"], ["arena2", "Two against two"], ["arena3", "Three against three"]]:
+		line.call(t[1] + ("     waiting: %d" % a.qn if a.q == t[0] else ""), [["Stop waiting", func() -> void: n.send("qleave", [])] if a.q == t[0] else ["Sign up", func() -> void: n.send("qjoin", [t[0]]), a.q == ""]])
+	line.call("Practice bout: five waves of hired fighters, alone or with your party", [["Enter the ring", func() -> void: n.send("bout", [])]])
+	if not a.me.is_empty(): line.call("Your rating: %d     won %d, lost %d" % [a.me.r, a.me.w, a.me.l], [], GOLD)
+	for i: int in a.top.size(): line.call("   %d.  %s     %d" % [i + 1, a.top[i].n, a.top[i].r], [], GOLD if a.top[i].n == G.s.name else DIM)
+
+func _spin(l: VBoxContainer, t: String, most: int, bs: Array) -> void:
+	var h := hbox()
+	var x := label(t, 18)
+	x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(x)
+	var s := SpinBox.new()
+	s.min_value = 0
+	s.max_value = maxi(1, most)
+	s.step = 1
+	s.value = mini(100, most)
+	s.custom_minimum_size.x = 140
+	h.add_child(s)
+	for q: Array in bs: h.add_child(btn(q[0], func() -> void:
+		s.apply()
+		var v := int(s.value)
+		s.get_line_edit().release_focus()
+		if v > 0: q[1].call(v), q[2]))
+	l.add_child(h)
+
+func _hall(l: VBoxContainer, line: Callable) -> void:
+	var n := G.net
+	var g: Dictionary = n.guild
+	var boss_: bool = g.lead == G.s.name
+	l.add_child(label("Treasury:  %d gold" % g.gold, 20, GOLD, true))
+	_spin(l, "Gold", 1000000, [["Pay in", func(v: int) -> void: n.send("gdep", [v, n.bytes()]), G.s.gold > 0], ["Take out", func(v: int) -> void: n.send("gwd", [v, n.bytes()]), boss_ and g.gold > 0]])
+	l.add_child(label("Guild hall", 20, GOLD, true))
+	if not g.hall: line.call("A hall of your own costs %d gold from the treasury." % Feats.HALL_COST, [["Build it", func() -> void: n.send("ghall", []), boss_ and g.gold >= Feats.HALL_COST]])
+	else:
+		line.call("The hall of %s" % g.name, [["Enter", func() -> void: n.send("genter", [])]])
+		for k: String in Feats.UPS:
+			var u: Array = Feats.UPS[k]
+			line.call("   %s.  %s" % [u[0], u[2]], [] if k in g.ups else [["Add  (%d gold)" % u[1], func() -> void: n.send("gup", [k]), boss_ and g.gold >= u[1]]], Color(0.6, 0.85, 0.55) if k in g.ups else CREAM)
+	if boss_:
+		var h := hbox(6)
+		h.add_child(label("Colour", 18))
+		for i in Feats.COLS.size():
+			var b := btn("  ●  " if i != g.col else " [●] ", func() -> void: n.send("gcol", [i]), true, (Feats.COLS[i] as Color).lightened(0.25))
+			h.add_child(b)
+		l.add_child(h)
+	if not g.trophies.is_empty(): l.add_child(label("Trophies:  " + ",   ".join(g.trophies), 17, DIM, false, false, true))
+	l.add_child(label("War     won %d, lost %d" % [g.wins, g.losses], 20, GOLD, true))
+	var at_war := false
+	for w: Dictionary in G.deeds.wars:
+		if w.score.has(g.name):
+			at_war = true
+			line.call("At war with %s. Each foe struck down is a point, each territory taken is five." % [w.score.keys()[0] if w.score.keys()[1] == g.name else w.score.keys()[1]], [["Give up", func() -> void: n.send("gyield", []), boss_]], Color(1, 0.6, 0.5))
+	if not at_war:
+		l.add_child(label("Both leaders must agree. Each guild stakes %d gold from its treasury, and for half an hour its members can fight each other anywhere outdoors. The winner takes it all." % Feats.WAR_STAKE, 17, DIM, false, false, true))
+		for o: String in g.all:
+			if o != g.name: line.call("   " + o, [["Challenge", func() -> void: n.send("gwar", [o]), boss_ and g.gold >= Feats.WAR_STAKE]])
+
+func _land(l: VBoxContainer, line: Callable) -> void:
+	l.add_child(label("One banner in each region can be held by a guild. It pays gold into the treasury every hour, day and night. To take one, walk up to the banner and raise your own: beat the guards and hold the ground around it. More attackers go faster, and defenders push you back. If a guild holds it, its members can fight you there. After a capture nobody can attack for two hours.", 17, DIM, false, false, true))
+	for r in Feats.LAND.size():
+		var L: Dictionary = Feats.LAND[r]
+		var o: Dictionary = G.deeds.land.get(r, {"own": "", "truce": 0})
+		var busy: bool = G.deeds.sieges.has(r)
+		line.call("%s,  %s     guards of level %d     %d gold an hour     %s" % [L.n, G.REG[r], L.lv, L.pay, "UNDER ATTACK" if busy else "held by " + o.own if o.own != "" else "free"], [["Show", func() -> void:
+			var f := Feats.flag_at(r)
+			map_at = f
+			open_tab("map")]], Color(1, 0.6, 0.5) if busy else (Feats.COLS[o.col] as Color).lightened(0.45) if o.own != "" else CREAM)
+
+func _shops(l: VBoxContainer, line: Callable) -> void:
+	l.add_child(label("There are plots for sale around the square of every town and city (not in Deepholm). Walk up to the sign and open a business. It earns gold while it has supplies, also while you are away, and you can put your own goods on its shelves for other players. You can own %d." % Feats.BIZ_MOST, 17, DIM, false, false, true))
+	for m: bool in [true, false]:
+		l.add_child(label("Yours" if m else "Owned by others", 22, GOLD, true))
+		var c := 0
+		for k: String in G.deeds.biz:
+			var b: Dictionary = G.deeds.biz[k]
+			if (b.own == G.s.name) != m: continue
+			c += 1
+			line.call("%s     %s, level %d, in %s     %d things for sale%s" % [b.name, Feats.BIZ[b.kind][0], b.lv, G.deeds.where(k), b.n, "" if m else "     " + b.own], [["Look", func() -> void:
+				G.net.send("bopen", [k])
+				biz(k, {})]])
+		if c == 0: l.add_child(label("None yet.", 17, DIM))
+
+func biz(k: String, b: Dictionary) -> void:  # one business: a plot for sale, somebody's shop, or your own books
+	var n := G.net
+	var known: Dictionary = G.deeds.biz.get(k, {})
+	tab = "biz:" + k
+	var v := window(Vector2(860, 740), known.get("name", "A plot in " + G.deeds.where(k)))
+	tab = "biz:" + k
+	var l := vbox(5)
+	var line := func(t: String, bs: Array, c := CREAM) -> void:
+		var h := hbox()
+		var x := label(t, 18, c)
+		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(x)
+		for q: Array in bs: h.add_child(btn(q[0], q[1], q[2] if q.size() > 2 else true))
+		l.add_child(h)
+	if known.is_empty():
+		l.add_child(label("Open a business here. It earns gold every minute as long as it has supplies, whether you are playing or not. You can also sell your own things to other players from its shelves, and keep the whole price.", 18, DIM, false, false, true))
+		var e := LineEdit.new()
+		e.placeholder_text = "Name of the business"
+		e.max_length = 28
+		l.add_child(e)
+		for t: String in Feats.BIZ:
+			var q: Array = Feats.BIZ[t]
+			line.call("%s     earns %d gold a minute     runs on: %s" % [q[0], q[2], q[4].to_lower()], [["Open  (%d gold)" % q[1], func() -> void:
+				var nm := e.text.strip_edges()
+				if nm.length() < 3:
+					toast("Give it a name first, of 3 letters or more.", Color(1, 0.6, 0.5))
+					return
+				e.release_focus()
+				n.send("bmake", [k, t, nm, n.bytes()]), G.s.gold >= q[1]]])
+	elif b.is_empty(): l.add_child(label("One moment...", 18, DIM))
+	elif b.own != G.s.name:
+		l.add_child(label("%s of %s, in %s" % [Feats.BIZ[b.kind][0], b.own, G.deeds.where(k)], 18, DIM, false, true))
+		if b.stock.is_empty(): l.add_child(label("The shelves are empty today.", 18))
+		for q: Dictionary in b.stock:
+			line.call("%s     %d gold" % [Items.name(q.item), q.price], [["Buy", func() -> void: n.send("bbuy", [k, q.id, n.bytes()]), G.s.gold >= q.price]], Items.col(q.item))
+			var x: Label = l.get_child(-1).get_child(0)
+			x.tooltip_text = _plain(stats_text(q.item))
+			x.mouse_filter = Control.MOUSE_FILTER_STOP
+	else:
+		var most := Feats.sup_most(b.lv)
+		var rate := int(Feats.BIZ[b.kind][2] * Feats.BIZ_MUL[b.lv - 1])
+		line.call("%s, level %d     earns %d gold a minute" % [Feats.BIZ[b.kind][0], b.lv, rate], [["Enlarge  (%d gold)" % Feats.BIZ_UP[b.lv - 1], func() -> void: n.send("bup", [k, n.bytes()]), G.s.gold >= Feats.BIZ_UP[b.lv - 1]]] if b.lv < 3 else [], GOLD)
+		line.call("In the till:  %d gold" % b.till, [["Empty the till", func() -> void: n.send("btill", [k, n.bytes()]), b.till > 0]], GOLD)
+		line.call("Supplies for %d minutes, of at most %d" % [b.sup, most], [["Buy 60  (%d gold)" % (60 * Feats.SUP_COST), func() -> void: n.send("bsup", [k, 60, n.bytes()]), b.sup < most], ["Fill up", func() -> void: n.send("bsup", [k, most, n.bytes()]), b.sup < most], ["Bring goods", func() -> void: pick_item("Bring: " + Feats.BIZ[b.kind][4].to_lower(), false, func(r: Variant, c: int, _p: int) -> void:
+			biz(k, b)
+			n.send("bgive", [k, r, c, n.bytes()]), Feats.BIZ[b.kind][3]), b.sup < most]], CREAM if b.sup > 0 else Color(1, 0.6, 0.5))
+		if b.sup == 0: l.add_child(label("Without supplies it earns nothing.", 17, Color(1, 0.6, 0.5)))
+		l.add_child(label("On the shelves  (%d of %d)" % [b.stock.size(), Feats.shelf(b.lv)], 22, GOLD, true))
+		for q: Dictionary in b.stock: line.call("%s     %d gold" % [Items.name(q.item), q.price], [["Take back", func() -> void: n.send("bback", [k, q.id, n.bytes()])]], Items.col(q.item))
+		line.call("", [["Put something up for sale", func() -> void: pick_item("What goes on the shelf?", true, func(r: Variant, c: int, p: int) -> void:
+			biz(k, b)
+			n.send("badd", [k, r, c, p, n.bytes()]))]])
+		l.add_child(label("What happened here", 22, GOLD, true))
+		for t: String in b.news: l.add_child(label(t, 17, DIM, false, false, true))
+		line.call("", [["Sell the business  (%d gold)" % (Feats.BIZ[b.kind][1] / 2), func() -> void: ask("Sell %s for good?" % b.name, func() -> void:
+			n.send("bsell", [k, n.bytes()])
+			close(), func() -> void: biz(k, b)), b.stock.is_empty()]])
+	v.add_child(scroll(l))
+	v.add_child(btn("Close", close))
+
+func tradable(i: Dictionary) -> bool:
+	return not G.s.equip.values().has(i.get("uid", -9)) and Items.kind(i) != "quest"
+
+func pick_item(title: String, price: bool, f: Callable, kinds := []) -> void:
+	tab = "pick"
+	var v := window(Vector2(620, 680), title)
+	var l := vbox(3)
+	for i: Dictionary in G.s.inv:
+		if not tradable(i) or (not kinds.is_empty() and (not i.has("id") or Items.kind(i) not in kinds)): continue
+		l.add_child(ibtn(i, Items.name(i), func() -> void: _how_many(i, price, f), true, Items.col(i)))
+	v.add_child(scroll(l))
+	v.add_child(btn("Back", func() -> void: open_tab("social")))
+
+func _how_many(i: Dictionary, price: bool, f: Callable) -> void:
+	var r: Variant = i.id if i.has("id") else i.uid
+	if not price and (not i.has("id") or i.c == 1):
+		f.call(r, 1, 0)
+		return
+	var v := window(Vector2(460, 300), Items.name(i))
+	var b: Array = []
+	for a: Array in [["How many", 1, i.get("c", 1)], ["Price in gold, for all of it", maxi(1, Items.value(i)), 1000000]]:
+		if a[0] != "How many" and not price: continue
+		var h := hbox()
+		var t := label(a[0], 18)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(t)
+		var s := SpinBox.new()
+		s.min_value = 1
+		s.max_value = a[2]
+		s.value = a[1]
+		s.custom_minimum_size.x = 150
+		h.add_child(s)
+		v.add_child(h)
+		b.append(s)
+	v.add_child(btn("Do it", func() -> void: f.call(r, int(b[0].value), int(b[1].value) if price else 0)))
+	v.add_child(btn("Back", func() -> void: open_tab("social")))
+
+var map_at := Vector2.INF
+var tr_gold := 0
+var tr_items: Array = []
+func trade_win() -> void:
+	var t := G.net.trade
+	if t.is_empty():
+		tr_gold = 0
+		tr_items = []
+		if tab in ["trade", "tpick"] and open_win:
+			on_close = Callable()
+			close()
+		return
+	if tab == "tpick" and open_win: return
+	on_close = Callable()
+	tab = "trade"
+	var v := window(Vector2(900, 620), "Trade with " + t.with)
+	on_close = func() -> void: G.net.send("tend", [])
+	var h := hbox(20)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	for a: Array in [["You give", t.mine, t.ok], [t.with + " gives", t.theirs, t.ok2]]:
+		var c := vbox(4)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(c)
+		c.add_child(label(a[0] + ("   (agreed)" if a[2] else ""), 22, Color(0.6, 0.9, 0.55) if a[2] else GOLD, true))
+		c.add_child(label("%d gold" % a[1].gold, 19, GOLD))
+		for q: Array in a[1].items:
+			var x := label(Items.name(q[2]), 18, Items.col(q[2]))
+			x.tooltip_text = _plain(stats_text(q[2]))
+			x.mouse_filter = Control.MOUSE_FILTER_STOP
+			c.add_child(x)
+	var g := hbox()
+	v.add_child(g)
+	g.add_child(btn("Add an item", func() -> void: _trade_pick()))
+	g.add_child(label("Gold", 18))
+	var s := SpinBox.new()
+	s.max_value = G.s.gold
+	s.value = t.mine.gold
+	s.custom_minimum_size.x = 140
+	g.add_child(s)
+	var send := func() -> void: G.net.send("toff", [tr_gold, tr_items, G.net.bytes()])
+	g.add_child(btn("Set gold", func() -> void:
+		s.apply()
+		tr_gold = int(s.value)
+		send.call()))
+	g.add_child(btn("Clear", func() -> void:
+		tr_gold = 0
+		tr_items = []
+		send.call()))
+	var e := hbox()
+	v.add_child(e)
+	for a: Array in [["Agree", func() -> void: G.net.send("tok", [G.net.bytes()])], ["Call it off", close]]:
+		var b := btn(a[0], a[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		e.add_child(b)
+
+func _trade_pick() -> void:
+	on_close = Callable()
+	tab = "tpick"
+	var v := window(Vector2(560, 640), "Add an item")
+	on_close = func() -> void: G.net.send("tend", [])
+	var l := vbox(3)
+	var done := func(r: Variant, c: int, _p: int) -> void:
+		tr_items = tr_items.filter(func(q: Array) -> bool: return q[0] != r)
+		tr_items.append([r, c])
+		tab = "trade"
+		G.net.send("toff", [tr_gold, tr_items, G.net.bytes()])
+	for i: Dictionary in G.s.inv:
+		if tradable(i):
+			l.add_child(ibtn(i, Items.name(i), func() -> void:
+				if i.get("c", 1) > 1: _trade_count(i, done)
+				else: done.call(i.id if i.has("id") else i.uid, 1, 0), true, Items.col(i)))
+	v.add_child(scroll(l))
+	v.add_child(btn("Back", func() -> void:
+		tab = "trade"
+		trade_win()))
+
+func _trade_count(i: Dictionary, f: Callable) -> void:
+	var v := window(Vector2(420, 240), Items.name(i))
+	var s := SpinBox.new()
+	s.min_value = 1
+	s.max_value = i.c
+	s.value = i.c
+	v.add_child(s)
+	v.add_child(btn("Offer", func() -> void: f.call(i.id, int(s.value), 0)))
+
+
+class Hud extends Control:
+	var bar3: Stage = null  # the things on the hotbar, turning in their slots
+	var bar_key := ""
+	func _slots(x0: float, s: float) -> void:
+		var k := "%s%s%s" % [G.s.hot, size, x0]
+		if k == bar_key: return
+		bar_key = k
+		if bar3 == null:
+			bar3 = Stage.new()
+			bar3.still = true
+			bar3.vp.positional_shadow_atlas_size = 0
+			bar3.sun.shadow_enabled = false
+			add_child(bar3)
+		for c in bar3.get_parent().get_children():
+			if c != bar3: c.queue_free()
+		bar3.clear()
+		bar3.position = Vector2(x0 - 10, size.y - s - 34)
+		bar3.size = Vector2(8 * (s + 6) + 20, s + 26)
+		for i in 8:
+			var h: String = G.s.hot[i]
+			if h == "": continue
+			var it := {}
+			if h.begins_with("it:"): it = Items.stack(h.substr(3))
+			elif not h.begins_with("sp:"):
+				for q: Dictionary in G.s.inv:
+					if q.get("uid", -1) == int(h.substr(3)): it = q
+				if it.is_empty(): continue
+			var c := Control.new()
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.position = Vector2(x0 + i * (s + 6), size.y - s - 22)
+			c.size = Vector2(s, s)
+			add_child(c)
+			bar3.pic(c, it, 38, "mid", Magic.col(h.substr(3)) if h.begins_with("sp:") else Color.TRANSPARENT)
+	var ui: UI
+	var hp_l := 1.0
+	func txt(s: String, at: Vector2, sz: int, c: Color, mid := false, bold := true) -> void:
+		var f := UI.font(bold)
+		if mid: at.x -= f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x * 0.5
+		draw_string_outline(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 6, Color(0.05, 0.03, 0.02, 0.85 * c.a))
+		draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+	func bar(r: Rect2, v: float, c: Color, lag := -1.0) -> void:
+		draw_rect(r.grow(4), Color(0.1, 0.07, 0.045, 0.9))
+		draw_rect(r.grow(4), Color(0.6, 0.46, 0.24), false, 2)
+		draw_rect(r, Color(0.05, 0.035, 0.03))
+		if lag > v: draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(lag, 0, 1), r.size.y)), Color(0.9, 0.75, 0.5))
+		var w := r.size.x * clampf(v, 0, 1)
+		draw_rect(Rect2(r.position, Vector2(w, r.size.y)), c)
+		draw_rect(Rect2(r.position, Vector2(w, r.size.y * 0.35)), Color(1, 1, 1, 0.16))
+	func _draw() -> void:
+		var p := G.player
+		if not is_instance_valid(p) or not G.game.playing: return
+		var W := size.x
+		var H := size.y
+		if ui.hurt > 0.01 or p.hp < p.mhp * 0.25:
+			var a: float = maxf(ui.hurt * 0.6, 0.22 + sin(Time.get_ticks_msec() * 0.006) * 0.08 if p.hp < p.mhp * 0.25 else 0.0)
+			for i in 6: draw_rect(Rect2(i * 14, i * 14, W - i * 28, H - i * 28), Color(0.6, 0.03, 0.02, a * (1 - i / 6.0)), false, 16)
+		_barks(p)
+		if not ui.open_win or ui.tab == "": _core(p, W, H)
+		_msgs(W, H)
+	func _core(p: Player, W: float, H: float) -> void:
+		# bars
+		hp_l = maxf(p.hp / p.mhp, hp_l - get_process_delta_time() * 0.35)
+		var y := H - 96.0
+		bar(Rect2(28, y, 300, 20), p.hp / p.mhp, Color(0.72, 0.13, 0.1), hp_l)
+		bar(Rect2(28, y + 29, 250, 13), p.mp / p.mmp, Color(0.2, 0.36, 0.8) if ui.flash_mp <= 0 else Color(1, 0.4, 0.3))
+		bar(Rect2(28, y + 51, 250, 13), p.sp / p.msp, Color(0.3, 0.6, 0.22) if ui.flash_sp <= 0 else Color(1, 0.4, 0.3))
+		txt("%d / %d" % [ceili(p.hp), int(p.mhp)], Vector2(178, y + 16), 15, UI.CREAM, true)
+		bar(Rect2(28, y + 74, 250, 5), G.s.xp / p.need_xp(), UI.GOLD)
+		txt("Lv %d" % G.s.lv, Vector2(290, y + 58), 18, UI.GOLD)
+		if G.s.perk > 0 or G.s.stat > 0: txt("Points to spend: press K", Vector2(28, y - 14), 17, Color(1, 0.86, 0.45))
+		var ox := 28.0
+		for e: String in p.fx:
+			if e == "from" or not {"might": 1, "stone": 1, "swift": 1, "invis": 1, "poison": 1, "burn": 1, "fireward": 1, "feather": 1, "regen": 1, "cloak": 1, "ward": 1, "chill": 1, "frozen": 1}.has(e): continue
+			var nm: String = e.capitalize()
+			txt(nm, Vector2(ox, y - 38), 15, Color(0.7, 0.9, 1) if e not in ["poison", "burn", "chill", "frozen"] else Color(1, 0.5, 0.4))
+			ox += UI.font(true).get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14
+		for i in 2:
+			var fc := Vector2(372 + i * 62, H - 62)
+			var fl: Color = Mote.COL[i] if G.s.flask[i] > 0 else Color(0.3, 0.28, 0.26)
+			draw_circle(fc, 25, Color(0.1, 0.07, 0.045, 0.9))
+			draw_arc(fc, 25, 0, TAU, 28, Color(0.6, 0.46, 0.24), 2)
+			draw_rect(Rect2(fc + Vector2(-4, -17), Vector2(8, 11)), Color(0.75, 0.72, 0.65))
+			draw_circle(fc + Vector2(0, 4), 13, Color(0.75, 0.72, 0.65))
+			draw_circle(fc + Vector2(0, 5), 10, fl)
+			draw_circle(fc + Vector2(-4, 1), 3, Color(1, 1, 1, 0.55))
+			txt(str(G.s.flask[i]), fc + Vector2(17, 22), 19, UI.CREAM, true)
+			txt(["X", "V"][i], fc + Vector2(0, 44), 14, UI.DIM, true)
+		if is_instance_valid(p.lock) and not p.cam.is_position_behind(p.lock.mid()):
+			var lp_ := p.cam.unproject_position(p.lock.mid())
+			draw_circle(lp_, 7, Color(0.1, 0.05, 0.03, 0.8))
+			draw_circle(lp_, 4.5, Color(1, 0.9, 0.7))
+		# hotbar
+		var n := 8
+		var s := 54.0
+		var x0 := W * 0.5 - n * (s + 6) * 0.5
+		_slots.call_deferred(x0, s)
+		for i in n:
+			var r := Rect2(x0 + i * (s + 6), H - s - 22, s, s)
+			var h: String = G.s.hot[i]
+			var on := h == "sp:" + p.cast_n
+			draw_rect(r, Color(0.1, 0.07, 0.05, 0.8))
+			draw_rect(r, UI.GOLD if on else Color(0.45, 0.35, 0.2), false, 3 if on else 2)
+			if h != "":
+				var c := UI.CREAM
+				var t := h.substr(3)
+				var cnt := ""
+				if h.begins_with("sp:"): c = Magic.col(t).lightened(0.15)
+				elif h.begins_with("it:"):
+					cnt = str(G.game.count(t))
+					c = {"potion": Color(0.9, 0.35, 0.35) if t.begins_with("hp") else Color(0.4, 0.55, 1) if t.begins_with("mp") else Color(0.5, 0.85, 0.4)}.get(Items.D[t].k, UI.CREAM)
+					t = Items.D[t].n
+				else:
+					for it: Dictionary in G.s.inv:
+						if it.get("uid", -1) == int(t):
+							c = Items.col(it)
+							t = it.n
+							break
+				if cnt != "": txt(cnt, r.position + Vector2(s - 16, 14), 13, UI.CREAM if int(cnt) > 0 else Color(1, 0.4, 0.3))
+			txt(str(i + 1), r.position + Vector2(4, 14), 12, UI.DIM)
+		if p.cast_n != "" and G.s.spells.has(p.cast_n): txt("Q  " + p.cast_n, Vector2(W * 0.5, H - s - 34), 16, Magic.col(p.cast_n).lightened(0.35), true)
+		var w := p.eq("weapon")
+		if not w.is_empty():
+			txt(Items.name(w), Vector2(W - 300, H - 60), 18, Items.col(w))
+			if w.t == "bow": txt("Arrows %d" % G.game.count("arrow"), Vector2(W - 300, H - 36), 16, UI.DIM)
+		txt("%d gold" % G.s.gold, Vector2(W - 130, H - 36), 17, UI.GOLD)
+		_compass(p, W)
+		_quest(p, W)
+		if G.on: _online(p, W, H)
+		# crosshair, stealth, focus
+		var c := size * 0.5
+		if p.draw > 0: draw_arc(c, 14 - p.draw * 7, 0, TAU, 24, Color(1, 0.95, 0.8, 0.9), 2)
+		elif not p.mount: draw_circle(c, 2.5, Color(1, 0.96, 0.85, 0.75))
+		if p.sneak:
+			var o := p.seen
+			draw_arc(c + Vector2(0, -2), 26, PI * 1.15, PI * 1.85, 16, Color(1, 0.9 - o * 0.7, 0.6 - o * 0.5, 0.9), 2 + o * 4)
+			draw_arc(c + Vector2(0, -30), 26, PI * 0.15, PI * 0.85, 16, Color(1, 0.9 - o * 0.7, 0.6 - o * 0.5, 0.9), 2 + o * 4)
+			txt("Hidden" if o < 0.1 else "Noticed" if o < 1 else "Seen", c + Vector2(0, 40), 15, UI.CREAM, true)
+		if not p.focus.is_empty() and not ui.open_win: txt("E   " + String(p.focus.label), c + Vector2(0, 74), 21, Color(1, 0.94, 0.78), true)
+		var b := ui.boss
+		if b and is_instance_valid(b) and not b.dead:
+			txt(b.nm, Vector2(W * 0.5, 96), 25, Color(1, 0.86, 0.66), true)
+			bar(Rect2(W * 0.5 - 330, 108, 660, 16), b.hp / b.mhp, Color(0.68, 0.1, 0.08))
+	func _compass(p: Player, W: float) -> void:
+		var x := W * 0.5
+		var hw := 260.0
+		draw_rect(Rect2(x - hw, 20, hw * 2, 28), Color(0.08, 0.055, 0.04, 0.7))
+		draw_rect(Rect2(x - hw, 20, hw * 2, 28), Color(0.55, 0.42, 0.22), false, 2)
+		var place := func(a: float) -> float:
+			var d := wrapf(a - p.yaw, -PI, PI)
+			return x - d / 1.4 * hw if absf(d) < 1.35 else -1.0
+		for i in 8:
+			var q: float = place.call(-i * PI / 4)
+			if q > 0: txt(["N", "NE", "E", "SE", "S", "SW", "W", "NW"][i], Vector2(q, 41), 18 if i % 2 == 0 else 13, UI.CREAM if i % 2 == 0 else UI.DIM, true)
+		if G.inside: return
+		var me := p.global_position
+		for pl: Dictionary in G.world.places:
+			var v: Vector3 = pl.pos - me
+			var d := Vector2(v.x, v.z).length()
+			if d > 480 or pl.sub == "under": continue
+			var q: float = place.call(atan2(-v.x, -v.z))
+			if q > 0: draw_circle(Vector2(q, 55), 5.0 - d / 160.0, UI.GOLD if G.s.disc.has(str(pl.id)) else Color(0.7, 0.7, 0.7, 0.8))
+		var tq: Dictionary = G.s.q.get(G.s.track, {})
+		if not tq.is_empty():
+			var at := Quests.at(Quests.cur(tq))
+			if at != Vector3.INF:
+				var v := at - me
+				var q: float = place.call(atan2(-v.x, -v.z))
+				if q < 0: q = x + hw * signf(-wrapf(atan2(-v.x, -v.z) - p.yaw, -PI, PI))
+				draw_colored_polygon(PackedVector2Array([Vector2(q, 66), Vector2(q - 8, 54), Vector2(q, 48), Vector2(q + 8, 54)]), Color(1, 0.75, 0.25))
+				txt("%d m" % int(v.length()), Vector2(q, 82), 13, UI.GOLD, true)
+	func _quest(_p: Player, W: float) -> void:
+		var q: Dictionary = G.s.q.get(G.s.track, {})
+		if q.is_empty(): return
+		var s := Quests.cur(q)
+		if s.is_empty(): return
+		txt(q.n, Vector2(W - 380, 44), 19, UI.GOLD)
+		var f := UI.font(false)
+		var t: String = s.txt + ("  %d/%d" % [q.cnt, s.n] if s.has("n") else "")
+		draw_multiline_string_outline(f, Vector2(W - 380, 68), t, HORIZONTAL_ALIGNMENT_LEFT, 350, 17, 3, 5, Color(0.05, 0.03, 0.02, 0.85))
+		draw_multiline_string(f, Vector2(W - 380, 68), t, HORIZONTAL_ALIGNMENT_LEFT, 350, 17, 3, UI.CREAM)
+	func _msgs(W: float, H: float) -> void:
+		var y := 150.0
+		for x: Array in ui.toasts:
+			var c: Color = x[1]
+			c.a = clampf(x[2], 0, 1)
+			txt(x[0], Vector2(30, y), 18, c, false, false)
+			y += 25
+		if ui.banners.size() > 0 and not ui.open_win:
+			var b: Array = ui.banners[0]
+			var a := clampf(ui.ban_t * 2, 0, 1) * clampf(4.2 - ui.ban_t, 0, 1)
+			txt(b[0], Vector2(W * 0.5, H * 0.27), 44, Color(1, 0.88, 0.6, a), true)
+			txt(b[1], Vector2(W * 0.5, H * 0.27 + 34), 21, Color(0.9, 0.84, 0.72, a), true, false)
+		if ui.sub[2] > 0:
+			txt(ui.sub[0], Vector2(W * 0.5, H - 172), 18, UI.GOLD, true)
+			txt(ui.sub[1], Vector2(W * 0.5, H - 146), 22, UI.CREAM, true, false)
+	func _barks(p: Player) -> void:
+		if not p.cam.is_inside_tree(): return
+		for a in G.actors:
+			if a is Remote: _person(p, a)
+			if not a is Mob or a == ui.boss or a.dead: continue
+			var m: Mob = a
+			var d := m.global_position.distance_to(p.global_position)
+			if d > 26: continue
+			var at := m.global_position + Vector3(0, m.tall + 0.35, 0)
+			if p.cam.is_position_behind(at): continue
+			var s := p.cam.unproject_position(at)
+			if m.npc.has("role") and not m.gone and m.foe == null:
+				var due := not Quests.talk_stage(m.npc).is_empty()
+				if due or not Tales.offer(m.npc).is_empty():
+					var t := Time.get_ticks_msec() * 0.003
+					var c := s + Vector2(0, -20 + sin(t) * 3)
+					var w := 9.0 * absf(cos(t * 0.6)) + 2.0
+					draw_colored_polygon(PackedVector2Array([c + Vector2(0, -15), c + Vector2(w + 2, 0), c + Vector2(0, 15), c + Vector2(-w - 2, 0)]), Color(0.12, 0.07, 0.02, 0.9))
+					draw_colored_polygon(PackedVector2Array([c + Vector2(0, -12), c + Vector2(w, 0), c + Vector2(0, 12), c + Vector2(-w, 0)]), Color(0.55, 0.85, 1) if due else Color(1, 0.8, 0.3))
+			if m.hp < m.mhp or m.keep:
+				draw_rect(Rect2(s.x - 32, s.y, 64, 6), Color(0.05, 0.03, 0.02, 0.8))
+				draw_rect(Rect2(s.x - 31, s.y + 1, 62 * clampf(m.hp / m.mhp, 0, 1), 4), Color(0.7, 0.13, 0.1) if m.team != "player" else Color(0.35, 0.7, 0.35))
+				if d < 14: txt("%s  %d" % [m.nm, m.lv], s + Vector2(0, -6), 14, UI.CREAM, true)
+		for b: Array in ui.barks:
+			var at: Vector3 = b[0].global_position + Vector3(0, b[0].tall + 0.6, 0)
+			if at.distance_to(p.global_position) > 24 or p.cam.is_position_behind(at): continue
+			txt(b[1], p.cam.unproject_position(at), 18, Color(1, 0.97, 0.88, clampf(b[2], 0, 1)), true, false)
+	# ---------- online ----------
+	func _person(p: Player, a: Remote) -> void:
+		var d := a.global_position.distance_to(p.global_position)
+		if d > 70 or a.fl & 4 and d > 8 or a.fl & 128: return
+		var at := a.global_position + Vector3(0, a.tall + (0.35 if not a.mount else 1.5), 0)
+		if p.cam.is_position_behind(at): return
+		var s := p.cam.unproject_position(at)
+		var foe := Actor.foes(p, a)
+		var mate := false
+		for q: Array in G.net.party: mate = mate or q[0] == a.pid
+		txt(a.nm + ("  (down)" if a.dead else "  %d" % a.lv), s + Vector2(0, -8), 16, Color(1, 0.45, 0.4) if foe else Color(0.6, 0.82, 1) if mate else UI.CREAM, true)
+		if a.inf.get("guild", "") != "" and d < 25: txt("<" + a.inf.guild + ">", s + Vector2(0, -26), 13, Color(0.6, 0.85, 0.6), true, false)
+		draw_rect(Rect2(s.x - 34, s.y, 68, 6), Color(0.05, 0.03, 0.02, 0.8))
+		draw_rect(Rect2(s.x - 33, s.y + 1, 66 * clampf(a.hp / a.mhp, 0, 1), 4), Color(0.75, 0.15, 0.12) if foe else Color(0.35, 0.7, 0.35))
+	func _online(p: Player, W: float, H: float) -> void:
+		var n := G.net
+		var hy := 100.0 if not ui.boss else 146.0
+		for q: Array in G.deeds.hud():
+			txt(q[0], Vector2(W * 0.5, hy), 19, q[1], true)
+			if q[2] >= 0:
+				bar(Rect2(W * 0.5 - 150, hy + 8, 300, 10), q[2], q[3])
+				hy += 16
+			hy += 24
+		var y := H - 176.0
+		var shown := 0
+		for i in range(n.lines.size() - 1, -1, -1):
+			var l: Array = n.lines[i]
+			if shown >= 7 or l[2] <= 0: break
+			var c: Color = l[1]
+			c.a = clampf(l[2], 0, 1)
+			txt(l[0], Vector2(28, y), 16, c, false, false)
+			y -= 21
+			shown += 1
+		y = 190.0
+		for q: Array in n.party:
+			if q[0] == n.id: continue
+			var v: Array = n.pp.get(q[0], [])
+			if v.is_empty(): continue
+			txt("%s  %d" % [q[1], v[5]], Vector2(W - 230, y), 16, Color(0.6, 0.82, 1))
+			bar(Rect2(W - 230, y + 8, 180, 8), v[3] / maxf(v[4], 1), Color(0.35, 0.7, 0.35))
+			y += 42
+			if not G.inside and v[1] == "out":
+				var to: Vector3 = v[2] - p.global_position
+				var a := wrapf(atan2(-to.x, -to.z) - p.yaw, -PI, PI)
+				if absf(a) < 1.35: draw_circle(Vector2(W * 0.5 - a / 1.4 * 260.0, 55), 5, Color(0.45, 0.72, 1))
+		if not n.asks.is_empty():
+			var q: Array = n.asks[0]
+			var t: String = {"party": "%s invites you to a party", "guild": "%s invites you to the guild " + str(q[3]).replace("%", ""), "trade": "%s wants to trade", "duel": "%s challenges you to a duel", "ready": "Your %s is ready. Go now?", "war": "The guild %s declares war on yours. Accept?"}.get(q[0], "%s") % q[2]
+			txt(t, Vector2(W * 0.5, H * 0.36), 24, Color(0.75, 0.88, 1), true)
+			txt("Y  accept        N  decline", Vector2(W * 0.5, H * 0.36 + 28), 18, UI.CREAM, true, false)

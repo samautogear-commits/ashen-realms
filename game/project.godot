@@ -1,0 +1,62 @@
+config_version=5
+[application]
+config/name="Ashen Realms"
+config/version="0.3.0"
+run/main_scene="res://main.tscn"
+run/main_scene.ashen_server="res://server.tscn"
+config/icon="res://icon.png"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Ashen Realms"
+boot_splash/bg_color=Color(0.05,0.04,0.04,1)
+boot_splash/show_image=false
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/viewport_width.ashen_server=760
+window/size/viewport_height.ashen_server=560
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+[importer_defaults]
+wav={
+"compress/mode": 2
+}
+[physics]
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/physics_interpolation=false
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.ashen_server="gl_compatibility"
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+lights_and_shadows/positional_shadow/atlas_size=4096
+environment/ssao/quality=1
+environment/ssao/half_size=true
+anti_aliasing/quality/msaa_3d=1
+textures/default_filters/anisotropic_filtering_level=3
+limits/global_shader_variables/buffer_size=65536
+[shader_globals]
+w_night={
+"type": "float",
+"value": 0.0
+}
+w_wet={
+"type": "float",
+"value": 0.0
+}
+w_snow={
+"type": "float",
+"value": 0.0
+}
+w_season={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+w_wind={
+"type": "float",
+"value": 1.0
+}
+w_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

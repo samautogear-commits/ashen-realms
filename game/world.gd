@@ -1,0 +1,796 @@
+class_name World extends Node3D
+const W := 1920; const H := 1856; const OX := 3840.0; const OZ := 3712.0; const TC := 256.0; const PC := 128.0; const CW := 60; const CH := 58
+var hs: PackedFloat32Array
+var ground: PackedByteArray
+var trees: PackedByteArray
+var places: Array
+var data: Dictionary
+var tex: Texture2DArray
+var nrm: Texture2DArray
+var htex: ImageTexture
+var gtex: ImageTexture
+var map_tex: ImageTexture
+var m_out: ShaderMaterial
+var m_in: ShaderMaterial
+var m_leaf: ShaderMaterial
+var m_far: ShaderMaterial
+var m_water: ShaderMaterial
+var m_river: ShaderMaterial
+var m_sky: ShaderMaterial
+var lods: Array[ArrayMesh] = []
+var chunks := {}
+var cols := {}
+var props := {}
+var fars := {}
+var sites := {}
+var done: Array = []
+var mx := Mutex.new()
+var busy := {}
+var tasks: Array[int] = []
+var kinds: Array[ArrayMesh] = []
+var far_m: Array[ArrayMesh] = []
+var rivers := {}
+var decks: Array = []
+var sun := DirectionalLight3D.new()
+var env := Environment.new()
+var sea: MeshInstance3D
+var outdoor := Node3D.new()
+var fall := {}
+var weather := "clear"
+var w_t := 1.0
+var cover := 0.2
+var wet := 0.0
+var snowy := 0.0
+var ash := 0.0
+var fogx := 0.0
+var wind := 1.0
+var bolt := 0.0
+var drift := 0.0
+var region := 3
+var last := Vector3.INF
+var tmr := 0.0
+var shp_tree := {}
+var vis_far := 5200.0
+var tree_near := 300.0
+var sky_amb := Color.WHITE
+var ph_t := 0.0
+var cam_y := 0.0
+var fogc := Color.WHITE
+
+static func bin(n: String) -> PackedByteArray:
+	return FileAccess.get_file_as_bytes("res://baked/" + n)
+static func tex_array(n: String) -> Texture2DArray:
+	var im := Image.new()
+	im.load_png_from_buffer(bin(n))
+	im.convert(Image.FORMAT_RGBA8)
+	var a: Array[Image] = []
+	for i in im.get_height() / 64:
+		var t := im.get_region(Rect2i(0, i * 64, 64, 64))
+		t.generate_mipmaps()
+		a.append(t)
+	var r := Texture2DArray.new()
+	r.create_from_images(a)
+	return r
+func _ready() -> void:
+	G.world = self
+	add_child(outdoor)
+	var hb := bin("height.bin")
+	hs = hb.to_float32_array()
+	ground = bin("ground.bin")
+	trees = bin("trees.bin")
+	data = JSON.parse_string(bin("world.json").get_string_from_utf8())
+	places = data.places
+	for p: Dictionary in places:
+		p.id = int(p.id)
+		p.lv = int(p.lv)
+		p.region = int(p.region)
+		p.pos = Vector3(p.x, p.y, p.z)
+	tex = tex_array("tex.dat")
+	nrm = tex_array("nrm.dat")
+	htex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_RF, hb))
+	gtex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, ground))
+	var mi := Image.new()
+	mi.load_png_from_buffer(bin("map.dat"))
+	map_tex = ImageTexture.create_from_image(mi)
+	m_out = mat("solid")
+	m_in = mat("solid")
+	m_in.set_shader_parameter("outdoor", 0.0)
+	m_leaf = mat("leaf")
+	m_far = mat("leaf")
+	m_water = mat("water")
+	m_river = mat("water")
+	m_river.set_shader_parameter("flow", 1.0)
+	m_water.set_shader_parameter("htex", htex)
+	set_quality()
+	_lods()
+	_sky()
+	Flora.build(self)
+	_rivers()
+	_grass()
+	_falls()
+	for b: Array in data.bridges:
+		_bridge(b)
+func mat(n: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % n)
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("nrm", nrm)
+	return m
+func set_quality() -> void:
+	var q: int = G.cfg.get("quality", 2)
+	tree_near = [140.0, 210.0, 300.0, 380.0][q]
+	m_leaf.set_shader_parameter("near_lod", tree_near)
+	m_far.set_shader_parameter("near_lod", -tree_near)
+	var vp := get_viewport()
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	for m: ShaderMaterial in [m_water, m_river]:
+		m.set_shader_parameter("mirror", 1.0 if q >= 1 else 0.0)
+	env.ssao_enabled = q >= 2
+	env.ssr_enabled = q >= 3
+	env.ssil_enabled = q >= 3
+	env.ssil_intensity = 1.2
+	env.volumetric_fog_enabled = false
+	env.glow_enabled = q >= 1
+	sun.directional_shadow_max_distance = [70.0, 110.0, 160.0, 220.0][q]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	var px: int = G.cfg.get("pixel", 1)
+	vp.scaling_3d_mode = [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR, Viewport.SCALING_3D_MODE_NEAREST][px]
+	vp.scaling_3d_scale = [1.0, 0.9, 0.5][px]
+	vp.fsr_sharpness = 0.3
+
+# ---- height queries ----
+func hv(i: int, j: int) -> float:
+	return hs[clampi(j, 0, H - 1) * W + clampi(i, 0, W - 1)]
+func height(x: float, z: float) -> float:
+	var fx := (x + OX) * 0.25
+	var fz := (z + OZ) * 0.25
+	var i := floori(fx)
+	var j := floori(fz)
+	fx -= i
+	fz -= j
+	if i < 0 or j < 0 or i >= W - 1 or j >= H - 1:
+		return -30.0
+	var k := j * W + i
+	var b := hs[k + 1]
+	var c := hs[k + W]
+	if fx + fz <= 1.0:
+		var a := hs[k]
+		return a + fx * (b - a) + fz * (c - a)
+	var d := hs[k + W + 1]
+	return d + (1.0 - fx) * (c - d) + (1.0 - fz) * (b - d)
+func gcell(x: float, z: float) -> int:
+	return (clampi(roundi((z + OZ) * 0.25), 0, H - 1) * W + clampi(roundi((x + OX) * 0.25), 0, W - 1)) * 4
+func layer_at(p: Vector3) -> int:
+	return ground[gcell(p.x, p.z)]
+func region_at(p: Vector3) -> int:
+	return ground[gcell(p.x, p.z) + 2]
+func slope(x: float, z: float) -> float:
+	return Vector2(height(x + 2, z) - height(x - 2, z), height(x, z + 2) - height(x, z - 2)).length() * 0.25
+func water_y(p: Vector3) -> float:  # water surface here, or -1000
+	var best := -1000.0
+	if height(p.x, p.z) < 0.0:
+		best = 0.0
+	for r: Vector4 in rivers.get(Vector2i(floori(p.x / 32), floori(p.z / 32)), []):
+		if Vector2(p.x - r.x, p.z - r.z).length_squared() < r.w * r.w:
+			best = maxf(best, r.y)
+	return best
+func deck_y(p: Vector3) -> float:
+	for d: Array in decks:
+		var a: Vector3 = d[0]
+		var b: Vector3 = d[1]
+		var ab := b - a
+		ab.y = 0
+		var t := clampf((Vector3(p.x, 0, p.z) - Vector3(a.x, 0, a.z)).dot(ab) / ab.length_squared(), 0, 1)
+		var q := a.lerp(b, t)
+		if Vector2(p.x - q.x, p.z - q.z).length() < 2.4 and p.y > q.y - 1.5:
+			return q.y + sin(t * PI) * d[2]
+	return -1000.0
+
+# ---- terrain ----
+func _lods() -> void:
+	for n: int in [64, 32, 16, 8, 4]:
+		var st := TC / n
+		var v := PackedVector3Array()
+		var ix := PackedInt32Array()
+		var N := n + 1
+		for j in N:
+			for i in N:
+				v.append(Vector3(i * st, 0, j * st))
+		for j in n:
+			for i in n:
+				var a := j * N + i
+				ix.append_array([a, a + 1, a + N, a + 1, a + N + 1, a + N])
+		var edge: Array[int] = []
+		for i in n:
+			edge.append(i)
+		for j in n:
+			edge.append(j * N + n)
+		for i in n:
+			edge.append(n * N + n - i)
+		for j in n:
+			edge.append((n - j) * N)
+		var b := v.size()
+		for e in edge:
+			v.append(v[e] + Vector3(0, -st * 1.5 - 1.0, 0))
+		var m := edge.size()
+		for e in m:
+			var f := (e + 1) % m
+			ix.append_array([edge[e], b + e, edge[f], edge[f], b + e, b + f, edge[e], edge[f], b + e, edge[f], b + f, b + e])
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_INDEX] = ix
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		lods.append(am)
+	var tm := mat("terrain")
+	tm.set_shader_parameter("hmap", htex)
+	tm.set_shader_parameter("gmap", gtex)
+	for cz in 29:
+		for cx in 30:
+			var lo := 1e9
+			var hi := -1e9
+			for j in range(0, 65, 4):
+				for i in range(0, 65, 4):
+					var y := hv(cx * 64 + i, cz * 64 + j)
+					lo = minf(lo, y)
+					hi = maxf(hi, y)
+			if hi < -6.0:
+				continue
+			var m := MeshInstance3D.new()
+			m.mesh = lods[4]
+			m.material_override = tm
+			m.position = Vector3(cx * TC - OX, 0, cz * TC - OZ)
+			m.custom_aabb = AABB(Vector3(0, lo - 30, 0), Vector3(TC, hi - lo + 60, TC))
+			outdoor.add_child(m)
+			chunks[Vector2i(cx, cz)] = m
+func _retile(p: Vector3) -> void:
+	for k: Vector2i in chunks:
+		var m: MeshInstance3D = chunks[k]
+		var c := m.position + Vector3(TC / 2, 0, TC / 2)
+		var d := maxf(absf(c.x - p.x), absf(c.z - p.z)) - TC / 2
+		var l := 0 if d < 190 else 1 if d < 520 else 2 if d < 1200 else 3 if d < 2400 else 4
+		if m.mesh != lods[l]:
+			m.mesh = lods[l]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func _collide(k: Vector2i) -> void:  # 64 m of ground as exact triangles
+	var f := PackedVector3Array()
+	f.resize(16 * 16 * 6)
+	var n := 0
+	var i0 := k.x * 16
+	var j0 := k.y * 16
+	for j in 16:
+		for i in 16:
+			var x := (i0 + i) * 4.0 - OX
+			var z := (j0 + j) * 4.0 - OZ
+			var a := Vector3(x, hv(i0 + i, j0 + j), z)
+			var b := Vector3(x + 4, hv(i0 + i + 1, j0 + j), z)
+			var c := Vector3(x, hv(i0 + i, j0 + j + 1), z + 4)
+			var d := Vector3(x + 4, hv(i0 + i + 1, j0 + j + 1), z + 4)
+			f[n] = a
+			f[n + 1] = b
+			f[n + 2] = c
+			f[n + 3] = b
+			f[n + 4] = d
+			f[n + 5] = c
+			n += 6
+	cols[k] = static_body(f, outdoor)
+static func static_body(f: PackedVector3Array, parent: Node) -> StaticBody3D:
+	var s := ConcavePolygonShape3D.new()
+	s.backface_collision = true
+	s.set_faces(f)
+	var b := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	c.shape = s
+	b.add_child(c)
+	parent.add_child(b)
+	return b
+
+# ---- water, bridges, grass ----
+func _rivers() -> void:
+	sea = MeshInstance3D.new()
+	# rings around the eye: fine enough for real waves nearby, wide enough to reach the horizon
+	var sv := PackedVector3Array([Vector3.ZERO])
+	var si := PackedInt32Array()
+	var seg := 128
+	var rr := 1.5
+	var rn := 0
+	while rr < 9000:
+		for j in seg:
+			sv.append(Vector3(cos(j * TAU / seg) * rr, 0, sin(j * TAU / seg) * rr))
+		for j in seg:
+			var k := (j + 1) % seg
+			var o := 1 + rn * seg
+			if rn == 0:
+				si.append_array([0, o + j, o + k])
+			else:
+				si.append_array([o - seg + j, o + j, o + k, o - seg + j, o + k, o - seg + k])
+		rn += 1
+		rr = maxf(rr + 1.5, rr * 1.045)
+	var sa := []
+	sa.resize(Mesh.ARRAY_MAX)
+	sa[Mesh.ARRAY_VERTEX] = sv
+	sa[Mesh.ARRAY_INDEX] = si
+	var sn := PackedVector3Array()
+	sn.resize(sv.size())
+	sn.fill(Vector3.UP)
+	sa[Mesh.ARRAY_NORMAL] = sn
+	var pm := ArrayMesh.new()
+	pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sa)
+	pm.custom_aabb = AABB(Vector3(-9000, -3, -9000), Vector3(18000, 6, 18000))
+	sea.mesh = pm
+	sea.material_override = m_water
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	outdoor.add_child(sea)
+	for r: Array in data.rivers:
+		var n := r.size() / 4
+		var v := PackedVector3Array()
+		var nn := PackedVector3Array()
+		var uv := PackedVector2Array()
+		var uw := PackedVector2Array()
+		var ix := PackedInt32Array()
+		var L := 0.0
+		var sm := 0.0
+		var mist := -100.0
+		for i in n:
+			var p := Vector3(r[i * 4], r[i * 4 + 1], r[i * 4 + 2])
+			var w: float = r[i * 4 + 3] + 1.6
+			var a := maxi(i - 2, 0)
+			var b := mini(i + 2, n - 1)
+			var d := Vector3(r[b * 4] - r[a * 4], r[b * 4 + 1] - r[a * 4 + 1], r[b * 4 + 2] - r[a * 4 + 2]).normalized()
+			var s := Vector3(-d.z, 0, d.x).normalized()
+			if i > 0:
+				L += p.distance_to(Vector3(r[i * 4 - 4], r[i * 4 - 3], r[i * 4 - 2]))
+			var q := s.cross(d).normalized()
+			q = q if q.y > 0 else -q
+			sm = lerpf(sm, clampf(-d.y / maxf(Vector2(d.x, d.z).length(), 0.05), 0, 1.6), 0.5)
+			for c in 7:
+				var u := (c - 3) / 3.0
+				v.append(p + s * w * u)
+				nn.append(q)
+				uv.append(Vector2(u * w, L))
+				uw.append(Vector2(sm, absf(u)))
+			if i > 0:
+				for c in 6:
+					var k := i * 7 + c
+					ix.append_array([k - 7, k - 6, k, k - 6, k + 1, k])
+			if sm > 0.55 and L - mist > 14:
+				mist = L
+				_mist(p, w)
+			var ck := Vector2i(floori(p.x / 32), floori(p.z / 32))
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					var c := ck + Vector2i(dx, dz)
+					if absf(p.x - (c.x + 0.5) * 32) < 16 + w and absf(p.z - (c.y + 0.5) * 32) < 16 + w:
+						if not rivers.has(c):
+							rivers[c] = []
+						rivers[c].append(Vector4(p.x, p.y, p.z, w))
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_NORMAL] = nn
+		a[Mesh.ARRAY_TEX_UV] = uv
+		a[Mesh.ARRAY_TEX_UV2] = uw
+		a[Mesh.ARRAY_INDEX] = ix
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = m_river
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		outdoor.add_child(mi)
+func _mist(p: Vector3, w: float) -> void:  # spray over falls and rapids
+	var g := GPUParticles3D.new()
+	g.amount = 14
+	g.lifetime = 2.2
+	g.preprocess = 2.0
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(w * 0.7, 0.3, w * 0.7)
+	m.direction = Vector3.UP
+	m.spread = 40
+	m.initial_velocity_min = 0.8
+	m.initial_velocity_max = 2.2
+	m.gravity = Vector3(0, -0.7, 0)
+	m.scale_min = 1.6
+	m.scale_max = 3.6
+	m.color = Color(2.4, 2.5, 2.6, 0.5)
+	g.process_material = m
+	g.draw_pass_1 = Fx.puff_mesh()
+	g.visibility_range_end = 170
+	g.visibility_aabb = AABB(Vector3(-w, -2, -w) * 1.5, Vector3(w * 3, 9, w * 3))
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.position = p + Vector3(0, 0.6, 0)
+	outdoor.add_child(g)
+func stream_at(p: Vector3) -> float:  # how loud running water is here, 0 to 1
+	var ck := Vector2i(floori(p.x / 32), floori(p.z / 32))
+	var b := 60.0
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			for r: Vector4 in rivers.get(ck + Vector2i(dx, dz), []):
+				b = minf(b, maxf(Vector3(r.x, r.y, r.z).distance_to(p) - r.w, 0))
+	return clampf(1.0 - b / 38.0, 0, 1)
+func _bridge(b: Array) -> void:
+	var a := Vector3(b[0], 0, b[1])
+	var e := Vector3(b[2], 0, b[3])
+	var d := (e - a).normalized()
+	a -= d * 5
+	e += d * 5
+	a.y = maxf(height(a.x, a.z), 0.8) + 0.05
+	e.y = maxf(height(e.x, e.z), 0.8) + 0.05
+	var n := maxi(4, int(a.distance_to(e) / 3))
+	var g := Geo.new()
+	var s := Vector3(-d.z, 0, d.x)
+	var arch := 1.4
+	for i in n:
+		var t0 := float(i) / n
+		var t1 := float(i + 1) / n
+		var p := a.lerp(e, t0) + Vector3(0, sin(t0 * PI) * arch, 0)
+		var q := a.lerp(e, t1) + Vector3(0, sin(t1 * PI) * arch, 0)
+		g.set_mat(9)
+		g.quad(p + s * 2.4, -s * 4.8, q - p)
+		g.set_mat(16)
+		var m := (p + q) * 0.5
+		var bz := Basis.looking_at((q - p).normalized())
+		for sd: float in [-1.0, 1.0]:
+			g.box(m + s * sd * 2.3 + Vector3(0, 0.3, 0), Vector3(0.4, 1.0, p.distance_to(q) + 0.1), bz)
+		g.box(m - Vector3(0, 0.35, 0), Vector3(4.6, 0.6, p.distance_to(q) + 0.1), bz, true)
+		if i % 3 == 1:
+			var gy := height(m.x, m.z) - 1
+			g.box(Vector3(m.x, (gy + m.y - 0.4) / 2, m.z), Vector3(4.2, m.y - 0.4 - gy, 1.2), bz)
+	var mi := MeshInstance3D.new()
+	mi.mesh = g.mesh()
+	mi.material_override = m_out
+	outdoor.add_child(mi)
+	static_body(g.faces, outdoor)
+	decks.append([a, e, arch])
+func _grass() -> void:
+	var g := Geo.new()
+	g.set_mat(46)
+	for i in 2:
+		g.card(Vector3.ZERO, 1.15, 0.8, i * PI / 2)
+	var m := mat("grass")
+	m.set_shader_parameter("hmap", htex)
+	m.set_shader_parameter("gmap", gtex)
+	var n := 150
+	var st := 96.0 / n
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = g.mesh()
+	mm.instance_count = n * n
+	var bf := PackedFloat32Array()
+	bf.resize(n * n * 12)
+	var k := 0
+	for j in n:
+		for i in n:
+			bf[k] = 1
+			bf[k + 5] = 1
+			bf[k + 10] = 1
+			bf[k + 3] = i * st
+			bf[k + 11] = j * st
+			k += 12
+	mm.buffer = bf
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-9000, -200, -9000), Vector3(18000, 1200, 18000))
+	mi.name = "Grass"
+	outdoor.add_child(mi)
+
+# ---- sky and weather ----
+func _sky() -> void:
+	m_sky = ShaderMaterial.new()
+	m_sky.shader = load("res://shaders/sky.gdshader")
+	var sk := Sky.new()
+	sk.sky_material = m_sky
+	sk.radiance_size = Sky.RADIANCE_SIZE_128
+	sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.background_mode = Environment.BG_SKY
+	env.sky = sk
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	env.fog_enabled = true
+	env.fog_aerial_perspective = 0.35
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.2
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.04
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.06
+	sun.shadow_normal_bias = 1.6
+	sun.light_angular_distance = 0.3
+	add_child(sun)
+func _falls() -> void:
+	for k: Array in [["rain", 1800, 0.9, Vector3(0.012, 0.55, 0.012), Color(0.7, 0.78, 0.9, 0.42), 26.0], ["snow", 1500, 6.0, Vector3(0.05, 0.05, 0.05), Color(1, 1, 1, 0.95), 2.4], ["ash", 700, 8.0, Vector3(0.045, 0.045, 0.045), Color(0.25, 0.22, 0.21, 0.9), 1.4]]:
+		var p := GPUParticles3D.new()
+		p.amount = k[1]
+		p.lifetime = k[2]
+		p.preprocess = k[2]
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(22, 1, 22)
+		pm.direction = Vector3(0.12, -1, 0.05)
+		pm.spread = 3.0 if k[0] == "rain" else 25.0
+		pm.initial_velocity_min = k[5] * 0.8
+		pm.initial_velocity_max = k[5] * 1.2
+		pm.gravity = Vector3.ZERO
+		if k[0] != "rain":
+			pm.turbulence_enabled = true
+			pm.turbulence_noise_strength = 0.6
+			pm.turbulence_influence_max = 0.12
+		p.process_material = pm
+		var b := BoxMesh.new()
+		b.size = k[3]
+		var m := StandardMaterial3D.new()
+		m.albedo_color = k[4]
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if k[0] != "rain" else BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		b.material = m
+		p.draw_pass_1 = b
+		p.emitting = false
+		p.visibility_aabb = AABB(Vector3(-30, -30, -30), Vector3(60, 60, 60))
+		p.local_coords = false
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(p)
+		fall[k[0]] = p
+func next_weather() -> void:
+	var t: Array = {0: ["clear", "snow", "snow", "cloud", "blizzard"], 1: ["clear", "clear", "cloud", "rain", "fog"], 2: ["fog", "fog", "cloud", "rain", "storm"], 3: ["clear", "clear", "clear", "cloud", "rain", "storm"], 4: ["ash", "ash", "cloud", "clear"], 5: ["clear", "clear", "cloud", "rain", "storm"], 7: ["cloud", "fog", "storm", "cloud", "clear"], 8: ["clear", "clear", "clear", "cloud", "rain"], 9: ["clear", "cloud", "storm", "storm", "rain"]}.get(region, ["clear"])
+	weather = G.pick(t) if not G.on else t[int(G.h1(int(G.s.time / 2.0), region) * 997) % t.size()]  # online the sky is the same for everyone in a region
+	if season() == 3 and weather == "rain" and region != 5:
+		weather = "snow"
+	w_t = G.rng.randf_range(1.0, 3.5) if not G.on else 2.0 - fposmod(G.s.time, 2.0) + 0.01
+func season() -> int:  # spring, summer, autumn, winter
+	return int(G.day() / 7) % 4
+func sky_tick(dt: float, cam: Vector3) -> void:
+	var hr := G.hour()
+	var a := (hr - 6.0) / 12.0 * PI
+	var sd := Vector3(cos(a), sin(a) * 0.86, 0.42).normalized()
+	var e := sd.y
+	var day := smoothstep(-0.08, 0.22, e)
+	var night := smoothstep(0.02, -0.16, e)
+	var dusk := smoothstep(-0.2, 0.04, e) * smoothstep(0.42, 0.06, e)
+	w_t -= dt / 60.0 * G.cfg.get("timescale", 1.0)
+	if w_t <= 0:
+		next_weather()
+	var tg: Dictionary = {"clear": [0.18, 0, 0, 0, 0.0, 0.8], "cloud": [0.62, 0, 0, 0, 0.1, 1.2], "rain": [0.9, 1, 0, 0, 0.35, 1.5], "storm": [1.0, 1, 0, 0, 0.45, 2.6], "snow": [0.8, 0, 1, 0, 0.45, 1.0], "blizzard": [1.0, 0, 1, 0, 1.6, 3.0], "ash": [0.7, 0, 0, 1, 0.6, 1.0], "fog": [0.7, 0, 0, 0, 1.7, 0.4]}
+	var q: Array = tg[weather]
+	var r := 1.0 - exp(-dt * 0.12)
+	cover = lerpf(cover, q[0], r)
+	wet = lerpf(wet, q[1], r)
+	snowy = lerpf(snowy, maxf(q[2], 0.55 if season() == 3 and region not in [4, 5] else 0.0), r)
+	ash = lerpf(ash, q[3], r)
+	fogx = lerpf(fogx, q[4], r)
+	wind = lerpf(wind, q[5], r)
+	drift += dt * 0.006 * wind
+	bolt = maxf(0, bolt - dt * 4.0)
+	if weather == "storm" and G.rng.randf() < dt * 0.11:
+		bolt = 1.0
+		get_tree().create_timer(G.rng.randf_range(0.4, 2.5)).timeout.connect(func() -> void: G.sfx("thunder", Vector3.INF, -4 if not G.inside else -16, G.rng.randf_range(0.8, 1.1)))
+	var gl := cover * 0.75
+	var top := Color(0.022, 0.036, 0.095).lerp(Color(0.16, 0.36, 0.72), day).lerp(Color(0.2, 0.25, 0.48), dusk * 0.8)
+	var hor := Color(0.06, 0.085, 0.17).lerp(Color(0.62, 0.74, 0.86), day).lerp(Color(1.0, 0.63, 0.40), dusk * 0.85)
+	var gray := Color(0.03, 0.035, 0.05).lerp(Color(0.5, 0.54, 0.58), day)
+	if region == 4:
+		gray = gray.lerp(Color(0.3, 0.14, 0.09), 0.5)
+		hor = hor.lerp(Color(0.5, 0.2, 0.1) * maxf(day, 0.2), 0.45)
+	if region == 7:
+		gray = gray.lerp(Color(0.32, 0.33, 0.24) * maxf(day, 0.1), 0.5)
+		hor = hor.lerp(gray, 0.4)
+	top = top.lerp(gray * 0.7, gl)
+	hor = hor.lerp(gray, gl)
+	var sc := Color(1, 0.95, 0.84).lerp(Color(1, 0.5, 0.2), dusk)
+	var up := e > -0.03
+	var ld := sd if up else -sd
+	if ld.y < 0.06:
+		ld.y = 0.06
+	sun.basis = Basis.looking_at(-ld.normalized(), Vector3(0, 0, 1) if absf(ld.y) > 0.9 else Vector3.UP)
+	sun.light_color = sc if up else Color(0.55, 0.68, 1.0)
+	sun.light_energy = (smoothstep(-0.03, 0.15, e) * 1.55 if up else smoothstep(-0.03, -0.18, e) * 0.5) * (1.0 - cover * 0.72) + bolt * 1.2
+	var amb := Color(0.30, 0.37, 0.60).lerp(Color(0.56, 0.62, 0.74), day).lerp(Color(0.62, 0.52, 0.56), dusk * 0.7)
+	sky_amb = amb
+	var ins := G.inside != null
+	outdoor.visible = not ins
+	sun.visible = not ins
+	for k: String in fall:
+		var p: GPUParticles3D = fall[k]
+		var am: float = {"rain": q[1], "snow": q[2], "ash": q[3]}[k]
+		p.emitting = am > 0.5 and not ins
+		p.visible = not ins
+		p.position = cam + Vector3(0, 11, 0)
+	RenderingServer.global_shader_parameter_set(&"w_night", night)
+	RenderingServer.global_shader_parameter_set(&"w_wet", wet)
+	RenderingServer.global_shader_parameter_set(&"w_snow", clampf(snowy, 0, 1))
+	RenderingServer.global_shader_parameter_set(&"w_wind", wind)
+	RenderingServer.global_shader_parameter_set(&"w_eye", cam)
+	var ss: Vector3 = [Vector3(1.0, 1.05, 0.95), Vector3(1, 1, 1), Vector3(1.32, 0.86, 0.55), Vector3(0.85, 0.82, 0.8)][season()]
+	RenderingServer.global_shader_parameter_set(&"w_season", ss)
+	if ins:
+		var th := G.inside.theme
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = th.fog
+		env.ambient_light_color = th.amb
+		env.ambient_light_energy = th.get("ae", 3.4 if G.inside.dungeon else 1.75)
+		env.fog_light_color = th.fog
+		env.fog_density = th.get("fd", 0.012)
+		env.fog_sky_affect = 1.0
+		env.fog_height_density = 0.0
+		return
+	env.background_mode = Environment.BG_SKY
+	env.ambient_light_color = amb
+	env.ambient_light_energy = lerpf(1.15, 0.75, day) + bolt
+	var under: bool = cam.y < water_y(cam)
+	fogc = hor.lerp(top, 0.25)
+	if region == 2:
+		fogc = fogc.lerp(Color(0.34, 0.40, 0.42) * maxf(day, 0.18), 0.55)
+	m_sky.set_shader_parameter("sunk", 1.0 if under else 0.0)
+	m_sky.set_shader_parameter("murk", Color(0.34, 0.45, 0.54) * maxf(day, 0.15))
+	env.fog_light_color = Color(0.03, 0.12, 0.15) * maxf(day, 0.15) if under else fogc
+	env.fog_density = 0.12 if under else 0.00016 + fogx * 0.0034 + (0.0012 if region == 2 else 0.0004 if region in [4, 7] else 0.0)
+	env.fog_sky_affect = 1.0 if under else clampf(fogx * 0.6, 0.0, 0.85)
+	env.fog_height = 14.0
+	env.fog_height_density = 0.045 if region == 2 and not under else 0.0
+	env.fog_sun_scatter = 0.15 * (1.0 - cover)
+	for d: Array in [["top", top], ["hor", hor], ["sun_c", sc], ["sun_d", sd], ["night", night], ["cover", cover], ["drift", drift], ["bolt", bolt], ["ember", 1.0 if region == 4 else 0.0]]:
+		m_sky.set_shader_parameter(d[0], d[1])
+	for m: ShaderMaterial in [m_water, m_river]:
+		m.set_shader_parameter("sky_col", hor.lerp(top, 0.55))
+		m.set_shader_parameter("deep", (Color(0.10, 0.10, 0.05) if region == 2 else Color(0.03, 0.12, 0.17)) * (0.1 + 0.9 * sqrt(clampf(day, 0, 1))))
+		m.set_shader_parameter("shallow", (Color(0.2, 0.2, 0.09) if region == 2 else Color(0.13, 0.36, 0.36)) * (0.1 + 0.9 * sqrt(clampf(day, 0, 1))))
+	sea.position = Vector3(snappedf(cam.x, 3), 0, snappedf(cam.z, 3))
+
+# ---- streaming ----
+func _task(key: Variant, f: Callable) -> void:
+	if busy.has(key):
+		return
+	busy[key] = true
+	tasks.append(WorkerThreadPool.add_task(func() -> void: var r: Variant = f.call(); mx.lock(); done.append([key, r]); mx.unlock()))
+func tick(dt: float, cam: Vector3) -> void:
+	sky_tick(dt, cam)
+	if tasks.size() > 40:
+		_reap()
+	var t0 := Time.get_ticks_usec()
+	while done.size() > 0 and Time.get_ticks_usec() - t0 < 3000:
+		mx.lock()
+		var r: Array = done.pop_front()
+		mx.unlock()
+		busy.erase(r[0])
+		_finish(r[0], r[1])
+	if G.inside:
+		return
+	tmr -= dt
+	if tmr > 0:
+		return
+	tmr = 0.2
+	stream(cam)
+func stream(cam: Vector3) -> void:
+	region = region_at(cam)
+	if last.distance_to(cam) > 24:
+		last = cam
+		_retile(cam)
+	var c := Vector2i(floori((cam.x + OX) / 64), floori((cam.z + OZ) / 64))
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			var k := c + Vector2i(dx, dz)
+			if not cols.has(k) and k.x >= 0 and k.y >= 0:
+				_collide(k)
+	for k: Vector2i in cols.keys():
+		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > 4:
+			cols[k].queue_free()
+			cols.erase(k)
+	var pc := Vector2i(floori((cam.x + OX) / PC), floori((cam.z + OZ) / PC))
+	var R := ceili(tree_near / PC)
+	for dz in range(-R, R + 1):
+		for dx in range(-R, R + 1):
+			var k := pc + Vector2i(dx, dz)
+			if k.x < 0 or k.y < 0 or k.x >= CW or k.y >= CH or props.has(k):
+				continue
+			_task(k, Flora.chunk.bind(self, k))
+	for k: Vector2i in props.keys():
+		var m := maxi(absi(k.x - pc.x), absi(k.y - pc.y))
+		if m > R + 1:
+			_drop_prop(k)
+		elif m <= 1:
+			Flora.body_on(self, k)
+		elif m > 2:
+			Flora.body_off(self, k)
+	var fc := Vector2i(floori((cam.x + OX) / 512), floori((cam.z + OZ) / 512))
+	for dz in range(-5, 6):
+		for dx in range(-5, 6):
+			var k := Vector3i(fc.x + dx, fc.y + dz, 1)
+			if k.x < 0 or k.y < 0 or k.x >= 15 or k.y >= 15 or fars.has(k):
+				continue
+			_task(k, Flora.far.bind(self, k))
+	for k: Vector3i in fars.keys():
+		if maxi(absi(k.x - fc.x), absi(k.y - fc.y)) > 6:
+			_drop_far(k)
+	for p: Dictionary in places:
+		var d := Vector2(p.x - cam.x, p.z - cam.z).length()
+		var lim: float = {"city": 1700.0, "castle": 1500.0, "town": 1000.0, "arena": 1000.0, "ruin": 900.0}.get(p.type, 480.0)
+		if d < lim and not sites.has(p.id):
+			_task(p.id, Sites.build.bind(p, self))
+		elif sites.has(p.id):
+			if d > lim + 200:
+				sites[p.id].drop()
+				sites.erase(p.id)
+			else:
+				sites[p.id].tick(d)
+func _drop_prop(k: Vector2i) -> void:
+	Flora.body_off(self, k)
+	for n: Node in props[k].nodes:
+		n.queue_free()
+	props.erase(k)
+func _finish(key: Variant, r: Variant) -> void:
+	if key is Vector2i:
+		var nodes: Array = []
+		for kd: int in r.buf:
+			var mi := _multi(kinds[kd], r.buf[kd], m_leaf)
+			if kd in [9, 11, 13, 14]:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			nodes.append(mi)
+			r.mm[kd] = mi.multimesh
+		r.nodes = nodes
+		props[key] = r
+	elif key is Vector3i:
+		var nodes: Array = []
+		for i in 2:
+			if r[i].size() > 0:
+				var mi := _multi(far_m[i], r[i], m_far)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				nodes.append(mi)
+		if nodes.is_empty():
+			nodes.append(Node3D.new())
+			outdoor.add_child(nodes[0])
+		fars[key] = nodes
+	elif key is int:
+		var st: Site = r
+		st.place_nodes(self)
+		sites[key] = st
+func _multi(m: ArrayMesh, b: PackedFloat32Array, mt: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = m
+	mm.instance_count = b.size() / 12
+	mm.buffer = b
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mt
+	outdoor.add_child(mi)
+	return mi
+func settle(cam: Vector3) -> void:  # finish loading everything close by, used on new game, load and fast travel
+	last = Vector3.INF
+	stream(cam)
+	var t := Time.get_ticks_msec()
+	while busy.size() > 0 and Time.get_ticks_msec() - t < 9000:
+		while done.size() > 0:
+			mx.lock()
+			var r: Array = done.pop_front()
+			mx.unlock()
+			busy.erase(r[0])
+			_finish(r[0], r[1])
+		await get_tree().process_frame
+	stream(cam)
+func _exit_tree() -> void:
+	for t in tasks:
+		WorkerThreadPool.wait_for_task_completion(t)
+func _drop_far(k: Vector3i) -> void:
+	for n: Node in fars[k]:
+		n.queue_free()
+	fars.erase(k)
+func _reap() -> void:
+	var keep: Array[int] = []
+	for t in tasks:
+		if WorkerThreadPool.is_task_completed(t):
+			WorkerThreadPool.wait_for_task_completion(t)
+		else:
+			keep.append(t)
+	tasks = keep

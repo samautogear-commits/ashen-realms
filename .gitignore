@@ -1,0 +1,5 @@
+.godot/
+dist/
+shots/
+*.log
+tools/voice/try/
