@@ -1,5 +1,5 @@
 extends Node3D
-const VERSION := "0.4.0"
+const VERSION := "0.5.0"
 var playing := false
 var god := false
 var in_city := false
@@ -263,9 +263,42 @@ static func peek(slot: String) -> Dictionary:
 			return v
 	return {}
 func older(s: Dictionary) -> void:  # a character from before the towns grew and the story was written anew
-	if String(s.v).naturalnocasecmp_to("0.4.0") >= 0: return
+	if String(s.v).naturalnocasecmp_to("0.5.0") >= 0: return
+	if s.q.has("main0") and String(s.v).naturalnocasecmp_to("0.4.0") < 0: s.q.main0 = Quests.main(0)  # its raiders are gone
 	s.v = VERSION
-	if s.q.has("main0"): s.q.main0 = Quests.main(0)  # its raiders are gone
+	# the world has grown five times larger: everybody wakes up in the last town they knew, and is paid back for houses that stood elsewhere
+	Tales.setup()
+	for k: String in s.q.keys():
+		var q: Dictionary = s.q[k]
+		if q.get("main", false) and q.has("i"):
+			var n := Quests.main(q.i)
+			if not n.is_empty():
+				n.st = mini(q.st, n.stages.size() - 1)
+				n.cnt = q.cnt
+				s.q[k] = n
+			continue
+		for L: Array in Tales.by.values():
+			for t: Dictionary in L:
+				if t.id == k:
+					var n := Tales.build(t, q.get("npc", ""))
+					n.st = mini(q.st, n.stages.size() - 1)
+					n.cnt = q.cnt
+					s.q[k] = n
+					q = {}
+		if q.is_empty(): continue
+		for x: Dictionary in q.stages:
+			if x.has("pos") and x.has("place"): x.erase("pos")
+	if not s.houses.is_empty():
+		s.gold += 1200 * s.houses.size()
+		s.houses = {}
+	s.harvest = {}
+	s.digs = []
+	for L: Array in [s.inv, s.stash]:  # things that no longer exist
+		for i: Dictionary in L.duplicate():
+			if i.has("id") and not Items.D.has(i.id): L.erase(i)
+	var last: Dictionary = G.world.places[clampi(int(s.last_town), 0, G.world.places.size() - 1)]
+	s.pos = gate(last)
+	s.pos.y = G.world.height(s.pos.x, s.pos.z) + 0.4
 	for p: Dictionary in G.world.places:  # a house may stand there now
 		if p.type in ["city", "town", "castle"] and p.sub != "under" and s.pos is Vector3 and Vector2(s.pos.x - p.pos.x, s.pos.z - p.pos.z).length() < p.rad + 8:
 			s.pos = gate(p)

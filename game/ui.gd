@@ -2649,6 +2649,7 @@ class Hud extends Control:
 			var at := m.global_position + Vector3(0, m.tall + 0.35, 0)
 			if p.cam.is_position_behind(at): continue
 			var s := p.cam.unproject_position(at)
+			if not s.is_finite() or absf(s.x) > 6000 or absf(s.y) > 6000: continue
 			if m.npc.has("role") and not m.gone and m.foe == null:
 				var due := mk == 2
 				if mk > 0:
@@ -2662,6 +2663,7 @@ class Hud extends Control:
 				draw_rect(Rect2(s.x - 31, s.y + 1, 62 * clampf(m.hp / m.mhp, 0, 1), 4), Color(0.7, 0.13, 0.1) if m.team != "player" else Color(0.35, 0.7, 0.35))
 				if d < 14: txt("%s  %d" % [m.nm, m.lv], s + Vector2(0, -6), 14, UI.CREAM, true)
 		for b: Array in ui.barks:
+			if not is_instance_valid(b[0]): continue
 			var at: Vector3 = b[0].global_position + Vector3(0, b[0].tall + 0.6, 0)
 			if at.distance_to(p.global_position) > 24 or p.cam.is_position_behind(at): continue
 			txt(b[1], p.cam.unproject_position(at), 18, Color(1, 0.97, 0.88, clampf(b[2], 0, 1)), true, false)

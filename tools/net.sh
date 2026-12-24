@@ -1,7 +1,7 @@
 # one server and several games at once.  usage: net.sh scene [players]   env: T seconds, EXE=1 for the exported programs
 cd "$(dirname "$0")/../game"; ROOT="$(cd .. && pwd -W)"; S=$1; N=${2:-2}; T=${T:-100}; PORT=${PORT:-$((24900 + RANDOM % 90))}
 D="$ROOT/shots/net_$S"; rm -rf "$D"; mkdir -p "$D/data"
-if [ -n "$EXE" ]; then C="${FROM:-../dist/AshenRealms-0.4.0}/AshenRealms.exe"; V="${FROM:-../dist/AshenRealms-0.4.0}/AshenRealmsServer.exe --headless --"; CA="--"; else
+if [ -n "$EXE" ]; then C="${FROM:-../dist/AshenRealms-0.5.0}/AshenRealms.exe"; V="${FROM:-../dist/AshenRealms-0.5.0}/AshenRealmsServer.exe --headless --"; CA="--"; else
  G=$HOME/Documents/Codex/2026-12-20/okay-2/work/Godot_console.exe; C="$G --path ."; V="$G --headless --path . res://server.tscn --"; CA="--"; fi
 prof(){ mkdir -p "$ROOT/shots/prof_$1"; cd - >/dev/null 2>&1; }
 APPDATA="$ROOT/shots/prof_S" ; mkdir -p "$APPDATA"; export APPDATA

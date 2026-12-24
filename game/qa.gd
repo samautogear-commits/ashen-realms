@@ -959,6 +959,9 @@ func look_at_spot(s: Dictionary) -> Dictionary: # stand in front of it on foot, 
 	for i in 8:
 		var o := Vector3(cos(i * TAU / 8), 0, sin(i * TAU / 8)) * 1.8
 		p.global_position = Vector3(s.pos.x + o.x, G.floor_y(s.pos + o) + 0.05, s.pos.z + o.z)
+		if not G.inside and s.pos.y - G.floor_y(s.pos + o) > 4.0:  # up in a tower
+			p.global_position.y = s.pos.y - 0.4
+			for k in 3: await get_tree().physics_frame
 		p.velocity = Vector3.ZERO
 		var v: Vector3 = s.pos - (p.global_position + Vector3(0, p.tall * 0.9, 0))
 		p.yaw = atan2(-v.x, -v.z)
@@ -989,6 +992,7 @@ func t_use() -> void:
 				tot[s.kind] = tot.get(s.kind, 0) + 1
 				var f := await look_at_spot(s)
 				if f.get("kind", "") == s.kind: good[s.kind] = good.get(s.kind, 0) + 1
+				else: print("INFO missed ", s.kind, " at ", G.world.sites[id].place.type, " ", s.pos - c.pos, " above ground ", s.pos.y - G.world.height(s.pos.x, s.pos.z), " got ", f.get("kind", "-"))
 	var d := find("dungeon", -1, "crypt")
 	await G.game.enter({"itype": "crypt", "key": "p%d_d" % d.id, "name": d.name, "lv": d.lv, "out": d.pos, "yaw": 0.0, "region": d.region, "place": d.id})
 	for s: Dictionary in G.inside.spots.duplicate():
@@ -1639,6 +1643,15 @@ func t_old() -> void: # characters made with older versions
 	await wait(1.0)
 	ok(Quests.cur(G.s.q.main0).t == "talk", "an old first quest becomes the new one")
 	ok(G.player.global_position.distance_to(c.pos) < c.rad * 0.4, "stands on the square, not in a wall")
+	for f_: String in DirAccess.get_files_at("user://"):  # real saves of the version before, put here by the test script
+		if not f_.begins_with("v4_"): continue
+		var o: Dictionary = G.game.peek(f_.get_basename())
+		await G.game.load_game(f_.get_basename())
+		await wait(1.5)
+		var h := G.world.height(G.player.global_position.x, G.player.global_position.z)
+		print("INFO ", f_, " v", o.get("v"), " level ", o.lv, " quests ", o.q.keys())
+		ok(G.s.v == G.game.VERSION and G.s.lv == o.lv and G.s.gold >= o.gold and absf(G.player.global_position.y - h) < 2.0 and not G.player.dead, "a 0.4.0 save opens on solid ground")
+		for q: Dictionary in G.s.q.values(): ok(not Quests.cur(q).is_empty() and (not Quests.cur(q).has("place") or Quests.at(Quests.cur(q)) != Vector3.INF), "quest goes on: " + q.n)
 func t_stilt() -> void: # in and out of a house on legs, and up its ramp on foot
 	await start("Human", "Soldier", 25)
 	god_on()
@@ -2158,3 +2171,35 @@ func t_luck() -> void:  # the first Surprise me gives the armour of a guard, onc
 	G.player.yaw += PI
 	await wait(1.0)
 	await shot("luck3")
+func t_lands() -> void:  # one land: its city, a town, a castle and the people of each, seen from the street
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.s.time = 11.0
+	G.ui.hud.visible = false
+	var rg := int(OS.get_environment("REG"))
+	var L: Array = [Quests.city(rg), find("town", rg), find("castle", rg)]
+	for i in 3:
+		var p: Dictionary = L[i]
+		if p.is_empty() or p.region != rg:
+			print("INFO none of kind ", i, " in ", rg)
+			continue
+		if p.sub == "under":
+			print("INFO city below ground ", p.name)
+			continue
+		var b := Burg.frame(p, G.world.height(p.pos.x, p.pos.z))
+		G.world.weather = "clear"
+		await _look_at(b * Vector3.ZERO, b * Vector3(p.rad * 0.2, p.rad * 0.7, p.rad * 1.1), "r%d_%d_air" % [rg, i], 1.0)
+		var q := Burg.half(p)
+		var V: Array = [Vector3(q * 0.7, 2.0, q * 0.9), Vector3(-q * 0.3, 3.5, -q)] if i < 2 else [Vector3(6, 2.5, p.rad + 14), Vector3(0, 5, 0)]
+		G.player.global_position = b * V[0]
+		cam_at(b * V[0], b * V[1])
+		await wait(0.9)
+		await shot("r%d_%d" % [rg, i])
+		var nd := mobs("needy", p.id)
+		print("INFO ", p.name, " needy ", nd.size(), " driver ", mobs("driver", p.id).size(), " ostler ", mobs("ostler", p.id).size(), " homes ", G.world.sites[p.id].homes.size(), " fps ", Engine.get_frames_per_second())
+		if not nd.is_empty():
+			var m: Mob = nd[(rg + i) % nd.size()]
+			var f := -m.global_basis.z
+			cam_at(m.home + f * 6 + Vector3(0, 2.0, 0), m.home + Vector3(0, 1.0, 0))
+			await wait(0.5)
+			await shot("r%d_%d_n" % [rg, i])

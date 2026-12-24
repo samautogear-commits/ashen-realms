@@ -308,6 +308,7 @@ static func prop(g: Geo, k: String, rg: int) -> void:  # +z is behind the person
 			g.tube([[Vector3(0, 0.45, 0), 0.25, 0.25], [Vector3(0, 0.65, 0), 0.5, 0.5], [Vector3(0, 0.95, 0), 0.55, 0.55], [Vector3(0, 1.1, 0), 0.46, 0.46]], 10)
 			g.set_mat(12, Color(0.75, 0.25, 1.0) if k == "purple" else Color(0.75, 0.68, 0.5), 0.7 if k == "purple" else 0.05)
 			g.cyl(Vector3(0, 1.0, 0), 0.47, 0.47, 0.06, 10)
+			g.set_mat(26)
 			for i in 3: g.box(Vector3(cos(i * 2.1) * 0.55, 0.9, sin(i * 2.1) * 0.55), Vector3(0.05, 1.9, 0.05), Basis(Vector3(sin(i * 2.1), 0, -cos(i * 2.1)), -0.3))
 			if k == "purple":
 				at.call(-1.5, 0.6, 0.3)
