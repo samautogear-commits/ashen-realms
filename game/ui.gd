@@ -543,6 +543,7 @@ func settings(back: Callable) -> void:
 	sl.call("Effects", "sfx", 0, 1)
 	sl.call("Ambience", "amb", 0, 1)
 	sl.call("Voices", "voice", 0, 1)
+	opt.call("Read my answers aloud", "mine", ["Off", "On"])
 	v.add_child(btn("Back", func() -> void:
 		G.game.apply_cfg()
 		back.call()))
@@ -560,181 +561,17 @@ func help(back: Callable) -> void:
 	v.add_child(btn("Back", back))
 
 # ---------- character creation ----------
-const SKINS := [Color(0.9, 0.72, 0.6), Color(0.82, 0.62, 0.48), Color(0.72, 0.52, 0.38), Color(0.62, 0.44, 0.32), Color(0.42, 0.29, 0.21), Color(0.3, 0.2, 0.15)]
-const HAIRS := [Color(0.12, 0.09, 0.07), Color(0.32, 0.2, 0.11), Color(0.6, 0.42, 0.2), Color(0.8, 0.68, 0.4), Color(0.5, 0.2, 0.08), Color(0.55, 0.53, 0.5), Color(0.9, 0.9, 0.92), Color(0.2, 0.25, 0.4)]
-const EYES := [Color(0.3, 0.45, 0.6), Color(0.35, 0.25, 0.15), Color(0.3, 0.5, 0.3), Color(0.6, 0.45, 0.15), Color(0.6, 0.2, 0.2)]
 var cc := {}
 var cc_rig: Rig = null
 var cc_vp: SubViewport = null
-var cc_spin := 0.0
+var cc_dirty := false
 func create() -> void:
-	tab = ""
-	if cc.is_empty(): cc = {"name": "", "race": "Human", "bg": "Wanderer", "fem": false, "skin": 0, "hair": 1, "style": 2, "beard": 1, "eyes": 0, "bulk": 1.0, "s": 1.0, "nose": 1.0, "jaw": 1.0, "scar": 0, "tattoo": 0}
-	var v := window(Vector2(1240, 780), "Who were you, before the fire?", false, "leather", false)
-	var h := hbox(18)
-	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(h)
-	var a := vbox(5)
-	a.custom_minimum_size.x = 330
-	h.add_child(a)
-	var info := label("", 17, DIM, false, false, true)
-	info.custom_minimum_size = Vector2(320, 78)
-	var binfo := label("", 17, DIM, false, false, true)
-	binfo.custom_minimum_size = Vector2(320, 50)
-	var rg := GridContainer.new()
-	rg.columns = 2
-	a.add_child(label("People", 22, GOLD, true))
-	a.add_child(rg)
-	a.add_child(info)
-	var bgb := GridContainer.new()
-	bgb.columns = 2
-	a.add_child(label("Past", 22, GOLD, true))
-	a.add_child(bgb)
-	a.add_child(binfo)
-	var ref := func() -> void:
-		info.text = Player.RACES[cc.race][0]
-		binfo.text = Player.BG[cc.bg][0]
-		for b: Button in rg.get_children(): b.set_pressed_no_signal(b.text == cc.race)
-		for b: Button in bgb.get_children(): b.set_pressed_no_signal(b.text == cc.bg)
-		_cc_show()
-	for r: String in Player.RACES:
-		var b := btn(r, func() -> void:
-			cc.race = r
-			ref.call())
-		b.toggle_mode = true
-		b.custom_minimum_size.x = 158
-		rg.add_child(b)
-	for r: String in Player.BG:
-		var b := btn(r, func() -> void:
-			cc.bg = r
-			ref.call())
-		b.toggle_mode = true
-		b.custom_minimum_size.x = 158
-		bgb.add_child(b)
-	var sv := SubViewportContainer.new()
-	sv.stretch = true
-	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sv.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	h.add_child(sv)
-	cc_vp = SubViewport.new()
-	cc_vp.own_world_3d = true
-	cc_vp.msaa_3d = Viewport.MSAA_4X
-	sv.add_child(cc_vp)
-	var cam := Camera3D.new()
-	cam.position = Vector3(0, 1.05, -3.5)
-	cam.rotation.y = PI
-	cam.fov = 36
-	var en := Environment.new()
-	en.background_mode = Environment.BG_COLOR
-	en.background_color = Color(0.09, 0.07, 0.06)
-	en.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	en.ambient_light_color = Color(0.75, 0.7, 0.65)
-	en.ambient_light_energy = 0.55
-	cam.environment = en
-	cc_vp.add_child(cam)
-	for q: Array in [[Vector3(-35, 150, 0), Color(1, 0.85, 0.65), 1.3], [Vector3(-15, -40, 0), Color(0.5, 0.6, 1.0), 0.7]]:
-		var l := DirectionalLight3D.new()
-		l.rotation_degrees = q[0]
-		l.light_color = q[1]
-		l.light_energy = q[2]
-		cc_vp.add_child(l)
-	var c := vbox(6)
-	c.custom_minimum_size.x = 340
-	h.add_child(c)
-	c.add_child(label("Appearance", 22, GOLD, true))
-	var cyc := func(t: String, key: String, n: int) -> void:
-		var b := btn("%s  %d" % [t, int(cc[key]) + 1], func() -> void: pass)
-		b.pressed.connect(func() -> void:
-			cc[key] = (int(cc[key]) + 1) % n
-			b.text = "%s  %d" % [t, int(cc[key]) + 1]
-			_cc_show())
-		c.add_child(b)
-	var fb := btn("Body: " + ("feminine" if cc.fem else "masculine"), func() -> void: pass)
-	fb.pressed.connect(func() -> void:
-		cc.fem = not cc.fem
-		fb.text = "Body: " + ("feminine" if cc.fem else "masculine")
-		_cc_show())
-	c.add_child(fb)
-	cyc.call("Skin", "skin", SKINS.size())
-	cyc.call("Hair", "style", 6)
-	cyc.call("Hair colour", "hair", HAIRS.size())
-	cyc.call("Beard", "beard", 4)
-	cyc.call("Eyes", "eyes", EYES.size())
-	cyc.call("Scar", "scar", 2)
-	cyc.call("Tattoo", "tattoo", 2)
-	for q: Array in [["Build", "bulk", 0.82, 1.25], ["Height", "s", 0.9, 1.1], ["Nose", "nose", 0.6, 1.6], ["Jaw", "jaw", 0.8, 1.3]]:
-		var row := hbox()
-		var l := label(q[0], 18)
-		l.custom_minimum_size.x = 80
-		row.add_child(l)
-		var s := HSlider.new()
-		s.min_value = q[2]
-		s.max_value = q[3]
-		s.step = 0.01
-		s.value = cc[q[1]]
-		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		s.custom_minimum_size.y = 24
-		s.value_changed.connect(func(x: float) -> void:
-			cc[q[1]] = x
-			_cc_show())
-		row.add_child(s)
-		c.add_child(row)
-	c.add_child(label("Name", 22, GOLD, true))
-	var le := LineEdit.new()
-	le.text = cc.name
-	le.placeholder_text = "Traveller"
-	le.max_length = 22
-	le.text_changed.connect(func(t: String) -> void: cc.name = t)
-	c.add_child(le)
-	if online_new and err != "": c.add_child(label(err, 16, Color(1, 0.5, 0.4), false, false, true))
-	var row2 := hbox()
-	v.add_child(row2)
-	for q: Array in [["Back", chars_menu if online_new else main_menu], ["Surprise me", func() -> void:
-		var keep: String = cc.name
-		cc = {"name": keep, "race": G.pick(Player.RACES.keys()), "bg": G.pick(Player.BG.keys()), "fem": G.rng.randf() < 0.5, "skin": G.rng.randi() % 6, "hair": G.rng.randi() % 8, "style": G.rng.randi() % 6, "beard": G.rng.randi() % 4, "eyes": G.rng.randi() % 5, "bulk": G.rng.randf_range(0.85, 1.2), "s": G.rng.randf_range(0.92, 1.08), "nose": G.rng.randf_range(0.7, 1.5), "jaw": G.rng.randf_range(0.85, 1.2), "scar": G.rng.randi() % 2, "tattoo": G.rng.randi() % 2}
-		create()], ["Begin", begin]]:
-		var b := btn(q[0], q[1])
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row2.add_child(b)
-	ref.call()
-
+	Create.open(self)
 func cc_look() -> Dictionary:
-	var l := {"skin": SKINS[cc.skin], "hair": HAIRS[cc.hair], "style": cc.style, "fem": cc.fem, "bulk": cc.bulk, "s": cc.s, "eyes": EYES[cc.eyes], "nose": cc.nose, "jaw": cc.jaw}
-	if cc.beard > 0 and not cc.fem: l.beard = cc.beard
-	if cc.scar: l.scar = 1
-	if cc.tattoo: l.tattoo = 1
-	var r: Dictionary = Player.RACES[cc.race][2]
-	for k: String in r:
-		if k in ["s", "bulk", "jaw"]: l[k] = l[k] * r[k]
-		elif k == "skin": l.skin = Color(r.skin).lerp(l.skin, 0.12) * (0.88 + cc.skin * 0.05)
-		else: l[k] = r[k]
-	return l
-
-func _cc_show() -> void:
-	if not is_instance_valid(cc_vp): return
-	if is_instance_valid(cc_rig): cc_rig.queue_free()
-	cc_rig = Rig.new()
-	cc_vp.add_child(cc_rig)
-	var e := {}
-	var m: String = "Leather" if cc.bg in ["Soldier", "Berserker", "Hunter", "Thief"] else "Cloth"
-	for s: String in ["chest", "legs", "feet"]: e[s] = Items.armor(s, m)
-	for k: String in Player.BG[cc.bg][1]:
-		if Items.WT.has(k) and not e.has("weapon"): e.weapon = Items.weapon(k, "Iron")
-		elif k == "shield": e.shield = Items.armor("shield", "Iron")
-	cc_rig.build(cc_look(), e)
-	cc_rig.combat = false
-	cc_rig.set_process(true)
-	cc_rig.rotation.y = 0.25
-	var r := cc_rig
-	var go := func() -> void:
-		while is_instance_valid(r) and r.is_inside_tree():
-			r.tick(get_process_delta_time())
-			r.rotation.y += get_process_delta_time() * 0.35
-			await get_tree().process_frame
-	go.call()
+	return Create.look(cc)
 
 func begin() -> void:
-	var o := {"name": cc.name.strip_edges() if cc.name.strip_edges() != "" else "Traveller", "race": cc.race, "bg": cc.bg, "look": cc_look()}
+	var o := {"name": cc.name.strip_edges() if cc.name.strip_edges() != "" else "Traveller", "race": cc.race, "bg": cc.bg, "look": cc_look(), "voice": cc.voice, "wear": Create.wear(cc)}
 	if online_new:
 		again = create
 		G.game.make_hero(o)
@@ -1281,7 +1118,7 @@ func _unface() -> void:
 		G.player.cam.make_current()
 		G.player.rig.visible = true
 
-func say_win(m: Mob, text: String, opts: Array, name_ := "") -> void:
+func say_win(m: Mob, text: String, opts: Array, name_ := "", vo := []) -> void:
 	talking = m
 	_face(m)
 	tab = ""
@@ -1289,13 +1126,21 @@ func say_win(m: Mob, text: String, opts: Array, name_ := "") -> void:
 	var v := window(Vector2(900, 330), "", false, "leather", true, Vector2((sc.x - 900) * 0.5, sc.y - 350))
 	v.add_child(label(name_ if name_ != "" else m.nm if m else "The choice is yours", 24, GOLD, true))
 	v.add_child(label(text, 21, CREAM, false, false, true))
-	G.voice.say(m, text)
+	if m and m.rig: m.rig.refine()
+	G.voice.say(m, text, false, vo)
 	var l := vbox(3)
 	v.add_child(scroll(l))
 	var i := 0
 	for o: Array in opts:
 		i += 1
-		var b := btn("%d.  %s" % [i, o[0]], o[1], o.size() < 3 or o[2], CREAM, true)
+		var tx: String = o[0]
+		var b := btn("%d.  %s" % [i, tx], func() -> void:
+			if opts.size() > 1 and G.cfg.get("mine", true): G.voice.hero(tx)
+			o[1].call(), o.size() < 3 or o[2], CREAM, true)
+		if opts.size() > 1 and G.cfg.get("mine", true):  # answers can be heard before they are chosen
+			if opts.size() < 5: G.voice.ready_hero(tx)
+			b.mouse_entered.connect(func() -> void:
+				if not G.voice.busy() and not b.disabled: G.voice.hero(tx))
 		if i < 10:
 			var s := Shortcut.new()
 			var e := InputEventKey.new()
@@ -1311,6 +1156,37 @@ func pages(m: Mob, say: Array, end: Callable, name_ := "", i := 0) -> void:
 		else: end.call()]], name_)
 	if i < say.size() - 1: G.voice.fetch(m, say[i + 1])
 
+func convo(m: Mob, L: Array, end: Callable, name_ := "") -> void:  # plays a scene of the campaign, see camp.gd
+	var i := 0
+	while i < L.size() and not Camp.cond(L[i])[0]: i += 1
+	if i >= L.size():
+		end.call()
+		return
+	var sp := Camp.speaker(Camp.cond(L[i])[1])
+	var j := i + 1
+	var o: Array = []
+	while j < L.size():  # the answers to this line, if it has any
+		var c := Camp.cond(L[j])
+		if not c[1].begins_with(">"):
+			if c[0]: break
+			j += 1
+			continue
+		if c[0]: o.append(c[1].substr(1).strip_edges())
+		j += 1
+	var rest := L.slice(j)
+	var opts: Array = []
+	for x: String in o:
+		var c := Camp.cond(x)
+		if not c[0]: continue
+		var a: PackedStringArray = c[1].split("|", true, 2)
+		var say: Array = Array(a[2].split("~")).map(func(t: String) -> String: return t.strip_edges()) if a.size() > 2 else []
+		opts.append([a[0].strip_edges(), func() -> void:
+			Camp.mark(a[1] if a.size() > 1 else "")
+			convo(m, say + rest, end, name_)])
+	if opts.is_empty(): opts = [["Continue" if rest.any(func(l: String) -> bool: return Camp.cond(l)[0]) else "I understand", func() -> void: convo(m, rest, end, name_)]]
+	say_win(m, sp[1], opts, sp[0] if sp[0] != "" else name_, Voice.by_name(sp[0]) if sp[0] != "" else [])
+	if m == null: closable = false
+
 func talk(m: Mob) -> void:
 	var n: Dictionary = m.npc
 	if n.role == "ally":
@@ -1324,6 +1200,11 @@ func talk(m: Mob) -> void:
 	var q := Quests.talk_stage(n)
 	if not q.is_empty():
 		var s := Quests.cur(q)
+		if s.get("opts", []).is_empty():
+			convo(m, s.say, func() -> void:
+				close()
+				Quests.advance(q))
+			return
 		var many: bool = not s.get("opts", []).is_empty() and s.say.size() > 1
 		pages(m, s.say.slice(0, -1) if many else s.say, func() -> void:
 			if s.get("opts", []).is_empty():
@@ -1345,6 +1226,7 @@ func talk(m: Mob) -> void:
 	match n.role:
 		"guard": hi = "Keep your blade sheathed inside the walls."
 		"ruler": hi = "Speak. The realm does not wait."
+		"lord": hi = ["Welcome to my hall. Wipe your boots.", "A guest! Sit, if you can find a chair that holds.", "My family has kept this keep for nine generations. The roof leaks in all of them.", "You may look at everything and touch most of it."][hs % 4]
 		"survivor": hi = "The road runs west. Do not sleep near it."
 		"adventurer": hi = "%s. %s, for hire. %s" % [m.nm, n.ad.cls.capitalize(), {"loyal": "I do not leave people behind.", "greedy": "I do not work for thanks.", "grim": "I have buried better company than this.", "merry": "Buy the first round and I am half hired already."}[n.ad.mood]]
 		"priest": hi = "The light finds everyone eventually."
@@ -1507,6 +1389,11 @@ func story_text(name_: String, say: Array) -> void:
 func story(q: Dictionary) -> void: # a decision made alone
 	if not G.game.playing or not G.s.q.has(q.id): return
 	var s := Quests.cur(q)
+	if not s.has("opts"):
+		convo(null, s.say, func() -> void:
+			close()
+			Quests.advance(q), "An echo")
+		return
 	var o: Array = []
 	for x: Array in s.opts:
 		o.append([x[0], func() -> void:
@@ -1520,10 +1407,15 @@ func story(q: Dictionary) -> void: # a decision made alone
 	closable = false
 
 func credits(e: String) -> void:
-	var v := window(Vector2(820, 520), {"end_keeper": "The Keeper", "end_free": "The Open Sky", "end_emperor": "The Ashen Emperor"}[e], true, "paper")
+	var v := window(Vector2(820, 520), Camp.NARR[e], true, "paper")
 	var t := "The Awakening of the Ashen Crown is over.\n\n"
 	t += "Goldenreach stands under one crown with Aldermere.\n" if G.s.flags.has("crown") else "Goldenreach stands beside Aldermere, an equal.\n"
-	t += "The grey fever has a cure, and a history.\n" if G.s.flags.has("notes") else "Azareth's work died with him.\n"
+	var f: Dictionary = G.s.flags
+	t += "The grey fever has a cure, and a history.\n" if f.has("notes") else "Azareth's work died with him.\n"
+	t += "The giants sing on the northern road.\n" if f.has("a_giants") else ""
+	t += "The little ones of Eldergrove hum in the trees.\n" if f.has("brood_spared") else ""
+	t += "Orrin Vale lies in a quiet grave.\n" if f.has("vale_dead") else "Orrin Vale is alive, and still doing sums.\n" if f.has("seven_known") else ""
+	t += "Corin Ashby is alive, and has your purse.\n" if f.has("corin_saved") else ""
 	t += "\nYou felled %d foes, found %d places and took %d echoes.\n\nThe realm is still there. So are you." % [G.s.kills, G.s.disc.size(), G.s.echo]
 	var l := label(t, 22, INK, false, true, true)
 	l.size_flags_vertical = Control.SIZE_EXPAND_FILL

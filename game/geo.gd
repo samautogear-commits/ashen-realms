@@ -17,6 +17,7 @@ var skinned := false
 var xf := Transform3D.IDENTITY
 var solid := true
 var faces := PackedVector3Array()
+var src := {}  # the sculpture a person is cut from
 func set_mat(l: int, t := Color.WHITE, g := 0.0, tile := 2.0) -> Geo:
 	layer = l
 	tint = t

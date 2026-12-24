@@ -81,10 +81,12 @@ func rebuild() -> void:
 				e[sl] = it
 		if G.s.get("cape", false):
 			e.cape = Color(0.35, 0.12, 0.12)
+		elif G.s.has("wear") and G.s.wear.get("cape") != null: e.cape = G.s.wear.cape
 	cur_look = l
 	if G.on:
 		G.net.look.call_deferred()
 	rig = Rig.new()
+	rig.fine = true
 	add_child(rig)
 	rig.build(l, e)
 	arms = Rig.new()

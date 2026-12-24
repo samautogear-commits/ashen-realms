@@ -1,5 +1,5 @@
 extends Node3D
-const VERSION := "0.3.0"
+const VERSION := "0.4.0"
 var playing := false
 var god := false
 var in_city := false
@@ -23,7 +23,7 @@ const AXIS := {"left": [JOY_AXIS_LEFT_X, -1], "right": [JOY_AXIS_LEFT_X, 1], "fw
 func _ready() -> void:
 	G.game = self
 	G.rng.randomize()
-	G.cfg = {"quality": 2, "pixel": 1, "vol": 0.8, "music": 0.6, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0}
+	G.cfg = {"quality": 2, "pixel": 1, "vol": 0.8, "music": 0.6, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0, "mine": true}
 	var f := FileAccess.open("user://settings.dat", FileAccess.READ)
 	if f:
 		G.cfg.merge(f.get_var(), true)
@@ -120,7 +120,9 @@ func make_hero(o: Dictionary) -> void:
 	G.s = s
 	var b: Array = Player.BG[s.bg]
 	for sl: String in ["chest", "legs", "feet"]:
-		give(Items.armor(sl, "Leather" if s.bg in ["Soldier", "Berserker", "Hunter", "Thief"] else "Cloth"), true)
+		var a := Items.armor(sl, "Leather" if s.bg in ["Soldier", "Berserker", "Hunter", "Thief"] else "Cloth")
+		if s.has("wear"): a.tint = s.wear[sl]
+		give(a, true)
 	for k: String in b[1]:
 		if Items.WT.has(k):
 			give(Items.weapon(k, "Iron"), true)
@@ -146,7 +148,7 @@ func make_hero(o: Dictionary) -> void:
 func opening() -> void:
 	var s := G.s
 	Quests.start(Quests.main(0))
-	G.ui.story_text("HARROW'S REST", ["You wake to heat on your face and the sound of wings going away.", "The inn is gone. Most of the village is gone. There are voices between the burning houses, and they are laughing."])
+	G.ui.story_text("HARROW'S REST", ["You wake to heat on your face and the sound of wings going away.", "The inn is gone. Most of the village is gone. It is very quiet. Down by the well, somebody is still standing."])
 	var dr := Mob.make("dragon", 20, s.pos + Vector3(30, 34, -60), {})
 	dr.set_script_fly()
 	add_child(dr)
@@ -251,6 +253,14 @@ static func peek(slot: String) -> Dictionary:
 		if v is Dictionary and v.has("lv"):
 			return v
 	return {}
+func older(s: Dictionary) -> void:  # a character from before the towns grew and the story was written anew
+	if String(s.v).naturalnocasecmp_to("0.4.0") >= 0: return
+	s.v = VERSION
+	if s.q.has("main0"): s.q.main0 = Quests.main(0)  # its raiders are gone
+	for p: Dictionary in G.world.places:  # a house may stand there now
+		if p.type in ["city", "town", "castle"] and p.sub != "under" and s.pos is Vector3 and Vector2(s.pos.x - p.pos.x, s.pos.z - p.pos.z).length() < p.rad + 8:
+			s.pos = gate(p)
+			s.pos.y = G.world.height(s.pos.x, s.pos.z) + 0.4
 func load_game(slot: String) -> void:
 	var v := peek(slot)
 	if v.is_empty():
@@ -259,6 +269,7 @@ func load_game(slot: String) -> void:
 	var s := fresh()
 	s.merge(v, true)
 	G.s = s
+	older(s)
 	get_tree().paused = false
 	await _enter_world()
 func to_menu() -> void:
@@ -435,7 +446,7 @@ func populate(st: Site) -> void:
 		return
 	var p := st.place
 	var night := G.is_night()
-	if st.spawns.size() > 0 and int(G.s.cleared.get(str(p.id), -99)) + 5 <= G.day():
+	if st.spawns.size() > 0 and not calm(p.pos) and int(G.s.cleared.get(str(p.id), -99)) + 5 <= G.day():
 		for sp: Array in st.spawns:
 			var g: String = sp[0]
 			var id := g if g.begins_with("boss:") else String(G.pick(Mobs.GR[g]))
@@ -446,12 +457,14 @@ func populate(st: Site) -> void:
 	if p.type == "shrine" and not G.s.flags.has("champ%d" % p.id) and G.s.done.has("main0"):
 		_champion(st)
 	if p.type == "ruin":
-		if not G.s.done.has("main0") and not G.on:
-			for i in 5:
-				_put(st, "bandit" if i < 4 else "banarch", 1, st.ground(p.pos + Vector3(-10 + i * 5, 0, -11 - (i % 2) * 6)))
+
 		var n := person("survivor", 777, p, st.ground(p.pos + Vector3(2.2, 0, 1.6)), {"fix": true, "name": "Maera Thornfield"})
 		add_child(n)
 		st.actors.append(n)
+	for q: Dictionary in G.s.q.values():
+		var s := Quests.cur(q)
+		if s.get("t", "") == "talk" and Camp.NAMED.has(s.who) and int(s.place) == p.id: cast.call_deferred(s)
+		if s.get("t", "") == "boss" and s.get("b", "") == "nythrax" and int(s.place) == p.id: helpers.call_deferred(s)
 	var pts: Array = []
 	for h: Dictionary in st.homes:
 		pts.append(h.out)
@@ -479,6 +492,46 @@ func populate(st: Site) -> void:
 			n.gone = true
 			n.visible = false
 			n.collision_layer = 0
+func cast(s: Dictionary) -> void:  # the people of the story stand where the story needs them
+	var st: Site = G.world.sites.get(int(s.place))
+	if st == null or not st.live: return
+	for a in G.actors:
+		if a is Mob and not a.gone and a.npc.get("role", "") == s.who and a.npc.get("place", -1) == s.place: return
+	var k: int = Camp.NAMED.keys().find(s.who)
+	var n := person(s.who, 9100 + k, st.place, st.ground(st.place.pos + [Vector3(2.6, 0, -2.2), Vector3(-2.4, 0, 3.0), Vector3(-3.2, 0, -2.4)][k]), {"fix": true, "name": Camp.NAMED[s.who]})
+	n.set_meta("story", true)
+	add_child(n)
+	st.actors.append(n)
+func helpers(s: Dictionary) -> void:  # everybody who was won over comes to the last mountain
+	var p: Dictionary = G.world.places[int(s.place)]
+	for a in G.actors:
+		if a.has_meta("helper"): return
+	var L: Array = []
+	var f: Dictionary = G.s.flags
+	for i in 2 + (2 if f.has("a_queen") else 0) + (2 if f.has("a_gold") else 0) + (1 if f.has("a_wall") else 0): L.append("guard")
+	if f.has("a_tamsin"): L.append("tamsin")
+	if f.has("a_corin"): L.append("corin")
+	for i in L.size():
+		var a := PI * (0.2 + 0.6 * i / maxf(1, L.size() - 1))
+		var at: Vector3 = p.pos + Vector3(cos(a), 0, sin(a)) * 27
+		at.y = G.world.height(at.x, at.z)
+		var n := person(L[i], 9100 + Camp.NAMED.keys().find(L[i]) if L[i] != "guard" else 9200 + i, p, at, {"name": Camp.NAMED.get(L[i], ["Soldier of the Legion", "Free Company soldier", "Soldier of the Wall"][i % 3]), "post": at})
+		n.set_meta("helper", true)
+		n.mhp *= 6
+		n.hp = n.mhp
+		add_child(n)
+		wilds.append(n)
+	if f.has("a_giants") or f.has("col_wake"):
+		var at: Vector3 = p.pos + Vector3(0, 0, 32)
+		at.y = G.world.height(at.x, at.z)
+		var d := Mobs.def("giant")
+		d.team = "civil"
+		d.n = "Giant of the Ridge" if f.has("a_giants") else "Iron Watcher"
+		var n := Mob.make("giant", p.lv, at, {"def": d})
+		n.set_meta("helper", true)
+		add_child(n)
+		wilds.append(n)
+	if L.size() > 2: G.ui.banner("You are not alone", "They came")
 func _leader(g: String, id: String) -> Dictionary:  # whoever leads a place counts as its leader, also where that is only the biggest beast
 	var d := Mobs.def(id)
 	if not g.ends_with("_chief") or d.has("chief"):
@@ -520,11 +573,27 @@ func person(role: String, sd: int, p: Dictionary, at: Vector3, o := {}) -> Mob:
 		lk.merge({"layer": 35, "skin": Color(0.4, 0.58, 0.38), "snout": 0.09, "ears": -1, "tail": true, "style": 0, "beard": 0}, true)
 	elif rg == 9 and r.randf() < 0.4:
 		lk.merge({"skin": Color(0.42, 0.52, 0.36), "tusks": 0.04, "bulk": 1.2}, true)
+	if role == "survivor": lk = {"fem": true, "skin": Color(0.84, 0.66, 0.54), "hair": Color(0.5, 0.47, 0.44), "style": 17, "eyes": Color(0.35, 0.45, 0.5), "age": 0.6, "freckle": 0.4}
 	if role in ["ruler", "survivor"]:  # these are known by name
 		lk.fem = role == "survivor" or Voice.RFEM[rg]
 		if lk.fem:
 			lk.beard = 0
+	if role in ["priest", "smith", "apothecary"] and p.type == "city": lk.fem = Voice.fem_of(role, rg)
+	if lk.fem: lk.beard = 0
 	match role:
+		"tamsin":
+			lk = {"fem": true, "skin": Color(0.82, 0.62, 0.48), "hair": Color(0.42, 0.28, 0.16), "style": 9, "eyes": Color(0.45, 0.45, 0.25), "freckle": 1.0, "smile": 0.5, "nose": 0.95, "muscle": 0.4}
+			cl.call("Leather", Color(0.6, 0.2, 0.16))
+			e.weapon = Items.weapon("sword", "Steel")
+			e.cape = Color(0.5, 0.1, 0.12)
+		"corin":
+			lk = {"fem": false, "skin": Color(0.62, 0.44, 0.32), "hair": Color(0.08, 0.07, 0.07), "style": 7, "beard": 4, "eyes": Color(0.6, 0.45, 0.15), "smile": 0.9, "bulk": 0.92, "scar": 2, "jewel": 2}
+			cl.call("Leather", Color(0.22, 0.24, 0.3))
+			e.weapon = Items.weapon("dagger", "Steel")
+		"vale":
+			lk = {"fem": false, "skin": Color(0.86, 0.7, 0.6), "hair": Color(0.62, 0.61, 0.6), "style": 8, "beard": 2, "eyes": Color(0.45, 0.5, 0.55), "age": 0.75, "bulk": 0.88, "s": 1.05, "cheekf": -0.6, "robe": true}
+			cl.call("Cloth", Color(0.16, 0.15, 0.2))
+			e.cape = Color(0.1, 0.1, 0.14)
 		"guard":
 			cl.call("Steel" if p.type == "city" else "Iron", tc)
 			e.head = {"m": "Steel"}
@@ -538,6 +607,11 @@ func person(role: String, sd: int, p: Dictionary, at: Vector3, o := {}) -> Mob:
 			e.cape = Sites.CREST[rg].darkened(0.4)
 			lk.crown = true
 			lk.robe = true
+		"lord":
+			cl.call("Cloth", Sites.CREST[rg].lerp(Color.from_hsv(r.randf(), 0.6, 0.55), 0.5))
+			e.cape = Color.from_hsv(r.randf(), 0.5, 0.35)
+			lk.jewel = 15
+			lk.robe = r.randf() < 0.6
 		"priest":
 			cl.call("Cloth", Color(0.85, 0.82, 0.72))
 			lk.robe = true
@@ -578,6 +652,9 @@ func refill(pl: Dictionary, s: Dictionary) -> void:  # online: a quest needs som
 				_put(st, id, pl.lv if b else scaled(pl.lv), sp[1], _leader(g, id))
 	while st.actors.size() > was:
 		wilds.append(st.actors.pop_back())
+func calm(q: Vector3) -> bool:  # nothing hunts near the place where everybody starts; while you find your feet, not for a good way round it
+	var d := q.distance_to(Quests.ruin().pos)
+	return d < 330 or (d < 700 and not G.s.done.has("main0"))
 func _wild() -> void:
 	wilds = wilds.filter(func(m: Variant) -> bool: return is_instance_valid(m) and not m.is_queued_for_deletion())
 	var c := G.player.global_position
@@ -601,7 +678,8 @@ func _wild() -> void:
 			return
 	var rg := G.world.region_at(q)
 	var id: String = G.pick(Mobs.WILD.get(rg, ["deer"]))
-	if G.is_night() and G.rng.randf() < 0.3:
+	if calm(q): id = G.pick(["deer", "deer", "fox"]) if Mobs.M.has("fox") else "deer"
+	elif G.is_night() and G.rng.randf() < 0.3:
 		id = G.pick(["werewolf", "ghost", "vampire", "skeleton"]) if G.s.lv > 8 else G.pick(["skeleton", "ghost", "wolf"])
 	var base: int = World_LV[rg]
 	var k := 1
@@ -614,6 +692,7 @@ func _wild() -> void:
 const World_LV := [20, 6, 11, 1, 25, 8, 16, 18, 4, 14]
 func _event() -> void:  # things that happen whether or not you were looking for them
 	var c := G.player.global_position
+	if calm(c): return
 	var x := G.rng.randf()
 	var rg := G.world.region
 	var near_town: Dictionary = {}

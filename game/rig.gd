@@ -43,6 +43,11 @@ var talk := false
 var mouth := 0.0
 var work := false
 var wtype := ""
+var bony := false
+var fine := false  # the detailed head, for faces seen close up
+var blink_t := 2.0
+var gaze := 0.0
+var job := -1
 func bone(n: String, p: String, at: Vector3) -> int:
 	var i := sk.add_bone(n)
 	var pi := -1 if p == "" else int(B[p])
@@ -71,14 +76,28 @@ func build(l: Dictionary, e := {}, arms_only := false) -> void:
 	mi.material_override = G.world.m_in if arms else G.world.m_out
 	S = l.get("s", 1.0)
 	sk.scale = Vector3.ONE * S
-	aw = 1.0 if l.get("bony", false) else clampf(1.0 + (l.get("bulk", 1.0) - 1.0) * 0.8, 0.92, 1.8)
+	bony = l.get("bony", false)
+	aw = 1.0
 	match plan:
 		"man":
 			for b: Array in [["hips", "", Vector3(0, 0.95, 0)], ["spine", "hips", Vector3(0, 1.06, 0)], ["chest", "spine", Vector3(0, 1.26, 0)], ["head", "chest", Vector3(0, 1.53, 0)], ["lua", "chest", Vector3(-0.21, 1.44, 0)], ["lfa", "lua", Vector3(-0.235, 1.17, 0)], ["lh", "lfa", Vector3(-0.245, 0.92, 0)], ["rua", "chest", Vector3(0.21, 1.44, 0)], ["rfa", "rua", Vector3(0.235, 1.17, 0)], ["rh", "rfa", Vector3(0.245, 0.92, 0)], ["lt", "hips", Vector3(-0.105, 0.93, 0)], ["ls", "lt", Vector3(-0.11, 0.5, 0)], ["lf", "ls", Vector3(-0.11, 0.08, 0)], ["rt", "hips", Vector3(0.105, 0.93, 0)], ["rs", "rt", Vector3(0.11, 0.5, 0)], ["rf", "rs", Vector3(0.11, 0.08, 0)], ["t1", "hips", Vector3(0, 0.95, 0.12)], ["t2", "t1", Vector3(0, 0.75, 0.35)], ["jaw", "head", Vector3(0, 1.58, -0.02)]]:
-				if b[0] == "jaw":  # the opening between the lips
-					var hz: float = l.get("head", 1.0)
-					b[2] = Vector3(0, 1.53 + 0.0625 * hz, -0.0968 * hz)
-				bone(b[0], b[1], b[2] * (Vector3(aw, 1, 1) if String(b[0]).substr(1) in ["ua", "fa", "h"] else Vector3.ONE))
+				var at: Vector3 = b[2]
+				if not bony:
+					var q := String(b[0]).substr(1)
+					var side := -1.0 if String(b[0])[0] == "l" else 1.0
+					if b[0] == "jaw": at = Human._H(Vector3(0, 1.625, 0.0), l.get("head", 1.0))  # it hinges below the ears
+					elif q in ["ua", "fa", "h"]: at.x = side * ({"ua": 0.176, "fa": 0.204, "h": 0.2215}[q] + Human.wide(l) * 0.1)
+					elif q in ["t", "s", "f"]: at.x = side * {"t": 0.088, "s": 0.1, "f": 0.106}[q]
+				bone(b[0], b[1], at)
+			if not bony:
+				var hz: float = l.get("head", 1.0)
+				var ex: float = 0.0315 + l.get("eyesp", 0.0) * 0.0054
+				bone("lids", "head", Human._H(Vector3(0, Human.EYES_Y, Human.EYES_Z), hz))
+				bone("el", "head", Human._H(Vector3(-ex, Human.EYES_Y, Human.EYES_Z), hz))
+				bone("er", "head", Human._H(Vector3(ex, Human.EYES_Y, Human.EYES_Z), hz))
+				rhand.position = Vector3(-0.0135, -0.093, 0)
+				lhand.position = Vector3(0.0135, -0.093, 0)
+				blink_t = randf_range(0.5, 5.0)
 			_attach("rh", rhand)
 			_attach("lh", lhand)
 			_attach("lfa", shield)
@@ -100,7 +119,19 @@ func build(l: Dictionary, e := {}, arms_only := false) -> void:
 func _t(g: Geo, r: Array, s := 8, cap := true) -> void:
 	g.tube(r, s, cap)
 func dress(e: Dictionary) -> void:
+	if job >= 0:
+		WorkerThreadPool.wait_for_task_completion(job)
+		job = -1
 	eq = e
+	if plan == "man" and not bony and not arms and (not fine or mi.mesh != null) and DisplayServer.get_name() != "headless":  # a crowd is dressed in the background, so nothing stutters
+		Human.data()
+		if mi.mesh == null: sk.visible = false
+		job = WorkerThreadPool.add_task(func() -> void: _fit.call_deferred(_geo()), false, "a person")
+	else: _fit(_geo())
+	if plan == "man": _gear(e)
+func _notification(w: int) -> void:
+	if w == NOTIFICATION_PREDELETE and job >= 0: WorkerThreadPool.wait_for_task_completion(job)
+func _geo() -> Geo:
 	var g := Geo.new()
 	g.skinned = true
 	g.solid = false
@@ -113,13 +144,21 @@ func dress(e: Dictionary) -> void:
 			_spider(g)
 		"snake":
 			_snake(g)
-	var m := g.mesh()
-	mi.mesh = m
+	return g
+func refine() -> void:  # somebody is about to be looked in the eye
+	if plan == "man" and not bony and not fine:
+		fine = true
+		dress(eq)
+func _fit(g: Geo) -> void:
+	if job >= 0:
+		WorkerThreadPool.wait_for_task_completion(job)
+		job = -1
+	sk.visible = true
+	mi.mesh = g.mesh()
 	mi.skin = sk.create_skin_from_rest_transforms()
 	mi.skeleton = NodePath("..")
 	mi.custom_aabb = AABB(Vector3(-2.5, -1, -2.5), Vector3(5, 5, 5)) if plan != "beast" else AABB(Vector3(-7, -2, -7), Vector3(14, 9, 14))
-	if plan != "man":
-		return
+func _gear(e: Dictionary) -> void:
 	rhand.mesh = Gear.weapon(e.weapon) if e.get("weapon") else null
 	lhand.mesh = Gear.weapon(e.off) if e.get("off") else null
 	shield.mesh = Gear.shield(e.shield) if e.get("shield") else null
@@ -140,6 +179,9 @@ func _skin(p: String) -> Array:  # which surface covers a body part
 		return [32, Color(0.62, 0.56, 0.46) if p == "chest" else Color(0.4, 0.34, 0.28), 0, ""]
 	return [look.get("layer", 36), look.get("skin", Color(0.85, 0.65, 0.52)), 0, ""]
 func _man(g: Geo) -> void:
+	if bony: _bones(g)
+	else: Human.build(self, g)
+func _bones(g: Geo) -> void:  # the walking dead, down to the frame
 	var b := B
 	var k: float = look.get("bulk", 1.0)
 	var fem: bool = look.get("fem", false)
@@ -611,7 +653,15 @@ func tick(dt: float) -> void:
 		cur[i] = cur[i].slerp(Quaternion.from_euler(tg[i] * (PI / 180.0)), a)
 		sk.set_bone_pose_rotation(i, cur[i])
 	if plan == "man":
-		sk.set_bone_pose_scale(B.jaw, Vector3(1.0 - mouth * 0.25, 1.0 + mouth * 2.0, 1.0))
+		if not bony:
+			sk.set_bone_pose_rotation(B.jaw, Quaternion(Vector3.RIGHT, -0.115 * mouth))
+			blink_t -= dt
+			var bl := 1.0 if dead else clampf(1.0 - absf(blink_t) / 0.08, 0, 1)
+			if blink_t < -0.09:
+				blink_t = randf_range(1.6, 6.0)
+				gaze = randf_range(-0.16, 0.16) if randf() < 0.6 else 0.0
+			sk.set_bone_pose_rotation(B.lids, Quaternion(Vector3.RIGHT, -0.93 * bl))
+			for e: String in ["el", "er"]: sk.set_bone_pose_rotation(B[e], Quaternion(Vector3.UP, gaze))
 	elif mouth > 0.01 and B.has("jaw"):
 		sk.set_bone_pose_rotation(B.jaw, Quaternion(Vector3.RIGHT, -0.4 * mouth))
 	sk.position.y = lerpf(sk.position.y, bob * S, a)

@@ -63,7 +63,21 @@ static func def(id: String) -> Dictionary:
 	return b
 static func rand_look(r: RandomNumberGenerator, l := {}) -> Dictionary:
 	var o := {"skin": G.pick([Color(0.9, 0.72, 0.6), Color(0.82, 0.62, 0.48), Color(0.62, 0.44, 0.32), Color(0.42, 0.29, 0.21), Color(0.88, 0.68, 0.54)], r), "hair": G.pick([Color(0.12, 0.09, 0.07), Color(0.32, 0.2, 0.11), Color(0.6, 0.42, 0.2), Color(0.5, 0.2, 0.08), Color(0.55, 0.53, 0.5)], r), "style": r.randi_range(1, 5), "fem": r.randf() < 0.5, "bulk": r.randf_range(0.92, 1.12), "s": r.randf_range(0.94, 1.05), "eyes": G.pick([Color(0.3, 0.45, 0.6), Color(0.35, 0.25, 0.15), Color(0.3, 0.5, 0.3)], r), "nose": r.randf_range(0.7, 1.4)}
-	if not o.fem:
-		o.beard = r.randi_range(0, 3)
+	# no two alike: every face is pushed and pulled a little, like in life
+	for k: String in ["nosew", "nosed", "bridge", "chinl", "chinf", "cheekb", "cheekf", "foreh", "headw", "lips", "mouthw", "eyesz", "eyesp", "eyet", "brow", "shoul", "waist", "hips", "arms", "legs", "neckw"]:
+		o[k] = snappedf(r.randfn(0.0, 0.22), 0.01)
+	o.jaw = snappedf(clampf(r.randfn(1.0, 0.09), 0.8, 1.25), 0.01)
+	o.nose = snappedf(clampf(r.randfn(1.05, 0.15), 0.7, 1.5), 0.01)
+	o.age = snappedf(pow(r.randf(), 1.6), 0.01)
+	if r.randf() < 0.3: o.belly = snappedf(r.randf() * 0.7, 0.01)
+	if r.randf() < 0.25: o.freckle = 0.8
+	if o.age > 0.68: o.hair = G.pick([Color(0.55, 0.53, 0.5), Color(0.8, 0.79, 0.77), Color(0.4, 0.38, 0.36)], r)
+	o.browt = r.randi_range(0, 6)
+	if o.fem:
+		o.style = G.pick([1, 2, 2, 4, 5, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 14, 15, 16, 17, 17, 18, 19, 25, 26, 32, 32, 33, 33], r)
+		if r.randf() < 0.3: o.jewel = G.pick([1, 2, 3, 5, 7, 15, 10], r)
+	else:
+		o.style = G.pick([1, 1, 1, 6, 6, 7, 7, 8, 9, 2, 5, 12, 14, 20, 21, 21, 25, 26, 27, 29, 31, 0] + ([28, 30, 29, 30] if o.age > 0.4 else [3, 22, 24]), r)
+		o.beard = G.pick([0, 0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 13, 16], r)
 	o.merge(l, true)
 	return o

@@ -17,7 +17,7 @@ void vertex(){
 }
 void fragment(){
 	vec4 t=texture(tex,vec3(UV,floor(UV2.x+0.5))); if(t.a<0.35) discard;
-	vec3 c=t.rgb*pow(COLOR.rgb,vec3(2.2))*tint; if(leafy>0.5) c*=w_season;
+	vec3 c=t.rgb*pow(max(COLOR.rgb,vec3(0.0)),vec3(2.2))*tint; if(leafy>0.5) c*=w_season;
 	c=mix(c,vec3(0.86,0.9,0.95),clamp(up*0.6+0.35,0.0,1.0)*w_snow*(0.5+0.5*leafy));
 	ALBEDO=c; ROUGHNESS=0.95; SPECULAR=0.1; EMISSION=c*max(UV2.y,0.0);
 	if(leafy>0.5){ if(!FRONT_FACING) NORMAL=-NORMAL; BACKLIGHT=c*0.55; }

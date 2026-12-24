@@ -3,3 +3,6 @@ dist/
 shots/
 *.log
 tools/voice/try/
+dl/
+tools/voice/out/
+tools/voice/Blend.exe

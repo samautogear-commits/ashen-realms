@@ -60,6 +60,7 @@ func build(sp: Dictionary) -> void:
 	if itype == "fort":
 		theme = theme.duplicate()
 		theme.grp = {"undead": "undead", "pirate": "pirate", "legion": "legion"}.get(sp.get("who", ""), "bandit")
+		Halls.robe(self)
 	if itype == "raid":
 		_raid()
 	elif itype == "pit":
@@ -70,6 +71,8 @@ func build(sp: Dictionary) -> void:
 		_dungeon()
 	elif itype == "hollowcity":
 		_hollow()
+	elif itype in ["hall", "manor"]:
+		Halls.court(self)
 	else:
 		_room()
 	_shell()
@@ -168,7 +171,7 @@ func _carve(q: Rect2i, h: float) -> void:
 		for x in range(q.position.x, q.end.x):
 			cells[Vector2i(x, y)] = maxf(h, cells.get(Vector2i(x, y), 0.0))
 func _dungeon() -> void:
-	var want := 7 + r.randi() % 4
+	var want := (10 + r.randi() % 4) if itype == "fort" else 7 + r.randi() % 4
 	var tries := 0
 	rooms.append(Rect2i(20, 38, 3, 4))
 	while rooms.size() < want and tries < 600:
@@ -176,6 +179,9 @@ func _dungeon() -> void:
 		var last := rooms.size() == want - 1
 		var w := 5 if last else r.randi_range(2, 5)
 		var h := 6 if last else r.randi_range(2, 5)
+		if itype == "fort" and not last and rooms.size() % 3 == 1:
+			w = r.randi_range(4, 7)
+			h = r.randi_range(4, 6)
 		var b := rooms[-1] if r.randf() < 0.75 else rooms[r.randi() % rooms.size()]
 		var q := Rect2i(b.position.x + r.randi_range(-10, 10), b.position.y + r.randi_range(-10, 7), w, h)
 		if not Rect2i(2, 2, N - 4, N - 4).encloses(q):
@@ -228,13 +234,13 @@ func _dungeon() -> void:
 					Kit.spike(g, r.randf_range(1, 2.6), 0.7, 15)
 				"mine":
 					Kit.crate(g)
-				"fort":
-					Kit.barrel(g)
+				"fort": pass
 				_:
 					if k % 2 == 0 and not theme.has("rough"):
 						Kit.shelf(g)
 					else:
 						Kit.barrel(g)
+		if itype == "fort" and i > 0: Halls.furnish(self, Halls.ROOMS[(i + absi(hash(key))) % Halls.ROOMS.size()] if i < rooms.size() - 1 else "throne", q)
 		if itype == "mine":
 			for k in 2:
 				Kit.at(g, m + Vector3(0, 0, (k - 0.5) * q.size.y * 2), 0)
@@ -800,11 +806,12 @@ func _hollow() -> void:
 		return Y
 		town.g.solid = true
 	var kinds := ["hall", "tavern", "smith", "shop", "alchemist", "guild", "chapel", "forsale"]
+	var dst := Towns.style(town.place, r)
 	for i in 16:
 		var a := i * TAU / 16 + 0.2
 		if absf(angle_difference(a, PI / 2)) > 0.25:
 			var k: String = kinds[i] if i < 8 else "home"
-			Sites.house(town, town.pos + Vector3(cos(a), 0, sin(a)) * (30.0 if i % 2 else 45.0), -a - PI / 2, 8, 8, 1 + i % 2, Sites.STY[6], k, {"hall": "Hall of the Deep Thane", "tavern": "The Glowcap", "smith": "The Undying Forge", "shop": "Lamplight Wares", "alchemist": "Spore & Stem", "guild": "Guildhall of the Deep", "chapel": "Shrine of Echoes", "forsale": "Vacant House"}.get(k, "House of " + Names.surname(r)))
+			Sites.house(town, town.pos + Vector3(cos(a), 0, sin(a)) * (30.0 if i % 2 else 45.0), -a - PI / 2, 8, 8, 1 + i % 2, dst, k, {"hall": "Hall of the Deep Thane", "tavern": "The Glowcap", "smith": "The Undying Forge", "shop": "Lamplight Wares", "alchemist": "Spore & Stem", "guild": "Guildhall of the Deep", "chapel": "Shrine of Echoes", "forsale": "Vacant House"}.get(k, "House of " + Names.surname(r)))
 	for i in 12:
 		town.folk.append({"role": "guard" if i < 4 else "citizen", "i": i})
 	for i in 22:

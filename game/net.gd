@@ -641,6 +641,7 @@ func _enter(a: Array) -> void:
 	var s: Dictionary = G.game.fresh()
 	s.merge(v, true)
 	G.s = s
+	G.game.older(s)
 	G.s.time = a[2]
 	G.on = true
 	need_t = 1.0
@@ -752,6 +753,7 @@ func _need() -> void:
 	for q: Dictionary in G.s.q.values():
 		var s := Quests.cur(q)
 		var t: String = s.get("t", "")
+		if t == "talk" and Camp.NAMED.has(s.who) and lead(): G.game.cast(s)
 		if t not in ["kill", "boss", "clear", "keep"] or not s.has("place"):
 			continue
 		var pl: Dictionary = G.world.places[int(s.place)]

@@ -72,6 +72,10 @@ func t_net1() -> void: # meeting, chat, party, sharing the raiders
 	ok(await until(func() -> bool: return other() != null), "sees the other player")
 	if other() == null: return
 	print("INFO other is ", other().nm, " at ", other().global_position.distance_to(G.player.global_position))
+	ok(mobs().filter(func(m: Mob) -> bool: return Actor.foes(m, G.player) and m.team != "omen" and not m.d.has("prey")).is_empty(), "nobody hostile where everybody starts")
+	await sync("peace")
+	if G.net.lead():
+		for i in 5: G.game._wild_put("bandit", Quests.ruin().pos + Vector3(-9 + i * 2.0, 0, -9))
 	await until(func() -> bool: return raiders().size() >= 5, 8)
 	await wait(1.5)
 	var ids := []
@@ -140,7 +144,7 @@ func t_net1() -> void: # meeting, chat, party, sharing the raiders
 	await sync("fought")
 	await wait(1)
 	ok(raiders().is_empty(), "raiders are dead here too")
-	ok(G.s.q.main0.st >= 1, "quest credit for both (stage %d, count %s)" % [G.s.q.main0.st, G.s.q.main0.cnt])
+
 	ok(G.s.kills >= 3, "party shares the kills: %d" % G.s.kills)
 	var L := G.actors.filter(func(a: Actor) -> bool: return a is Mob and a.dead and not a.loot.is_empty())
 	ok(L.size() >= 1, "fallen raiders have loot for me: %d" % L.size())
@@ -556,7 +560,7 @@ func t_net4() -> void: # alone on a server: every window by its buttons, death, 
 	# and offline still works afterwards
 	await G.game.new_game({"name": "Offline", "race": "Human", "bg": "Soldier"})
 	await wait(1)
-	ok(not G.on and mobs("bandit").size() == 5, "offline game right after: %d raiders" % mobs("bandit").size())
+	ok(not G.on and mobs("bandit").is_empty() and G.s.q.has("main0"), "offline game right after, in peace")
 	G.game.to_menu()
 func t_net5() -> void: # a frozen game loses its creatures, then wakes up again; and open fighting between players
 	await enter()
@@ -580,6 +584,10 @@ func t_net5() -> void: # a frozen game loses its creatures, then wakes up again;
 	else:
 		ok(await until(func() -> bool: return G.net.own.values().any(func(m: Mob) -> bool: return m.area.begins_with("@")), 12), "the other took over the town")
 		await wait(6)
+	var t9 := Time.get_ticks_msec()
+	await until(func() -> bool: return absi(mobs("civil").size() - n) <= 2, 15)
+	print("INFO everybody back after another ", Time.get_ticks_msec() - t9, " ms")
+	await wait(2)
 	ok(absi(mobs("civil").size() - n) <= 2, "same number of people, none doubled (%d, %d)" % [n, mobs("civil").size()])
 	await sync("woke")
 	await same("folk", mobs("civil"), 1)

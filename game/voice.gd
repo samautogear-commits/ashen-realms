@@ -26,6 +26,8 @@ func _ready() -> void:
 	add_child(tell)
 	dir = OS.get_user_data_dir() + "/voice"
 	DirAccess.make_dir_recursive_absolute(dir)
+	_open_book()
+	if not Engine.is_editor_hint() and DisplayServer.get_name() != "headless": ready_()
 	var old := DirAccess.get_files_at(dir)
 	if old.size() > 1500:  # lines are kept, so nobody has to think twice; but not for ever
 		for f in old:
@@ -38,9 +40,9 @@ func _helper() -> bool:
 		return not dead
 	if dead or OS.get_name() != "Windows":
 		return false
-	for p: String in [OS.get_executable_path().get_base_dir() + "/voice/AshenVoice.exe", ProjectSettings.globalize_path("res://") + "../tools/voice/AshenVoice.exe"]:
+	for p: String in [OS.get_executable_path().get_base_dir() + "/voice/AshenVoice.exe", ProjectSettings.globalize_path("res://") + "../tools/voice/out/AshenVoice.exe"]:
 		if FileAccess.file_exists(p):
-			var r := OS.execute_with_pipe(p, [str(OS.get_process_id())])
+			var r := OS.execute_with_pipe(p, [str(OS.get_process_id()), str(clampi(OS.get_processor_count() / 2, 2, 4))])
 			if not r.is_empty():
 				pipe = r.stdio
 				pid = r.pid
@@ -49,59 +51,124 @@ func _helper() -> bool:
 	return false
 static func fem(m: Actor) -> bool:
 	return m != null and bool(m.rig.look.get("fem", false)) if m and m.rig else false
-static func tone(m: Actor) -> Array:  # f or m, which voice, semitones, throat, pace
+# people known by name have a voice of their own: person, pace, pitch
+const CAST := {"Maera Thornfield": [4, 0.92, 0.97], "Tamsin Reed": [3, 1.05, 1.03], "Orrin Vale": [49, 0.9, 0.93], "Corin Ashby": [54, 1.06, 1.02], "Jarl Hrodwyn Ice-Mantle": [48, 0.9, 0.86], "Lady Sylmira of the Boughs": [6, 0.9, 1.0], "Reeve Odrick Mire": [58, 0.92, 0.95], "Queen Ysolde of Aldermere": [0, 0.93, 0.95], "Forgemaster Kaelra": [7, 0.96, 0.92], "Harbourmaster Brannoc": [52, 0.98, 0.9], "Thane Durgrim Deepdelver": [50, 0.9, 0.84], "Commander Ilse Varn": [1, 1.0, 0.96], "Lord Aurelio Goldmantle": [53, 0.98, 1.0], "Chief Skarra Stormborn": [5, 0.97, 0.9], "Nythrax": [47, 0.8, 0.7], "Isolde": [2, 1.0, 1.06], "Thromgar": [60, 0.78, 0.68], "Mother of Webs": [12, 0.8, 0.84], "Drowned Lord": [66, 0.82, 0.8], "Azareth": [57, 0.9, 0.92], "Colossus": [48, 0.72, 0.66], "Hollow King": [51, 0.8, 0.78], "Varkhul": [56, 0.8, 0.72]}
+static func tone(m: Actor) -> Array:  # which of the 99 people, how fast, how high
 	if m == null:
-		return ["m", 1, -2.5, 0.92, 0.88]
+		return [47, 0.9, 0.94]
+	if CAST.has(m.nm): return CAST[m.nm]
 	var id: String = m.npc.id if m is Mob and m.npc.has("id") else m.nm
+	if m is Mob and m.npc.has("region") and m.npc.role in ["priest", "smith", "apothecary"] and m.npc.has("place") and G.world.places[int(m.npc.place)].type == "city": id = "%s of %d" % [m.npc.role, m.npc.region]
+	var l: Dictionary = m.rig.look if m.rig else {}
+	return _tone(id, fem(m), l.get("tusks", 0.0) > 0 or l.get("snout", 0.0) > 0 or m.tall > 2.3, l.get("s", 1.0) < 0.85)
+static func _tone(id: String, f: bool, big := false, short := false) -> Array:
 	var h := absi(hash(id + "voice"))
 	var a := (h % 997) / 996.0
 	var b := (h / 997 % 991) / 990.0
-	var c := (h / 988027 % 983) / 982.0
-	var l: Dictionary = m.rig.look if m.rig else {}
-	var f := fem(m)
-	var st := lerpf(-1.5, 3.2, a) if f else lerpf(-3.6, 2.4, a)
-	var th := lerpf(0.94, 1.09, b) if f else lerpf(0.87, 1.05, b)
-	if l.get("tusks", 0.0) > 0 or l.get("snout", 0.0) > 0 or m.tall > 2.3:
-		st -= 3.0
-		th *= 0.88
-	elif l.get("s", 1.0) < 0.85:  # dwarves are short, and all chest
-		st -= 1.5
-		th *= 0.96
-	return ["f" if f else "m", h % 7, st, th, lerpf(0.84, 1.0, c)]
+	var p := lerpf(0.94, 1.05, a) if f else lerpf(0.88, 1.06, a)
+	return [h / 988027 % 47 if f else 47 + h / 988027 % 52, snappedf(lerpf(0.9, 1.06, b), 0.01), snappedf(p * (0.84 if big else 0.92 if short else 1.0), 0.01)]
+static func fem_of(role: String, rg: int) -> bool:  # the people of a craft in the big cities are always the same ones
+	return absi(hash("%s of %d" % [role, rg])) % 2 == 0
+static func by_name(n: String) -> Array:
+	if CAST.has(n): return CAST[n]
+	for k: String in CAST:
+		if k.begins_with(n) or k.contains(n.get_slice(" ", 1)) and n.contains(" "): return CAST[k]
+	return tone(null)
+static func me() -> Array:  # the voice that was chosen for the hero
+	return mine(int(G.s.get("voice", 0)), bool(G.s.get("look", {}).get("fem", false)))
+static func mine(i: int, f: bool) -> Array:
+	return [i * 3 % 47 if f else 47 + i * 3, 0.98, [1.0, 0.95, 1.03, 0.91][i % 4]]
 static func clean(t: String) -> String:
 	t = t.replace("\n", " ").replace("\t", " ").replace("◆", "").strip_edges()
 	var o: PackedStringArray = []
 	for w in t.split(" ", false):
 		o.append(w.to_lower() if w.length() > 2 and w == w.to_upper() and w != w.to_lower() else w)
 	return " ".join(o)
-func fetch(m: Actor, text: String) -> String:  # have a line made ready
+static func key(v: Array, text: String) -> String:
+	return "%d\t%.2f\t%.2f\t%s" % [v[0], v[1], v[2], clean(text)]
+func fetch(m: Actor, text: String, now := false, v := []) -> String:  # have a line made ready
 	if G.cfg.get("voice", 1.0) <= 0.001:
 		return ""
-	var v := tone(m)
-	var t := clean(text)
-	if t.length() < 2:
+	var s := key(v if not v.is_empty() else tone(m), text)
+	if clean(text).length() < 2:
 		return ""
-	var s := "%s\t%d\t%.2f\t%.3f\t%.3f\t%s" % [v[0], v[1], v[2], v[3], v[4], t]
-	var f := dir + "/" + s.md5_text() + ".wav"
-	if asked.has(f) or FileAccess.file_exists(f):
+	var id := s.md5_text()
+	if book.has(id): return "book:" + id
+	var f := dir + "/" + id + ".wav"
+	if FileAccess.file_exists(f) or (asked.has(f) and not now):
 		return f
 	if not _helper():
 		return ""
 	asked[f] = 1
-	pipe.store_line(f.replace("/", "\\") + "\t" + s)
+	pipe.store_line(("!" if now else "") + f.replace("/", "\\") + "\t" + s)
 	pipe.flush()
 	return f
-func say(m: Actor, text: String, weak := false) -> void:  # weak: a remark in passing, never talks over anybody
+var rest: Array = []  # the sentences still to come
+static func parts(t: String) -> Array:  # a long speech in pieces, so that the first words need not wait for the last
+	var a: Array = []
+	var at := 0
+	for i in range(1, t.length()):
+		if t[i] == " " and t[i - 1] in [".", "!", "?"] and i - at >= (18 if a.is_empty() else 40) and t.length() - i > 12:
+			a.append(t.substr(at, i - at))
+			at = i + 1
+	a.append(t.substr(at))
+	return a
+func say(m: Actor, text: String, weak := false, v := []) -> void:  # weak: a remark in passing, never talks over anybody
 	if weak and (busy() or not want.is_empty() or G.ui.open_win):
 		return
-	hush()
-	var f := fetch(m, text)
+	if hero_t: near_.stop()  # your own words may finish first
+	else: hush()
+	rest = []
+	var id := key(v if not v.is_empty() else tone(m), text).md5_text()
+	var p := parts(clean(text)) if not book.has(id) and not FileAccess.file_exists(dir + "/" + id + ".wav") else [text]
+	var f := fetch(m, p[0], true, v)
+	for i in range(1, p.size()): rest.append(fetch(m, p[i], false, v))
 	if f != "":
 		want = {"f": f, "m": m, "none": m == null, "t": Time.get_ticks_msec()}
+var hero_t := ""
+func hero(text: String, i := -1, f := false) -> void:  # what you say yourself
+	text = text.get_slice("(", 0).get_slice("◆", 0).strip_edges() if text.find("(") > 3 else text
+	if hero_t == text: return  # already being said
+	hush()
+	var v := me() if i < 0 else mine(i, f)
+	var a := fetch(null, text, true, v)
+	if a != "":
+		hero_t = text
+		want = {"f": a, "m": null, "none": true, "t": Time.get_ticks_msec()}
+func ready_hero(text: String) -> void:
+	fetch(null, text.get_slice("(", 0).get_slice("◆", 0).strip_edges() if text.find("(") > 3 else text, false, me())
+func ready_() -> void:  # start the helper early, so that the first words do not wait for it
+	_helper()
+var book := {}  # lines that come ready made with the game: id -> [where, length]
+var book_f: FileAccess
+func _open_book() -> void:
+	for p: String in [OS.get_executable_path().get_base_dir() + "/voice/story.bin", ProjectSettings.globalize_path("res://") + "../tools/voice/out/story.bin"]:
+		if FileAccess.file_exists(p):
+			book_f = FileAccess.open(p, FileAccess.READ)
+			book = book_f.get_var()
+			return
+func _read(f: String) -> AudioStreamWAV:
+	if not f.begins_with("book:"): return AudioStreamWAV.load_from_file(f)
+	var e: Array = book[f.substr(5)]
+	book_f.seek(int(book["at"]) + int(e[0]))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_IMA_ADPCM
+	s.mix_rate = 24000
+	s.data = book_f.get_buffer(int(e[1]))
+	var b := book_f.get_buffer(int(e[2]))
+	env = PackedFloat32Array()
+	for x in b: env.append(x / 255.0)
+	return s
 func busy() -> bool:
-	return near_.playing or tell.playing
+	return near_.playing or tell.playing or (not rest.is_empty() and is_instance_valid(who))
 func hush() -> void:
 	want = {}
+	if not rest.is_empty() and pipe:  # nobody will hear the rest of that speech
+		pipe.store_line("-")
+		pipe.flush()
+		asked.clear()
+	rest = []
+	hero_t = ""
 	near_.stop()
 	tell.stop()
 	_quiet()
@@ -114,15 +181,21 @@ func _process(dt: float) -> void:
 	if not want.is_empty():
 		if not want.none and not is_instance_valid(want.m):
 			want = {}
-		elif FileAccess.file_exists(want.f):
+		elif tell.playing and hero_t != "" and not want.none: pass  # one at a time
+		elif want.f.begins_with("book:") or FileAccess.file_exists(want.f):
 			_start()
-		elif Time.get_ticks_msec() - int(want.t) > 9000:
+		elif Time.get_ticks_msec() - int(want.t) > 14000 or FileAccess.file_exists(want.f + ".no"):
 			want = {}
+	if hero_t != "" and want.is_empty() and not tell.playing: hero_t = ""
 	if not is_instance_valid(who):
 		if who != null:
 			who = null
 		return
-	if not busy():
+	if not near_.playing and not rest.is_empty() and want.is_empty():  # on to the next sentence
+		who.rig.mouth = 0.0
+		want = {"f": rest.pop_front(), "m": who, "none": false, "t": Time.get_ticks_msec()}
+		return
+	if not busy() and want.is_empty():
 		_quiet()
 		return
 	near_.global_position = who.mid() + Vector3(0, who.tall * 0.35, 0)
@@ -132,7 +205,8 @@ func _process(dt: float) -> void:
 		who.rig.speed = 0.0
 		who.rig.tick(dt)
 func _start() -> void:
-	var s := AudioStreamWAV.load_from_file(want.f)
+	var said: bool = want.f.begins_with("book:")
+	var s := _read(want.f)
 	asked.erase(want.f)
 	var m: Actor = want.m if not want.none else null
 	t0 = Time.get_ticks_msec() - int(want.t)
@@ -143,10 +217,10 @@ func _start() -> void:
 		tell.stream = s
 		tell.play()
 		return
-	env = PackedFloat32Array()
 	var n := int(s.mix_rate * 0.04)
 	var d := s.data
-	for i in d.size() / 2 / n:
+	if not said: env = PackedFloat32Array()
+	for i in (0 if said else d.size() / 2 / n):
 		var e := 0.0
 		for j in range(0, n, 8):
 			e += absf(d.decode_s16((i * n + j) * 2)) / 32768.0

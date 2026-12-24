@@ -28,81 +28,22 @@ static func boss_st(b: String, txt: String) -> Dictionary:
 static func ruler_st(r: int, txt: String, say: Array, opts := []) -> Dictionary:
 	return {"t": "talk", "who": "ruler", "place": city(r).id, "txt": txt, "say": say, "opts": opts}
 static func main(i: int) -> Dictionary:  # the campaign, The Awakening of the Ashen Crown
-	var a := []
-	var n := ""
-	var d := ""
-	var gold := 100 + i * 90
-	var x := 120 + i * 170
-	match i:
-		0:
-			n = "Ashes at Harrow's Rest"
-			d = "A dragon has burned the border settlement where you were sleeping. Raiders are picking through what is left."
-			a = [{"t": "kill", "n": 3, "place": ruin().id, "team": "bandit", "txt": "Drive off the raiders in the ruins"}, {"t": "talk", "who": "survivor", "place": ruin().id, "txt": "Speak with the survivor by the well", "say": ["You are alive. I counted, and I had counted you among the dead.", "That dragon was no wild beast. It circled the old shrine three times and spoke a name. I heard it. So did you, I think. You went white as milk.", "When those raiders fell, I saw something rise from them, like breath in winter, and it went into you. My grandmother had a word for that. A Rememberer. One who holds the memory of what has died.", "Stand near the fallen and call to them (press Z). Their echoes will answer. And take this. It was the priest's, and he has no more use for it.", "Go to Aldermere. The Queen must hear that Harrow's Rest is gone. The road runs west. Do not sleep near it."]}]
-		1:
-			n = "A Road to Aldermere"
-			d = "Carry word of the dragon to Queen Ysolde."
-			a = [ruler_st(3, "Speak with Queen Ysolde in the Great Hall of Aldermere", ["Harrow's Rest. Sixty-one people. I knew the miller.", "You are not the first with such news. Giants are leaving their fires. The dead in the east have begun to march in step. My scholars say one word over and over: seals.", "Seven dragon kings, chained under the mountains by people whose name we have lost. The chain was called the Ashen Crown, and each of its seals has a keeper. If the keepers have gone mad, the seals are already failing.", "A giant called Thromgar has broken the Highland road. He carries a shard of something that burns. Bring it to me, Rememberer. Yes, I know what you are. My chancellor has read about your kind, and does not like what he read."])]
-		2:
-			n = "The Breaker's Table"
-			d = "Thromgar the Mountain Breaker carries a shard of the first seal."
-			a = [boss_st("thromgar", "Defeat Thromgar the Mountain Breaker"), ruler_st(3, "Return to Queen Ysolde", ["So it is true. This shard is warm. It is almost breathing.", "Did you hear him, at the end? The echo? Tell me what he remembered.", "...He was guarding it. All these years. Then he was not a monster until something made him one. We should hold on to that."])]
-		3:
-			n = "The Silent Boughs"
-			d = "Eldergrove has stopped sending messengers."
-			a = [ruler_st(1, "Speak with Lady Sylmira in Sylthariel", ["You walked in by the road? Then you are lucky or she was not hungry.", "The Mother of Webs kept the second seal and never troubled us. In spring she began taking children. Ours, and then her own.", "End it. Do it quickly. She sang to me once, when I was small and lost."]), Saga.say("apothecary", city(1).id, "Ask the apothecary of Sylthariel how to hurt her", ["She hates fire, everyone will tell you that. What they do not tell you is that she is too wet to burn.", "Bring me three silk glands from her daughters. What makes the silk will carry the flame."]), Saga.fetch(["spider"], "qsilk", 3, "Hunt giant spiders and take their silk glands"), Saga.say("apothecary", city(1).id, "Bring the glands to the apothecary", ["Good. Do not breathe in.", "Firebrand oil. It will find her when you do. She will be weaker before you have even drawn your blade."], {"qsilk": 3}, {"qbrand": 1}), boss_st("webs", "Defeat the Mother of Webs")]
-		4:
-			n = "Crown or Coin"
-			d = "Goldenreach refuses to send soldiers to Aldermere. The realm is close to civil war."
-			a = [ruler_st(8, "Hear Lord Goldmantle in Goldenreach", ["The Queen wants my soldiers, my grain, and my signature. In that order, I expect.", "The Free Cities paid for her walls. When Goldenreach burned in my father's day, no banner came south. So tell me, traveller who eats dragons' memories: why should I kneel?"], [["The Queen is right. Stand together under one crown.", "crown", "One crown. Hm. You say it as if it weighs nothing. Very well. My companies march, and I shall remember who asked."], ["You owe her nothing. Stand together as equals.", "free", "Equals! Finally, a person of business. My companies march beside hers, not behind. She will hate it. So will her chancellor."]])]
-		5:
-			n = "Bells Under Water"
-			d = "Ships are lost off the Shattered Coast, and bells ring where there is no tower."
-			a = [ruler_st(5, "Speak with Harbourmaster Brannoc in Port Saltspire", ["Three ships since the new moon. The crews came back. That is the trouble. They walked back.", "The old lord of this port bargained with the sea and drowned for it. He keeps the third seal down on the stair. Mind the lightning if you have any. He hates it."]), boss_st("drowned", "Defeat the Drowned Lord on the Drowned Stair")]
-		6:
-			n = "The Physician of Blackmarsh"
-			d = "Azareth the Bloodbound was once a healer. Now he keeps the fourth seal, and a very long list of patients."
-			a = [ruler_st(2, "Speak with Reeve Odrick in Mirefen", ["He cured the grey fever. My great-grandmother was in that ward. He cured it by feeding it to himself.", "Folk here still leave him offerings. I will not tell you he does not deserve what you bring. I only ask that you know who it is."]), boss_st("azareth", "Defeat Azareth the Bloodbound"), {"t": "choice", "txt": "Decide what becomes of Azareth's notes", "say": ["Azareth's echo comes to you quietly. A room. Forty beds. A man writing by candlelight with a hand that will not stop shaking.", "His notes are under your fingers. They could cure the grey fever for good. They could also make another Azareth."], "opts": [["Keep the notes and give them to the healers.", "notes", "You fold the pages away. Somewhere, in a memory that is now yours, a tired man puts down his pen."], ["Burn them. Let it end with him.", "burned", "The pages catch at once. The shaking stops. The candle goes out."]]}]
-		7:
-			n = "It Is Still Holding"
-			d = "Deep under Ironvale the dwarves of Hollowdeep built a machine to hold a seal shut with its hands."
-			a = [ruler_st(6, "Descend to Deepholm and speak with Thane Durgrim", ["You want to break the Colossus. Sit. Drink. Now say that again, slowly, to the man whose forefather built it.", "...Aye. I have heard it too, at night, through the rock. HOLDING, it says. It was never meant to know it was tired.", "It walked out to the Goldenreach forge when the seal cracked, looking for repair. There is no one left who knows how. Be kind to it, if you can manage that with a weapon."]), boss_st("colossus", "Stop the Iron Colossus")]
-		8:
-			n = "The Court Is in Session"
-			d = "The dead of the Withered Lands march under a king's banner."
-			a = [ruler_st(7, "Report to Commander Ilse Varn at Vigil's End", ["Forty-one days without relief, and the reserves I was promised never left the capital. Somebody signed that order. Not the Queen. I know her hand.", "Beyond the wall there is a throne. Every soldier I lose gets up again and kneels to it. End the king and perhaps mine will lie down."]), boss_st("hollowking", "Defeat the Hollow King")]
-		9:
-			var f := near(["castle"], city(3).pos, 1)
-			n = "The Chancellor's Hand"
-			d = "Chancellor Orrin Vale held back the reserves and fled the capital with the seal shards."
-			a = [ruler_st(3, "Bring Commander Varn's suspicion to Queen Ysolde", ["Orrin. He taught me to read.", "He is gone, and four shards with him. He has taken " + f.name + " with hired swords. He believes the dragons cannot be beaten, only bargained with. He means to give them back their brothers.", "I cannot march on my own chancellor without starting the war he wants. You can."]), {"t": "keep", "place": f.id, "who": "Chancellor Orrin Vale", "txt": "Storm " + f.name + " and stop Chancellor Vale"}]
-		10:
-			n = "Up the Mountain"
-			d = "Varkhul, the Ancient Flame, is awake in the great volcano. It was Varkhul who burned Harrow's Rest."
-			a = [ruler_st(4, "Speak with Forgemaster Kaelra in Cinderhold", ["You are the one from the burned village. Good. Then I need not explain what you are for.", "Fire will only make it comfortable. Bring frost, or a great deal of patience. When it flies, get behind the pillars. When it lands, do not be in front.", "The Dragonwardens will light the beacons if you win. If you lose, they will light them anyway."]), boss_st("varkhul", "Slay Varkhul in the Maw")]
-		11:
-			n = "The Last Council"
-			d = "One seal remains. The rulers of the realm have gathered in Stormhall."
-			a = [ruler_st(9, "Speak with Chief Skarra at Stormhall", ["All of them under my roof, and only two knives drawn. A good council.", "Nythrax is the eldest. The other six were his chain. We have been cutting his chain, one link at a time. Did you know? I think the chancellor did.", "Perhaps there was no other way. The links were rotten. Now there is no chain, only you, and six kings' memories in your chest. He will want them back."])]
-		12:
-			n = "Emperor of Ash"
-			d = "Nythrax waits at the Ashen Crown, high in Frosthelm."
-			a = [boss_st("nythrax", "Defeat Nythrax, Emperor of Ash"), {"t": "choice", "txt": "Decide the fate of the Ashen Crown", "say": ["The snow is very quiet. Seven kings are in you now, and each of them remembers the sky before there was anyone under it.", "The Crown lies in the ash. It is only a circle of dark metal. It would fit."], "opts": [["Take the Crown. Hold the seven yourself, for as long as you last.", "end_keeper", "You put it on. It is heavy, and then it is not. You will not sleep again, and neither will they, and far below you the farms light their lamps one by one, not knowing. THE KEEPER'S ENDING"], ["Break the Crown and let the memories go free.", "end_free", "It breaks like old bread. They leave you all at once, a rush of wings with nothing under them, and for one breath every person in the realm remembers flying. THE OPEN SKY ENDING"], ["Wear the Crown, and rule.", "end_emperor", "The realm wanted one crown. Here it is. In Aldermere the bells begin to ring, then stop, as if someone had thought better of it. You smile. You remember how to smile with a great many teeth. THE ASHEN EMPEROR ENDING"]]}]
-		_:
-			return Saga.main(i)
-	return {"id": "main%d" % i, "n": n, "d": d, "main": true, "st": 0, "cnt": 0, "stages": a, "gold": gold, "xp": x, "i": i}
+	var q := Camp.chapter(i)
+	return q if not q.is_empty() else Saga.main(i)
 static func start(q: Dictionary) -> void:
 	if q.is_empty() or G.s.q.has(q.id):
 		return
 	G.s.q[q.id] = q
 	if G.s.track == "" or q.main:
 		G.s.track = q.id
-	if q.main and Saga.ACT.has(q.i):
-		G.ui.banner(Saga.ACT[q.i][0], Saga.ACT[q.i][1])
+	if q.main and Camp.ACT.has(q.i):
+		G.ui.banner(Camp.ACT[q.i][0], Camp.ACT[q.i][1])
 	G.ui.banner(q.n, "Quest started")
 	enter(q)
 	G.sfx("quest")
 static func enter(q: Dictionary) -> void:  # a new stage begins
 	var s := cur(q)
+	if s.get("t", "") == "talk" and Camp.NAMED.has(s.who): G.game.cast(s)
 	if s.get("t", "") == "clear" and G.s.cleared.has("p%d_d" % s.place):
 		G.s.cleared.erase("p%d_d" % s.place)
 	if s.get("t", "") == "clear":
@@ -137,6 +78,7 @@ static func advance(q: Dictionary) -> void:
 		G.game.give(Items.unique(k) if k == "keyblade" else Items.stack(k, was.give[k]))
 	q.st += 1
 	q.cnt = 0
+	while q.st < q.stages.size() and q.stages[q.st].has("if") and not Camp.holds(q.stages[q.st]["if"]): q.st += 1  # a road that was not taken
 	if q.st >= q.stages.size():
 		finish(q)
 	else:
@@ -177,12 +119,10 @@ static func finish(q: Dictionary) -> void:
 			G.s.mounts.append("wing")
 			G.ui.toast("A young ash dragon has followed you down the mountain. Press H to ride it.", Color(1, 0.86, 0.5))
 			G.s.mount = "wing"
-		if Saga.NEXT.has(q.i):
-			start(main(Saga.NEXT[q.i]))
+		if Camp.NEXT.has(q.i):
+			start(main(Camp.NEXT[q.i]))
 		elif q.i == 23:
-			for e: String in ["end_keeper", "end_free", "end_emperor"]:
-				if G.s.flags.has(e):
-					G.game.get_tree().create_timer(3.0).timeout.connect(func() -> void: G.ui.credits(e))
+			if Camp.ending() != "": G.game.get_tree().create_timer(3.0).timeout.connect(func() -> void: G.ui.credits(Camp.ending()))
 	if q.has("parent") and G.s.q.has(q.parent):
 		var up: Dictionary = G.s.q[q.parent]
 		up.cnt += 1

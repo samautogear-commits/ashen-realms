@@ -1,8 +1,6 @@
 class_name Saga
 # The longer chains of the campaign. A "multi" stage opens several smaller quests at once and closes when all of them are done.
 # A stage may carry take:{item:n} and give:{item:n}, applied when the stage is completed.
-const NEXT := {0: 1, 1: 20, 20: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 21, 21: 10, 10: 11, 11: 22, 22: 12, 12: 23}
-const ACT := {0: ["ACT ONE", "Ash"], 4: ["ACT TWO", "Seven Seals"], 11: ["ACT THREE", "The Crown"], 23: ["EPILOGUE", "What Remains"]}
 const HOUSE := {"ruler": "hall", "smith": "smith", "apothecary": "alchemist", "priest": "chapel", "innkeeper": "tavern", "trader": "shop", "guildmaster": "guild", "mage": "guild"}
 static func shrine(r: int) -> Dictionary:
 	for p: Dictionary in G.world.places:
@@ -48,14 +46,6 @@ static func main(i: int) -> Dictionary:
 			a = [say("priest", Quests.city(9).id, "Speak with the priest in Stormhall", ["The council argues. Come here, where it is quiet.", "Nythrax will call his brothers out of you, one by one, the moment you stand before him. Unless they are already home. Four shrines. Four shards. Lay each one down and say that you remember.", "The guardians have been alone a long time. They may not understand that you are helping."], {}, {"qshard": 4}),
 				{"t": "multi", "subs": ["st1", "st5", "st7", "st8"], "n": 4, "txt": "Lay the shards at the four old shrines"},
 				say("priest", Quests.city(9).id, "Return to the priest in Stormhall", ["You are lighter. I can hear it in your step.", "He has nothing left to call. Now he is only a dragon. Listen to me: only a dragon.", "Take what the shrine has. Eat something. Then go up."], {}, {"hp3": 5, "mp2": 5, "seed": 1})]
-		23:
-			var f: Dictionary = G.s.flags
-			var maera := ["You came back. I had counted you among the dead again. I should stop counting.", "I felt it let go. Every one of us did. I was a bird over the sea for as long as it takes to breathe in.", "We are putting the roof on the inn. It is a bad roof. Come and see it."] if f.has("end_free") else ["You came back. You are... are you sleeping? You do not look as though you sleep.", "I leave a lamp in the window now. I do not know why. It feels as if somebody is keeping watch and might like the company.", "We are putting the roof on the inn. Nobody burned it this week. I think that was you."] if f.has("end_keeper") else ["You came back. Your... Majesty. Is that the word?", "We are putting the roof on the inn. It will be a good roof. The soldiers you sent were very clear about that.", "Do you remember my grandmother's word for you? I do. I hope you do."]
-			n = "What Remains"
-			d = "It is over. Go home, or to what is left of it, and tell them."
-			gold = 2000
-			xp = 3000
-			a = [say("survivor", Quests.ruin().id, "Return to Maera at Harrow's Rest", maera), say("ruler", ald, "Take the empty lantern to Queen Ysolde", ["Set it there, by the window. It looks like any lamp.", "They will write songs, and get it wrong. I have asked them to put in the giant who was only guarding something, and the tired machine, and the physician. I do not think they will.", "But you will remember. That was always the whole of it, was it not?"] if not f.has("end_emperor") else ["You need not have knocked. It is your hall.", "I will leave the lantern with you. You may find you want a light, some night, that is not your own.", "I taught my scholars to count crowns. One, they say. One, one, one. As if it were a comfort."], {"qlantern": 1})]
 		_:
 			return {}
 	return {"id": "main%d" % i, "n": n, "d": d, "main": true, "st": 0, "cnt": 0, "stages": a, "gold": gold, "xp": xp, "i": i}

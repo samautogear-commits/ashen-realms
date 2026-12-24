@@ -1,7 +1,7 @@
 extends Control
 # The Ashen Realms server. Holds accounts, characters, time, chat, parties, guilds, trades, the market and duels,
 # and decides which player's game runs the creatures of each area.
-const VERSION := "0.3.0"
+const VERSION := "0.4.0"
 const PARTY := 6
 const SLOTS := 4
 const FAR := 400.0
@@ -9,7 +9,7 @@ const NOTRADE := ["seal", "letter", "relic", "seed"]
 const PASS := ["mspawn", "mst", "mev", "mgone", "mhit", "hit", "stat", "heal", "mset", "raise", "give", "want"]
 const ROUND := ["act", "cast", "shot", "fx"]
 var wire := Wire.new()
-var cfg := {"name": "Ashen Realms", "port": Wire.PORT, "most": 32, "welcome": "Welcome to the realm."}
+var cfg := {"name": "Ashen Realms", "port": Wire.PORT, "most": 64, "welcome": "Welcome to the realm."}
 var dir := ""
 var only := ""
 var P := {}  # connection id -> who that is
@@ -277,7 +277,14 @@ func _msg(id: int, k: String, a: Array, sure: bool) -> void:
 			s.mhp = float(a[7])
 			s.lv = mini(int(a[8]), s.save.lv + 20)
 			x.pulse(id, int(a[3]) & 32 != 0)
-			for o: int in _round(id):
+			var L := _round(id)
+			var every := ceili(L.size() / 16.0)  # in a big crowd the ones close by stay smooth, the others are told less often
+			var by := 0
+			for o: int in L:
+				if every > 1:
+					var close: bool = by < 6 and P[o].pos.distance_squared_to(s.pos) < 36
+					by += int(close)
+					if not close and (s.n + o) % every != 0: continue
 				tell(o, "st", [id, a], false)
 		"zone":
 			if a.size() == 2 and a[0] is String and a[1] is Vector3:
