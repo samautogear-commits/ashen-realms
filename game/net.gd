@@ -272,15 +272,16 @@ func _stream() -> void:
 		for n: int in own:
 			var m: Mob = own[n]
 			var d := 0.0 if G.inside else m.global_position.distance_to(o.to)
+			var far := 260.0 if m.area.begins_with("@") and m.npc.has("role") else 0.0  # a city is wide, and all of its people belong to it
 			if not kn.has(n):
-				if left > 0 and d < 190 and not m.dead:
+				if left > 0 and d < 190 + far and not m.dead:
 					left -= 1
 					kn[n] = 1
 					send("to", [[p], "mspawn", [_pack(m)]])
-			elif d > 240:
+			elif d > 240 + far:
 				kn.erase(n)
 				send("to", [[p], "mgone", [n]])
-			elif sts.has(n) and not m.dead and (d < 80 or (tick + n) % 3 == 0 or m.boss != ""):
+			elif sts.has(n) and not m.dead and (d < 80 or (tick + n) % (3 if d < 190 else 9) == 0 or m.boss != ""):
 				L.append(sts[n])
 				if L.size() >= 9:
 					send("to", [[p], "mst", L], false)

@@ -280,6 +280,10 @@ func bosses(l: Array) -> void:
 			var m := G.ui.boss
 			m.hp = m.mhp * 0.3
 			await wait(2.0)
+			if m.safe > 0: print("INFO ", b, " cannot be hurt for ", m.safe)
+			for i in 40:  # nobody can be struck while they roar
+				if m.safe <= 0: break
+				await wait(0.1)
 			m.take(999999, "phys", G.player, {"nob": true})
 			await wait(0.4)
 			ok(m.dead and G.s.bosses.has(b), b + " dies and is recorded")
@@ -1402,9 +1406,17 @@ func tour(part: int) -> void: # every place in the realm, one after the other
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.32
 	cap.height = 1.5
-	for p: Dictionary in W.places:
-		if (p.id not in [23, 95, 49, 193, 253, 289, 14, 18, 20, 172] if part == 4 else p.id % 4 != part) or p.sub == "under": continue
+	var road := W.places.duplicate()  # neighbours one after the other, so that the land need not be built again and again
+	if part >= 10:
+		road.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return [int(a.pos.x / 1500.0), a.pos.z * (1 if absi(int(a.pos.x / 1500.0)) % 2 == 0 else -1)] < [int(b.pos.x / 1500.0), b.pos.z * (1 if absi(int(b.pos.x / 1500.0)) % 2 == 0 else -1)])
+		road = road.slice(road.size() * (part - 10) / 16, road.size() * (part - 9) / 16)
+	var last := Time.get_ticks_msec()
+	for p: Dictionary in road:
+		if (p.id not in [23, 95, 49, 193, 253, 289, 14, 18, 20, 172] if part == 4 else p.id % 4 != part and part < 10) or p.sub == "under": continue
 		n += 1
+		if n % 10 == 0:
+			print("INFO at ", n, " of ", road.size(), " ms ", Time.get_ticks_msec() - last)
+			last = Time.get_ticks_msec()
 		var g: Vector3 = G.game.gate(p) if p.type in ["city", "town", "castle"] else p.pos + Vector3(0, 0, minf(p.rad * 0.7, 26))
 		g.y = W.height(g.x, g.z) + 0.3
 		G.player.global_position = g
@@ -1422,6 +1434,10 @@ func tour(part: int) -> void: # every place in the realm, one after the other
 		var why := ""
 		var st: Site = W.sites.get(p.id)
 		if st == null: why += " not built;"
+		elif p.type in ["city", "town", "camp", "giantcamp", "nest"]:  # people come a moment after the walls
+			for k in 40:
+				if st.live and not st.actors.is_empty(): break
+				await wait(0.1)
 		var me := G.player.global_position
 		if me.y < W.height(me.x, me.z) - 0.8: why += " fell under the ground;"
 		if me.distance_to(g) > 12: why += " thrown %d m away;" % me.distance_to(g)
@@ -1454,7 +1470,7 @@ func tour(part: int) -> void: # every place in the realm, one after the other
 				if a.global_position.y < f - 1.0: why += " %s under the ground;" % a.nm
 				elif a.global_position.y > f + 7.0: why += " %s %.0f m in the air;" % [a.nm, a.global_position.y - f]
 			if p.type in ["city", "town"] and st.actors.size() < 5: why += " only %d people;" % st.actors.size()
-			if p.type in ["camp", "giantcamp", "nest"] and st.actors.is_empty(): why += " nobody there;"
+			if p.type in ["camp", "giantcamp", "nest"] and st.actors.is_empty(): why += " nobody there (live %s, %d to come, cleared %s, calm %s);" % [st.live, st.spawns.size(), G.s.cleared.get(str(p.id), "-"), G.game.calm(p.pos)]
 		if why != "":
 			bad += 1
 			print("FAIL ", nm, ":", why.left(260))
@@ -1462,6 +1478,7 @@ func tour(part: int) -> void: # every place in the realm, one after the other
 		if n % 7 == 0: await shot("wt%d_%d" % [part, n / 7])
 	print("INFO places ", n, " doors ", doors, " people and beasts ", folk, " with problems ", bad)
 func t_world4() -> void: await tour(4)
+func t_part() -> void: await tour(10 + int(OS.get_environment("PART")))
 func t_remenu() -> void: # in and out of a game, again and again
 	for i in 14:
 		await G.game.new_game({"name": "Again", "race": "Human", "bg": "Soldier"})
@@ -2203,3 +2220,70 @@ func t_lands() -> void:  # one land: its city, a town, a castle and the people o
 			cam_at(m.home + f * 6 + Vector3(0, 2.0, 0), m.home + Vector3(0, 1.0, 0))
 			await wait(0.5)
 			await shot("r%d_%d_n" % [rg, i])
+func t_mill() -> void:  # the mills turn, and winter comes to every land
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.ui.hud.visible = false
+	G.s.time = 11.0
+	var done_ := false
+	for p: Dictionary in G.world.places:
+		if p.type not in ["town", "city"] or p.sub == "under" or done_: continue
+		await go(Burg.arrive(p))
+		var st: Site = G.world.sites[p.id]
+		if st.sails.is_empty(): continue
+		done_ = true
+		var x: Transform3D = st.sails[0][0]
+		var c := x.origin
+		cam_at(c + x.basis.z.normalized() * 20 + Vector3(4, -2, 0), c - Vector3(0, 2, 0))
+		await wait(1.0)
+		await shot("mill0")
+		var im := get_viewport().get_texture().get_image()
+		await wait(1.3)
+		await shot("mill1")
+		var im2 := get_viewport().get_texture().get_image()
+		var df := 0
+		for i in 40:
+			for j in 40:
+				var q := Vector2i(440 + i * 10, 80 + j * 10)
+				if absf(im.get_pixelv(q).get_luminance() - im2.get_pixelv(q).get_luminance()) > 0.15: df += 1
+		print("INFO points of the picture that moved: ", df)
+		ok(df > 20, "the mill of %s turns" % p.name)
+	ok(done_, "a mill was found")
+	for rg in ([] if OS.has_environment("MILL") else [0, 1, 2, 3, 4, 5, 7, 8, 9]):
+		var p := find("town", rg)
+		G.s.time = 35.0  # the middle of winter
+		await go(p.pos + Vector3(p.rad + 26, 0, 14), -PI / 2)
+		await wait(5.0)
+		var w: float = G.world.get("snow") if G.world.get("snow") != null else -1.0
+		G.player.cam.current = true
+		print("INFO winter in ", G.REG[rg], " snow ", w, " weather ", G.world.weather)
+		await shot("winter%d" % rg)
+func t_foot() -> void:  # what stands at the foot of the ramps
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.s.time = 11.0
+	G.ui.hud.visible = false
+	var p: Dictionary = G.world.places[int(OS.get_environment("ID"))]
+	await go(Burg.arrive(p))
+	await wait(2)
+	var st: Site = G.world.sites[p.id]
+	var sp := G.player.get_world_3d().direct_space_state
+	var k := 0
+	for h: Dictionary in st.homes:
+		var q := PhysicsShapeQueryParameters3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.32
+		cap.height = 1.5
+		q.shape = cap
+		q.collision_mask = 1
+		q.transform.origin = Vector3(h.out.x, G.floor_y(h.out) + 1.15, h.out.z)
+		var hit := sp.intersect_shape(q, 4)
+		if hit.is_empty(): continue
+		var r := sp.intersect_ray(PhysicsRayQueryParameters3D.create(h.out + Vector3(0, 6, 0), h.out - Vector3(0, 4, 0), 1))
+		print("INFO ", h.name, " out ", h.out - p.pos, " ground ", G.world.height(h.out.x, h.out.z) - p.pos.y, " first solid from above ", r.position.y - p.pos.y if r else -99.0, " hits ", hit.map(func(x: Dictionary) -> String: return str(x.collider)))
+		if k < 6:
+			var d: Vector3 = (p.pos - h.out).normalized()
+			cam_at(h.out + d * 9 + Vector3(0, 5, 0), h.out)
+			await wait(0.5)
+			await shot("foot%d" % k)
+			k += 1

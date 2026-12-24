@@ -306,17 +306,18 @@ static func house(s: Site, c: Vector3, yaw: float, w: float, d: float, st: int, 
 	s.homes.append({"kind": kind, "out": foot, "key": key, "name": nm})
 	if kind == "smith":
 		var fx := g.xf  # the forge works in the open, at the front corner
-		Kit.at(g, fx * Vector3(-w / 2 + 1.1, 0.0, dz + 1.0), yaw)
+		var fo := minf(-w / 2 + 2.3, -1.75)  # never in front of the door
+		Kit.at(g, fx * Vector3(fo - 1.2, 0.0, dz + 1.0), yaw)
 		Kit.anvil(g)
 		s.spots.append({"pos": g.xf * Vector3(0, 1, 0.2), "label": "Use forge", "kind": "station", "st": "forge"})
-		g.xf = fx * Transform3D(Basis.IDENTITY, Vector3(-w / 2 + 2.3, 0.0, dz + 0.55))
+		g.xf = fx * Transform3D(Basis.IDENTITY, Vector3(fo, 0.0, dz + 0.55))
 		g.set_mat(64, trim * 0.8, 0, 1.6)
 		g.box(Vector3(0, 0.4, 0), Vector3(0.95, 0.8, 0.8))
 		g.set_mat(7, Color.WHITE, 2.4, 1.2)
 		g.box(Vector3(0, 0.82, 0), Vector3(0.7, 0.08, 0.55))
 		Kit.fire(g, Vector3(0, 0.85, 0), 0.5)
 		s.lights.append([g.xf * Vector3(0, 1.5, 0.6), Color(1, 0.45, 0.15), 8.0, false])
-		s.homes[-1].work = fx * Vector3(-w / 2 + 1.1, 0, dz + 1.9)
+		s.homes[-1].work = fx * Vector3(fo - 1.2, 0, dz + 1.9)
 	g.xf = Transform3D.IDENTITY
 	f.xf = Transform3D.IDENTITY
 static func _timber(f: Geo, w: float, d: float, st: int, j: float, jw: float, wood: Color, r: RandomNumberGenerator) -> void:

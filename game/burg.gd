@@ -185,6 +185,7 @@ static func town(s: Site, city: bool) -> void:
 	lots.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2])
 	var most := (290 if R > 200 else 180) if city else 44
 	var nms := {"tavern": ["The Prancing Boar", "The Drowsy Drake", "The Cracked Flagon", "The Laughing Giant", "The Ember & Ale", "The Silver Stag", "The Weary Wanderer", "The Crooked Crown", "The Merry Badger"], "smith": ["Ironsong Smithy", "Hammerfall Forge", "The Red Anvil", "Blackcoal Smithy"], "shop": ["General Goods", "The Pedlar's Rest", "Curios & Wares", "Threadbare Trading", "The Honest Scale", "Lantern & Rope"], "chapel": ["Temple of the First Light", "Chapel of the Dawn"], "alchemist": ["The Bubbling Retort", "Moonpetal Apothecary"], "guild": ["Guildhall"], "forsale": ["Vacant House"]}
+	var ways: Array[Rect2] = []  # the ground in front of the doors that must stay free
 	for i in mini(most, lots.size()):
 		var q: Rect2 = lots[i][0]
 		var kind: String = roles[i] if i < roles.size() else "home"
@@ -202,6 +203,13 @@ static func town(s: Site, city: bool) -> void:
 			elif u < 0.44 and sty.r != 18: own.merge({"r": 18, "rt": Color(0.95, 0.88, 0.75), "pitch": 0.8}, true)
 			if r.randf() < 0.4: own.shut = G.pick([Color(0.25, 0.45, 0.3), Color(0.5, 0.2, 0.18), Color(0.25, 0.35, 0.55), Color(0.6, 0.5, 0.25), Color(0.7, 0.68, 0.6)], r)
 			own.door = G.pick([Color.WHITE, Color(0.7, 0.9, 1.3), Color(1.3, 0.7, 0.6), Color(0.7, 1.2, 0.75), Color(1.3, 1.1, 0.6)], r)
+		var front := func(l: float) -> Rect2: return Rect2(m.x - 1.4, q.position.y - l if lots[i][1] > 1.0 else q.end.y, 2.8, l)
+		var way: Rect2 = front.call(3.9 + own.stilt * 1.6 if own.stilt > 0.1 else 2.2)
+		if own.stilt > 0.1 and ways.any(func(o: Rect2) -> bool: return o.intersects(way)):  # its ramp would run into the one across the street
+			own = own.duplicate()
+			own.stilt = 0.0
+			way = front.call(2.2)
+		ways.append(way)
 		Sites.house(s, at, p.get("a", 0.0) + lots[i][1], q.size.x, q.size.y, 2 if big or r.randf() < (0.62 if city else 0.3) else 3 if city and r.randf() < 0.2 else 1, own, kind, G.pick(nms[kind], r) if nms.has(kind) else "House of " + Names.surname(r))
 	for i in range(most, lots.size()):  # and gardens where nobody has built yet
 		var q: Rect2 = lots[i][0]
