@@ -22,7 +22,7 @@ static func pmat(c: Color, glow: bool) -> StandardMaterial3D:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if glow:
 		m.albedo_texture = Shot.dot()
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	return m
@@ -37,7 +37,7 @@ static func puff_mesh() -> QuadMesh:
 				var d := Vector2(x - 7.5, y - 7.5).length() / 7.5
 				im.set_pixel(x, y, Color(1, 1, 1, clampf(1.05 - d, 0, 1) * (0.55 + 0.45 * G.h1(x, y))))
 		m.albedo_texture = ImageTexture.create_from_image(im)
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_puff.material = m
 	return _puff

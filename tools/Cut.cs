@@ -20,18 +20,18 @@ public static class Cut {
       using(var p1=new Pen(Color.FromArgb((int)(70*a),0,0,0),z*.30f){LineJoin=LineJoin.Round})g.DrawPath(p1,path);
       using(var p2=new Pen(Color.FromArgb(A,22,10,6),z*.13f){LineJoin=LineJoin.Round})g.DrawPath(p2,path);
       var b=path.GetBounds();using(var br=new LinearGradientBrush(new PointF(0,b.Top-2),new PointF(0,b.Bottom+2),Color.FromArgb(A,255,240,185),Color.FromArgb(A,236,158,48)))g.FillPath(br,path);}}
+  static byte[] tv=Mk(); static byte[] Mk(){var t=new byte[256];for(int i=0;i<256;i++)t[i]=(byte)Math.Round(16+i*219/255.0);return t;}
+  static void Tv(Bitmap b){var d=b.LockBits(new Rectangle(0,0,W,H),ImageLockMode.ReadWrite,PixelFormat.Format24bppRgb);int n=d.Stride*H;var p=new byte[n];System.Runtime.InteropServices.Marshal.Copy(d.Scan0,p,0,n);for(int i=0;i<n;i++)p[i]=tv[p[i]];System.Runtime.InteropServices.Marshal.Copy(p,0,d.Scan0,n);b.UnlockBits(d);}
   static byte[] Frame(int i,ImageCodecInfo jc,EncoderParameters ep){double t=i/(double)FPS;Shot s=shots[shots.Count-1];foreach(var x in shots)if(t>=x.t-1e-6&&t<x.t+x.d-1e-6){s=x;break;}
     int k=Math.Min(s.f.Length-1,Math.Max(0,(int)Math.Round((t-s.t)*FPS)));double dark=0;
     if(t<1.6)dark=1-Sm(t/1.6);if(t>T-1.3)dark=Math.Max(dark,Sm((t-(T-1.3))/1.1));
     double white=(t>=16&&t<16.14)?(1-(t-16)/.14)*.85:0;double shade=s.n=="title"?0.34*Sm((t-s.t)/.8):0;
-    bool any=dark>0||white>0||shade>0;foreach(var w in txt)if(t>=w.t&&t<w.t+w.d)any=true;
-    if(!any)return File.ReadAllBytes(s.f[k]);
-    using(var m=new Bitmap(s.f[k]))using(var b=new Bitmap(W,H,PixelFormat.Format24bppRgb))using(var g=Graphics.FromImage(b)){g.DrawImage(m,new Rectangle(0,0,W,H));g.SmoothingMode=SmoothingMode.AntiAlias;
+        using(var m=new Bitmap(s.f[k]))using(var b=new Bitmap(W,H,PixelFormat.Format24bppRgb))using(var g=Graphics.FromImage(b)){g.DrawImage(m,new Rectangle(0,0,W,H));g.SmoothingMode=SmoothingMode.AntiAlias;
       if(shade>0)using(var br=new SolidBrush(Color.FromArgb((int)(255*shade),6,4,12)))g.FillRectangle(br,0,0,W,H);
       foreach(var w in txt)if(t>=w.t&&t<w.t+w.d)Word(g,w,t);
       if(white>0)using(var br=new SolidBrush(Color.FromArgb((int)(255*white),255,226,180)))g.FillRectangle(br,0,0,W,H);
       if(dark>0)using(var br=new SolidBrush(Color.FromArgb((int)(255*dark),0,0,0)))g.FillRectangle(br,0,0,W,H);
-      using(var ms=new MemoryStream()){b.Save(ms,jc,ep);return ms.ToArray();}}}
+      Tv(b);using(var ms=new MemoryStream()){b.Save(ms,jc,ep);return ms.ToArray();}}}
   static void CC(BinaryWriter w,string s){w.Write(Encoding.ASCII.GetBytes(s));}
   public static void Run(string root,string[] plan,string[] words,string[] cues,double only){F=root+"\\shots\\film\\";S=root+"\\game\\snd\\";T=0;
     foreach(var l in plan){var p=l.Split(' ');var s=new Shot{n=p[0],t=T,d=double.Parse(p[1],System.Globalization.CultureInfo.InvariantCulture)};s.f=Directory.GetFiles(F+p[0],"*.jpg");Array.Sort(s.f);if(s.f.Length<s.d*FPS-1)Console.WriteLine("only "+s.f.Length+" pictures in "+s.n);T+=s.d;shots.Add(s);}

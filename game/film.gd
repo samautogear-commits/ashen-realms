@@ -76,7 +76,7 @@ func hill(c: Vector3, r: float) -> Vector3:  # a dry spot above the place, with 
 	for i in 64:
 		for k in 6:
 			var a := i * TAU / 64
-			var p := gy(c + Vector3(cos(a), 0, sin(a)) * (r + 90 + k * 35))
+			var p: Vector3 = gy(c + Vector3(cos(a), 0, sin(a)) * (r + 90 + k * 35))
 			if G.world.water_y(p) > p.y - 1.5: continue
 			var up := p.y - c.y
 			if up < 3 or up > 70: continue
@@ -114,29 +114,39 @@ func land(p: Dictionary) -> void:
 	wea = "clear"
 	await q.wait(1.5)
 # ---- the quiet part ----
-func s_dawn() -> void:  # 8 s: mist and mountains, then the hero comes over the hill and sees the city
-	var c: Dictionary = Quests.city(3)
-	G.s.time = 7.4
-	var a := hill(c.pos, c.rad)
-	await q.go(a)
+func s_peaks() -> void:  # 4.8 s: the mountains at sunrise
+	await glide(Quests.city(0), Vector3(-250, 74, 330), Vector3(-190, 60, 262), Vector3(0, 34, 0), 4.8, 6.9)
+func s_dawn() -> void:  # 3.2 s: the hero walks through the golden fields towards a castle
+	var c: Dictionary = q.find("castle", 8)
+	G.s.time = 7.9
+	var best := Vector3.ZERO
+	var top := -1e9
+	for i in 48:  # open ground, no trees near, the castle in sight
+		var a := i * TAU / 48
+		var p: Vector3 = gy(c.pos + Vector3(cos(a), 0, sin(a)) * (c.rad + 70))
+		var bad := 0.0
+		for j in 8:
+			var m: Vector3 = gy(p.lerp(c.pos, j / 10.0))
+			if G.world.water_y(m) > m.y - 0.5: bad += 20
+			bad += maxf(0, m.y - lerpf(p.y + 2, c.pos.y + 8, j / 10.0)) * 3
+		var sc: float = p.y - c.pos.y - bad - G.rng.randf() * 0.01
+		if sc > top:
+			top = sc
+			best = p
+	await q.go(best)
 	clear()
-	wea = "clear"
-	await q.wait(2)
-	var d := (c.pos - G.player.global_position) as Vector3
+	await q.wait(1.5)
+	var d := (c.pos - best) as Vector3
 	d.y = 0
 	d = d.normalized()
 	var s := d.cross(Vector3.UP)
-	G.player.global_position = gy(G.player.global_position - d * 7, 0.3)
 	look_to(c.pos)
 	Input.action_press("fwd")
-	await q.wait(0.3)
-	var o: Vector3 = G.player.global_position
-	await roll(8.0, func(t: float, u: float) -> void:
+	await q.wait(0.6)
+	await roll(3.2, func(_t: float, u: float) -> void:
 		look_to(c.pos)
 		var p := G.player.global_position
-		if t > 4.2: Input.action_release("fwd")
-		var e := p - d * lerpf(5.5, 3.6, smoothstep(0, 1, u)) + s * lerpf(-2.6, 1.3, smoothstep(0, 1, u))
-		eye(gy(e, lerpf(0.9, 7.0, smoothstep(0.35, 1, u))), p + d * 30 + Vector3(0, lerpf(6, -1.5, smoothstep(0, 1, u)), 0), lerpf(50, 58, u)))
+		eye(gy(p - d * lerpf(3.4, 4.6, u) + s * lerpf(1.5, 1.0, u), lerpf(1.5, 2.3, u)), p + d * 7 + Vector3(0, 0.9, 0), 58))
 func s_river() -> void:  # 3.2 s along the water
 	G.s.time = 9.0
 	var r: Array = G.world.data.rivers[83]
@@ -213,17 +223,44 @@ func s_webs() -> void: await boss("webs", 1.6, 9, ["leap", 1.0, 3], 17.5, 0.0, 3
 func s_hollow() -> void: await boss("hollowking", 1.6, 6, ["melee", 1.0, 1.4], 17.6, 0.1, 2.4, 3.6)
 func s_colossus() -> void: await boss("colossus", 3.2, 9, ["slam", 1.4, 5], 12.0, 0.4, -5.0, 7.0)
 func s_nythrax() -> void: await boss("nythrax", 3.2, 15, ["breath", 1.0, 3, "fire"], 16.8, 0.1, -3.8, 5.0)
-func s_city() -> void:  # 3.2 s down a busy street
+func s_city() -> void:  # 3.2 s among the people of a city
 	var p: Dictionary = Quests.city(3)
-	var b := Burg.frame(p, G.world.height(p.pos.x, p.pos.z))
 	await q.go(Burg.arrive(p))
 	G.s.time = 11.0
-	await q.wait(2.5)
+	await q.wait(3)
 	G.player.visible = false
-	var h := Burg.half(p)
+	var L: Array = G.actors.filter(func(a: Variant) -> bool: return a is Mob and a.npc.get("place", -1) == p.id and a.visible)
+	# the best group that the camera can see from its whole path, with no wall or post in the way
+	var space := G.player.get_world_3d().direct_space_state
+	var best: Array = []
+	var top := -1.0
+	for a: Mob in L:
+		for i in 12:
+			var o: Vector3 = a.global_position
+			var to := Vector3(cos(i * TAU / 12), 0, sin(i * TAU / 12))
+			var s := to.cross(Vector3.UP)
+			var ok := true
+			for j in 5:
+				var e: Vector3 = o - to * 9.5 + s * lerpf(-1.6, 1.6, j / 4.0) + Vector3(0, 1.9, 0)
+				for w: Vector3 in [o + Vector3(0, 1.4, 0), o + to * 14 + s * 7 + Vector3(0, 2.5, 0), o + to * 14 - s * 7 + Vector3(0, 2.5, 0), e + s * 2.5 - to, e - s * 2.5 - to]:
+					var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(e, w))
+					if h and not h.collider is Mob: ok = false
+				if not ok: break
+			if not ok: continue
+			var k := 0.0
+			for b: Mob in L:
+				var v: Vector3 = b.global_position - (o - to * 9.5)
+				var z := v.dot(to)
+				if z > 4 and z < 30 and absf(v.dot(s)) < z * 0.7: k += 1.0 if z < 16 else 0.5
+			if k > top:
+				top = k
+				best = [o, to, s]
+	print("INFO people in the picture ", top, " of ", L.size())
+	var o: Vector3 = best[0]
+	var to: Vector3 = best[1]
+	var s: Vector3 = best[2]
 	await roll(3.2, func(_t: float, u: float) -> void:
-		var e := b * Vector3(lerpf(-h * 0.18, h * 0.12, u), 0, h * 0.34)
-		eye(gy(e, 2.1), b * Vector3(h * 0.02, 5.5, -h * 0.4), 62))
+		eye(gy(o - to * 9.5 + s * lerpf(-1.6, 1.6, u), 1.9), o + to * 6 + Vector3(0, 1.6, 0), 58))
 func s_ride() -> void:  # 3.2 s on horseback
 	G.s.mounts = ["bay"]
 	G.s.time = 16.6
@@ -320,16 +357,19 @@ func s_crypt() -> void:  # 3.2 s: down in the dark
 	var m := put_in("skeleton", p.global_position + d * 6)
 	Input.action_press("fwd")
 	Input.action_press("block")
+	await q.wait(0.95)
 	await roll(3.2, func(t: float, _u: float) -> void:
-		if t > 0.7: Input.action_release("fwd")
-		if t > 1.1:
+		if t > 0.05: Input.action_release("fwd")
+		if t > 0.35:
 			Input.action_release("block")
 			p.sp = 200
 			if int(t * 60) % 38 == 0: strike()
 		if is_instance_valid(m) and not m.dead:
 			m.foe = p
 			look_to(m.global_position)
-		p.cam.current = true)
+		var r := Basis(Vector3.UP, p.yaw).x
+		var b := Basis(Vector3.UP, p.yaw).z
+		eye(p.global_position + r * 2.9 + b * 2.4 + Vector3(0, 1.5, 0), p.global_position - b * 1.3 + Vector3(0, 1.1, 0), 58))
 func put_in(id: String, at: Vector3) -> Mob:
 	var m := Mob.make(id, 8, at + Vector3(0, 0.2, 0), {})
 	G.game.add_child(m)
