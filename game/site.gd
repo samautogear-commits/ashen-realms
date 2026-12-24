@@ -83,7 +83,7 @@ func _open(q: Vector2i) -> Vector2i:
 func bake() -> void:  # the slow part, still on the worker
 	for k: Vector2i in cells:
 		var c: Array = cells[k]
-		bodies.append([c[0].arrays() if c[0].v.size() > 0 else [], c[1].arrays() if c[1].v.size() > 0 else [], c[0].faces])
+		bodies.append([c[0].arrays() if c[0].v.size() > 0 else [], c[1].arrays() if c[1].v.size() > 0 else [], c[0].faces, c[0].lods(), c[1].lods()])
 	cells.clear()
 	g = null
 	d = null
@@ -91,7 +91,7 @@ func _piece(b: Array, w: World) -> void:
 	for i in 2:
 		if b[i].is_empty(): continue
 		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b[i])
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b[i], [], b[3 + i])
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.material_override = w.m_site

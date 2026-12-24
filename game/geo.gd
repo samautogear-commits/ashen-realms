@@ -6,6 +6,8 @@ var c := PackedColorArray()
 var uv := PackedVector2Array()
 var uv2 := PackedVector2Array()
 var ix := PackedInt32Array()
+var lo := PackedInt32Array()  # the same shapes for far away, where boxes keep their plain edges
+var edge := 0.0  # the largest rounding used
 var bones := PackedInt32Array()
 var wts := PackedFloat32Array()
 var layer := 16
@@ -41,6 +43,10 @@ func _tri(a: int, b: int, d: int) -> void:
 	ix.append(a)
 	ix.append(b)
 	ix.append(d)
+	if not skinned:
+		lo.append(a)
+		lo.append(b)
+		lo.append(d)
 	if solid and not skinned:
 		faces.append(v[a])
 		faces.append(v[b])
@@ -74,18 +80,11 @@ func box(ctr: Vector3, s: Vector3, b := Basis.IDENTITY, bottom := false) -> void
 		_box(ctr, s, b, bottom)
 		return
 	e = minf(e * 0.24, 0.1)
-	if solid:  # to walk against, the plain shape is enough
-		var X := b.x * s.x
-		var Y := b.y * s.y
-		var Z := b.z * s.z
-		var O := ctr - (X + Y + Z) * 0.5
-		for q: Array in [[O + Z, X, Y], [O + X, -X, Y], [O + X + Z, -Z, Y], [O, Z, Y], [O + Y + Z, X, -Z]] + ([[O, X, Z]] if bottom else []):
-			var p0: Vector3 = xf * (q[0] as Vector3)
-			var p1: Vector3 = xf * (q[0] + q[2] as Vector3)
-			var p2: Vector3 = xf * (q[0] + q[1] + q[2] as Vector3)
-			var p3: Vector3 = xf * (q[0] + q[1] as Vector3)
-			faces.append_array([p0, p1, p2, p0, p2, p3])
+	edge = maxf(edge, e)
 	var was := solid
+	var kept := ix.size()  # to walk against and to see from afar, the plain shape is enough
+	_box(ctr, s, b, bottom)
+	ix.resize(kept)
 	solid = false
 	var h := s * 0.5
 	var y0 := -h.y + (e if bottom else 0.0)
@@ -207,16 +206,16 @@ func ball(p: Vector3, r: Vector3, sides := 8, rows := 5) -> void:
 	tube(a, sides, false)
 func blob(p: Vector3, r: Vector3, seed_: int, rough := 0.25, sides := 7, rows := 4) -> void:
 	var s := v.size()
+	var i0 := ix.size()
+	var f0 := faces.size()
 	ball(p, r, sides, rows)
-	var fs := faces.size() - (ix.size())
+
 	for i in range(s, v.size()):
 		var q := v[i]
 		var h := absf(sin(snappedf(q.x, 0.01) * 12.9 + snappedf(q.y, 0.01) * 78.2 + snappedf(q.z, 0.01) * 37.7 + seed_) * 43758.5)
 		v[i] = xf * p + (q - xf * p) * (1.0 - rough + rough * 2.0 * (h - floorf(h)))
-	if fs >= 0 and solid and not skinned:
-		for i in ix.size():
-			if ix[i] >= s and fs + i < faces.size():
-				faces[fs + i] = v[ix[i]]
+	if solid and not skinned:
+		for i in range(i0, ix.size()): faces[f0 + i - i0] = v[ix[i]]
 func card(p: Vector3, w: float, h: float, yaw: float, pitch := 0.0) -> void:
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	quad(p - b.x * w * 0.5, b.x * w, b.y * h, true)
@@ -255,8 +254,9 @@ func arrays() -> Array:
 		a[Mesh.ARRAY_BONES] = bones
 		a[Mesh.ARRAY_WEIGHTS] = wts
 	return a
+func lods() -> Dictionary: return {edge * 1.6: lo} if edge > 0 and not skinned and lo.size() < ix.size() * 0.9 else {}
 func mesh() -> ArrayMesh:
 	var m := ArrayMesh.new()
 	if v.size() > 0:
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays())
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays(), [], lods())
 	return m

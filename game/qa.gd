@@ -2553,3 +2553,35 @@ func t_rooms() -> void:  # how the insides look with the ink, the worn walls and
 		await G.game.leave()
 		await wait(0.6)
 		i += 1
+func t_pace() -> void:  # how long a picture takes in the busiest places
+	await start("Human", "Soldier", 20)
+	god_on()
+	G.s.time = 11.0
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var L: Array = []
+	for t in [["city", 3], ["city", 1], ["city", 6], ["town", 3], ["castle", 4], ["rest", 3]]:
+		for q: Dictionary in G.world.places:
+			if q.type == t[0] and q.region == t[1] and q.sub != "under":
+				L.append(q)
+				break
+	for q: Dictionary in L:
+		await go(q.pos + Vector3(6, 1, 10))
+		await wait(4)
+		for m in 2:
+			G.cfg.ink = m == 0
+			G.world.set_quality()
+			await wait(1)
+			var g := 0.0
+			var c := 0.0
+			var f := Engine.get_frames_drawn()
+			var t0 := Time.get_ticks_msec()
+			var worst := 0
+			for i in 90:
+				var a := Time.get_ticks_msec()
+				G.player.yaw += 0.07
+				await get_tree().process_frame
+				worst = maxi(worst, Time.get_ticks_msec() - a)
+				g += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+				c += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+			print("INFO %s %s  %.0f fps  gpu %.1f ms  cpu %.1f ms  worst %d ms  tris %d" % [q.name, "ink" if m == 0 else "plain", (Engine.get_frames_drawn() - f) * 1000.0 / (Time.get_ticks_msec() - t0), g / 90, c / 90, worst, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
