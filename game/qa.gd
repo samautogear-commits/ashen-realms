@@ -40,6 +40,64 @@ func find(type: String, reg := -1, sub := "") -> Dictionary:
 	for p: Dictionary in G.world.places:
 		if p.type == type and (reg < 0 or p.region == reg) and (sub == "" or p.sub == sub): return p
 	return {}
+func t_folk() -> void:  # people of every kind, from the front, the side and the back, standing and running  (env SET=name)
+	await start("Human", "Soldier", 12)
+	god_on()
+	G.ui.hud.visible = false
+	G.s.time = 11.0
+	var pre := OS.get_environment("SET")
+	await go(find("town", 3).pos + Vector3(6, 0, 10))
+	var at := G.player.global_position + Vector3(0, 0, 14)
+	var L: Array = []
+	var W := [["Human", {"fem": true, "style": 5}, {"cape": Color(0.5, 0.1, 0.1)}], ["Saurian", {}, {"cape": Color(0.15, 0.25, 0.45), "chest": Items.armor("chest", "Cloth"), "legs": Items.armor("legs", "Cloth"), "feet": Items.armor("feet", "Leather")}], ["Beastfolk", {}, {"chest": Items.armor("chest", "Leather"), "legs": Items.armor("legs", "Leather"), "feet": Items.armor("feet", "Leather"), "hands": Items.armor("hands", "Leather")}], ["Dragonkin", {}, {"cape": Color(0.2, 0.2, 0.22), "chest": Items.armor("chest", "Steel"), "legs": Items.armor("legs", "Steel"), "feet": Items.armor("feet", "Steel")}], ["Human", {"robe": true}, {"chest": Items.armor("chest", "Cloth"), "feet": Items.armor("feet", "Cloth")}]]
+	for i in W.size():
+		var l: Dictionary = Player.RACES[W[i][0]][2].duplicate(true)
+		l.merge(W[i][1], true)
+		var r := Rig.new()
+		G.game.add_child(r)
+		r.fine = true
+		r.build(l, W[i][2])
+		r.global_position = at + Vector3((i - 2) * 1.15, 0, 0)
+		r.global_position.y = G.floor_y(r.global_position)
+		L.append(r)
+	var cam := Camera3D.new()
+	G.game.add_child(cam)
+	cam.fov = 38
+	cam.current = true
+	for q: Array in [["front", 0.0, 0.0], ["back", PI, 0.0], ["side", PI * 0.5, 0.0], ["run", PI * 0.72, 5.5]]:
+		for i in 110:
+			for r: Rig in L:
+				r.rotation.y = q[1]
+				r.speed = q[2]
+				r.tick(1.0 / 60)
+			cam.global_position = at + Vector3(0, G.floor_y(at) - at.y + 1.15, -5.6)
+			cam.look_at(cam.global_position + Vector3(0, -0.04, 1))
+			await get_tree().process_frame
+		await shot("folk%s_%s" % [pre, q[0]])
+	for i in L.size():
+		for r: Rig in L: r.rotation.y = 0.45
+		var h: Vector3 = (L[i] as Rig).global_position + Vector3(0, 1.6 * (L[i] as Rig).S, 0)
+		cam.fov = 24
+		cam.global_position = h + Vector3(0, 0.02, -1.5)
+		cam.look_at(h)
+		await wait(0.3)
+		await shot("folk%s_face%d" % [pre, i])
+	for r: Rig in L: r.rotation.y = PI
+	for i in 40:
+		for r: Rig in L: r.tick(1.0 / 60)
+		await get_tree().process_frame
+	cam.fov = 40
+	for i: int in [1, 3]:
+		cam.global_position = L[i].global_position + Vector3(0.4, 1.3, -2.4)
+		cam.look_at(L[i].global_position + Vector3(0, 0.95, 0))
+		await wait(0.2)
+		await shot("folk%s_cape%d" % [pre, i])
+	for r: Rig in L: r.rotation.y = 0.45
+	cam.fov = 24
+	cam.global_position = L[1].global_position + Vector3(0.5, 0.45, -1.7)
+	cam.look_at(L[1].global_position + Vector3(0, 0.25, 0))
+	await wait(0.3)
+	await shot("folk%s_feet" % pre)
 func t_menu() -> void:
 	await wait(2)
 	await shot("menu")

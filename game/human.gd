@@ -172,6 +172,7 @@ static func build(R: Rig, g: Geo) -> void:
 	var skin := func() -> void: g.set_mat(65 if L == 36 else L, sc, gl, 0.6)
 	var cloth := func(a: Array, m := 1.0) -> void: g.set_mat(a[0], a[1] * m * (0.66 if a[2] else 1.0), gl if a[0] == L else 0.0, 0.4)
 	var short: bool = l.get("sleeve", 0) == 1 and not heavy
+	g.worn(1)
 	var under := [32, Color(0.62, 0.56, 0.46) if c[3] == "" else Color(c[1]).lerp(Color(0.4, 0.35, 0.3), 0.55) * 0.9, 0, ""]
 	# arms
 	if monster: skin.call()
@@ -180,12 +181,16 @@ static func build(R: Rig, g: Geo) -> void:
 	var so := 0.0 if monster else 0.013 if heavy else 0.0075
 	_arms(R, g, P, "delt", so)
 	_arms(R, g, P, "uarm", so)
-	if short or (c[3] == "" and not monster): skin.call()
+	if short or (c[3] == "" and not monster):
+		g.worn(5)
+		skin.call()
+	if monster: g.worn(5)
 	_arms(R, g, P, "farm", 0.0 if short or c[3] == "" else so * (0.6 if heavy else 1.0))
 	for s: float in [-1.0, 1.0]:
 		var ua := 4 if s < 0 else 7
 		var fa := ua + 1
 		var ha := ua + 2
+		g.worn(5 if monster else 1)
 		if not monster:
 			var wy := 0.945
 			var sl: bool = short or c[3] == ""
@@ -212,6 +217,7 @@ static func build(R: Rig, g: Geo) -> void:
 			g.ball(Vector3(s * (0.205 + wd), 1.17, 0.006), Vector3(0.047, 0.044, 0.05) * ka, 10, 6)
 			if c[3] in ["Obsidian", "Dragonbone"]:
 				R._t(g, [[Vector3(s * (0.215 + wd), 1.46, 0), 0.022, 0.022, ua], [Vector3(s * (0.29 + wd), 1.56, 0), 0.002, 0.002, ua]], 6)
+		g.worn(4 if h[3] != "" else 5)
 		if h[3] != "":
 			g.set_mat(h[0], h[1], 0, 0.4)
 			if h[2]: _arm(g, P, "farm", 0.017, s)
@@ -224,13 +230,16 @@ static func build(R: Rig, g: Geo) -> void:
 				R._t(g, [[Vector3(s * (0.189 + wd), 0.82, -0.031 + i * 0.0185), 0.008, 0.008, ha], [Vector3(s * (0.165 + wd), 0.775, -0.04 + i * 0.022), 0.0015, 0.0015, ha]], 5)
 	if R.arms: return
 	# body
+	g.worn(5 if monster else 1)
 	if monster: skin.call()
 	elif c[3] == "": cloth.call(under)
 	else: cloth.call(c)
 	part(g, P, "torso", 0.0 if monster else 0.014 if heavy else 0.0105 if c[3] == "Leather" else 0.0085)
 	skin.call()
+	g.worn(5)
 	part(g, P, "neck", 0.0)
 	var lm: bool = lg[0] == L and lg[3] == ""
+	g.worn(5 if lm else 2)
 	if lm: skin.call()
 	else: cloth.call(lg)
 	part(g, P, "hips", 0.0 if lm else 0.0075)
@@ -238,6 +247,7 @@ static func build(R: Rig, g: Geo) -> void:
 	var tall: bool = f[3] != "" and f[3] != "Cloth"
 	if not tall: part(g, P, "shin", 0.0 if lm else 0.006)
 	if f[3] == "": part(g, P, "ankle", 0.0 if lm else 0.005)
+	g.worn(3 if f[3] != "" else 5)
 	if f[3] != "": g.set_mat(f[0], f[1], 0, 0.4)
 	else: skin.call()
 	part(g, P, "foot", 0.0065 if f[3] != "" else 0.0)
@@ -247,6 +257,7 @@ static func build(R: Rig, g: Geo) -> void:
 	for s: float in [-1.0, 1.0]:
 		var th := 10 if s < 0 else 13
 		var sh := th + 1
+		g.worn(3)
 		if f[3] != "":
 			g.set_mat(f[0], f[1] * 0.72, 0, 0.5)
 			var y := 0.475 if tall else 0.30
@@ -254,11 +265,13 @@ static func build(R: Rig, g: Geo) -> void:
 			g.set_mat(33, Color(0.16, 0.12, 0.1), 0, 0.5)
 			g.bone = sh + 1
 			g.box(Vector3(s * 0.107, 0.004, 0.034), Vector3(0.075, 0.02, 0.07), Basis.IDENTITY)
+		g.worn(2)
 		if lg[2]:
 			g.set_mat(lg[0], lg[1] * 1.08, 0, 0.5)
 			g.bone = sh
 			g.ball(Vector3(s * 0.1, 0.505, -0.022), Vector3(0.05, 0.062, 0.05) * kl, 10, 6)
 			R._t(g, [[Vector3(s * 0.093, 0.80, -0.004), 0.092 * kl, 0.098 * kl, th], [Vector3(s * 0.0975, 0.60, -0.006), 0.073 * kl, 0.078 * kl, th]], 14)
+	g.worn(6)
 	if c[3] != "":
 		var bw: float = (0.158 + 0.02 * am.waist) * (k + am.waist * 0.4 + am.hips * 0.4)
 		var bz: float = 0.112 * (k + am.waist * 0.3) + am.belly * 0.012
@@ -284,6 +297,7 @@ static func build(R: Rig, g: Geo) -> void:
 			skirt(g, [[1.0, bw * 1.02, bz * 1.05, 0], [0.90, bw * 1.17, bz * 1.36, 0.008], [y, bw * 1.32, bz * 1.62, 0.006]])
 			g.set_mat(c[0], Color(c[1]).lerp(Color(1.0, 0.85, 0.55), 0.4), 0, 0.6)
 			skirt(g, [[y + 0.022, bw * 1.315, bz * 1.61, 0.006], [y - 0.002, bw * 1.33, bz * 1.64, 0.006]], false)
+	g.worn(8)
 	if not monster:  # collar
 		var kn: float = k + am.neck * 0.5
 		if heavy: g.set_mat(c[0], c[1] * 1.05, 0, 0.6)
@@ -303,8 +317,11 @@ static func build(R: Rig, g: Geo) -> void:
 			for i in 7:
 				var y := 1.44 - i * 0.045
 				g.box(Vector3(0, y, _front(P, y, g.src) - 0.0165), Vector3(0.012 - i * 0.0007, 0.046, 0.008), Basis.IDENTITY, true)
+	if R.eq.get("cape") or l.get("tail", false): g.set_meta(&"back", Drape.behind(g))
 	if R.eq.get("cape"): _cape(R, g, k, wd)
+	g.worn(5)
 	_head(R, g, am, k)
+	g.worn(5)
 	_extras(R, g, k, L, sc, gl)
 static func _front(P: PackedVector3Array, y: float, src: Dictionary) -> float:
 	var z := -0.09
@@ -338,27 +355,8 @@ static func _hand(g: Geo, s: float, wd: float, off: float, k: float, fa: int, ha
 		g.ix.append(base + t[i + (2 if s > 0 else 1)])
 static func _cape(R: Rig, g: Geo, k: float, wd: float) -> void:
 	g.set_mat(45, R.eq.cape, 0, 0.9)
-	var n := 8
-	for side in 2:
-		var base := g.v.size()
-		var keep := g.tint
-		if side: g.tint = keep * 0.6
-		for j in 8:
-			var u := j / 7.0
-			var y := 1.485 - u * 1.27
-			for i in n + 1:
-				var a := (i / float(n) - 0.5) * 2.0
-				var wx := (0.155 + wd) * k + u * 0.12
-				var z: float = (0.118 * k + 0.012 + u * 0.14) - a * a * 0.05 * (1 - u * 0.4) + 0.016 * u * cos(a * 8.0)
-				var b := [2, 2, 0.0] if j < 1 else [2, 16, smoothstep(1.42, 1.1, y)] if y > 1.0 else [16, 17, smoothstep(1.0, 0.55, y)]
-				g._vert(Vector3(a * wx, y, z - side * 0.004), Vector3(a * 0.35, 0.1, 1 if side == 0 else -1).normalized(), Vector2(i / float(n), u * 2), b[0], b[1], b[2])
-		for j in 7:
-			for i in n:
-				var q := base + j * (n + 1) + i
-				var d := q + n + 1
-				var f := [q, d, q + 1, q + 1, d, d + 1] if side == 0 else [q, q + 1, d, q + 1, d + 1, d]
-				for x: int in f: g.ix.append(x)
-		g.tint = keep
+	var n := 0  # the cloth itself hangs by its own rules now (drape.gd); only the clasps are part of the body
+
 	g.set_mat(31, Color.WHITE, 0, 0.3)
 	g.bone = 2
 	for s: float in [-1.0, 1.0]: g.ball(Vector3(s * 0.085, 1.475, -0.055 * k), Vector3(0.016, 0.016, 0.01), 8, 5)
@@ -375,6 +373,9 @@ static func _head(R: Rig, g: Geo, am: Dictionary, k: float) -> void:
 	var N: PackedVector3Array = h.N
 	var hs: float = l.get("head", 1.0)
 	var n := P.size()
+	var sn: float = l.get("snout", 0.0)
+	if sn > 0.0:
+		N = _muzzle(P, B0, h.T, sn, int(l.get("layer", 36)) == 35)
 	if hs != 1.0:
 		for i in n: P[i] = _H(P[i], hs)
 	var L: int = l.get("layer", 36)
@@ -429,6 +430,7 @@ static func _head(R: Rig, g: Geo, am: Dictionary, k: float) -> void:
 			if lp > 0.03: c = c.lerp(lc, minf(1.0, lp * 1.15))
 			if not R.fine and lp > 0.4 and absf(B0[i].y - 1.5955) < 0.0022: c *= 0.6
 			g.c[base + i] = c
+	g.worn(8)
 	# inside of the mouth
 	g.set_mat(51, Color(0.13, 0.03, 0.03))
 	g.bone = 3
@@ -437,21 +439,14 @@ static func _head(R: Rig, g: Geo, am: Dictionary, k: float) -> void:
 	if R.fine: g.box(_H(Vector3(0, 1.6005, -0.0785), hs), Vector3(0.024, 0.0055, 0.005) * hs, Basis.IDENTITY, true)
 	g.bone = R.B.jaw
 	if R.fine: g.box(_H(Vector3(0, 1.5885, -0.0765), hs), Vector3(0.022, 0.0045, 0.005) * hs, Basis.IDENTITY, true)
-	if l.get("snout", 0.0) > 0.0:
-		var sn: float = l.snout
-		g.set_mat(L, sc, gl, 0.6)
-		R._t(g, [[_H(Vector3(0, 1.625, -0.05), hs), 0.052 * hs, 0.05 * hs, 3], [_H(Vector3(0, 1.62, -0.09 - sn * 0.5), hs), 0.036 * hs, 0.03 * hs, 3], [_H(Vector3(0, 1.612, -0.09 - sn), hs), 0.022 * hs, 0.02 * hs, 3]], 10)
-		R._t(g, [[_H(Vector3(0, 1.588, -0.05), hs), 0.04 * hs, 0.02 * hs, R.B.jaw], [_H(Vector3(0, 1.585, -0.08 - sn * 0.8), hs), 0.018 * hs, 0.01 * hs, R.B.jaw]], 8)
-		g.set_mat(51, Color(0.05, 0.04, 0.04))
-		g.bone = 3
-		g.ball(_H(Vector3(0, 1.622, -0.095 - sn), hs), Vector3.ONE * 0.014 * hs, 7, 5)
+	if sn > 0.0: _beast_face(R, g, P, B0, hs, sn, L, sc, gl)
 	# eyes
 	var eg: float = l.get("eyeglow", 0.0)
-	var ez: float = 1.0 + am.eyesz * 0.45
+	var ez: float = 1.0 + am.eyesz * 0.45 + (0.24 if sn > 0.0 else 0.0)
 	for s: float in [-1.0, 1.0]:
 		var ec := Vector3(s * (0.0315 + am.eyesp * 0.009), EYES_Y, EYES_Z)
 		var bone: int = R.B.el if s < 0 else R.B.er
-		var ey: Color = l.get("eyes", Color(0.3, 0.45, 0.6))
+		var ey: Color = l.get("eyes", Color(0.3, 0.45, 0.6) if sn <= 0.0 else Color(0.95, 0.60, 0.08))
 		if s < 0 and l.has("eye2"): ey = l.eye2
 		g.bone = bone
 		if eg > 0.0:
@@ -461,7 +456,7 @@ static func _head(R: Rig, g: Geo, am: Dictionary, k: float) -> void:
 		else:
 			g.set_mat(51, Color(0.83, 0.80, 0.77))
 			g.ball(_H(ec, hs), Vector3.ONE * 0.0131 * hs * ez, 10, 7)
-			_iris(g, _H(ec, hs), 0.0133 * hs * ez, ey, 0.0, bone, false)
+			_iris(g, _H(ec, hs), 0.0133 * hs * ez, ey, 0.12 if sn > 0.0 else 0.0, bone, false, sn > 0.0)
 		g.set_mat(L, sc * Color(0.93, 0.86, 0.86) if not l.has("shadow") else sc.lerp(l.shadow, 0.6), gl, 0.6)
 		_lid(g, _H(ec, hs), 0.0142 * hs * ez, R.B.lids)
 		# lashes and eyebrows
@@ -490,7 +485,7 @@ static func _head(R: Rig, g: Geo, am: Dictionary, k: float) -> void:
 				R._t(g, r, 6)
 	# ears
 	var el: float = l.get("ears", 0.0)
-	if el >= 0 and not full:
+	if el >= 0 and not full and sn <= 0.0:
 		var E: Dictionary = D.ear
 		var ek: float = 1.0 + l.get("earsz", 0.0) * 0.35
 		g.set_mat(L, sc * Color(1.0, 0.93, 0.92) if human else sc, gl, 0.6)
@@ -524,8 +519,94 @@ static func _head(R: Rig, g: Geo, am: Dictionary, k: float) -> void:
 	if bd2 > 0 and bd2 != 4 and not full: _beard(R, g, h, P, N, hs, hc, bd2)
 	_jewel(R, g, hs, k)
 	_hat(R, g, hd, hs)
-static func _iris(g: Geo, c: Vector3, r: float, col: Color, glow: float, bone: int, beast: bool) -> void:
+static func _muzzle(P: PackedVector3Array, B0: PackedVector3Array, T: PackedInt32Array, sn: float, scaly: bool) -> PackedVector3Array:  # draws nose, lips and chin forward into one muzzle, and gives the skin its new direction
+	for i in P.size():
+		var b := B0[i]
+		var x := absf(b.x)
+		var f := smoothstep(-0.040, -0.082, b.z)
+		var up := smoothstep(1.668, 1.628, b.y) * smoothstep(1.548, 1.574, b.y)
+		var w := f * up * smoothstep(0.062, 0.020, x)
+		var p := P[i]
+		var len := sn * (1.15 if scaly else 0.95)
+		var nose := smoothstep(-0.092, -0.108, b.z) * smoothstep(1.60, 1.612, b.y)
+		p.z = lerpf(p.z, -0.084 - x * x * 5.0, w * 0.75 * (1.0 - nose * 0.6)) - len * w
+		p.y += w * (b.y - 1.606) * (0.10 if scaly else 0.22) - w * 0.004
+		p.x *= 1.0 + w * (0.30 if scaly else -0.12)  # broad, not a beak
+		var fore := smoothstep(1.688, 1.775, b.y) * smoothstep(0.03, -0.07, b.z)
+		p.z += fore * (0.052 if scaly else 0.030)  # the brow runs back into the skull
+		p.y -= fore * (0.012 if scaly else 0.006)
+		p.x *= 1.0 - (0.10 if scaly else 0.05) * smoothstep(1.70, 1.80, b.y)
+		var br := exp(-pow((x - 0.030) / 0.020, 2) - pow((b.y - 1.690) / 0.011, 2)) * f  # a heavy brow over the eyes
+		p.z -= br * (0.012 if scaly else 0.006)
+		if scaly:
+			p.y -= smoothstep(1.71, 1.79, b.y) * 0.022  # a flatter skull that runs back
+			p.z += smoothstep(1.70, 1.79, b.y) * 0.018
+			p.x *= 1.0 + 0.07 * smoothstep(1.64, 1.60, b.y) * smoothstep(-0.07, -0.02, b.z)
+		P[i] = p
+	var N := PackedVector3Array()
+	N.resize(P.size())
+	var same := {}  # corners that lie on one spot share their direction, or a seam would show
+	var at := PackedInt32Array()
+	at.resize(P.size())
+	for i in P.size():
+		var k := Vector3i((B0[i] * 20000.0).round())
+		if not same.has(k): same[k] = i
+		at[i] = same[k]
+	for i in range(0, T.size(), 3):
+		var d := (P[T[i + 2]] - P[T[i]]).cross(P[T[i + 1]] - P[T[i]])
+		for j in 3: N[at[T[i + j]]] += d
+	for i in P.size(): N[i] = N[at[i]].normalized() if at[i] == i else N[at[i]].normalized()
+	return N
+static func _beast_face(R: Rig, g: Geo, P: PackedVector3Array, B0: PackedVector3Array, hs: float, sn: float, L: int, sc: Color, gl: float) -> void:
+	var tip := Vector3.ZERO
+	var lip := 0.0
+	for i in P.size():
+		if absf(B0[i].x) < 0.012 and B0[i].y > 1.600 and B0[i].y < 1.64 and P[i].z < tip.z: tip = P[i]
+		if absf(B0[i].x) < 0.03 and absf(B0[i].y - 1.5955) < 0.004: lip = minf(lip, P[i].z)
+	tip.x = 0
+	g.bone = 3
+	if L == 35:  # nostrils, rows of small horns over the eyes, spines down the skull
+		g.set_mat(51, Color(0.05, 0.03, 0.03))
+		for s: float in [-1.0, 1.0]: g.ball(tip + Vector3(s * 0.016, 0.004, 0.006) * hs, Vector3(0.0055, 0.0035, 0.006) * hs, 8, 5)
+		g.set_mat(34, sc.lerp(Color(0.75, 0.68, 0.55), 0.55), 0, 0.3)
+		for s: float in [-1.0, 1.0]:
+			for i in 4:
+				var a := _H(Vector3(s * (0.020 + i * 0.012), 1.692 - i * i * 0.0012, -0.086 + i * 0.010), hs)
+				R._t(g, [[a, 0.0062 * hs, 0.0062 * hs, 3], [a + Vector3(s * 0.004, 0.012 + (0.004 if i == 1 or i == 2 else 0.0), 0.008) * hs, 0.001, 0.001, 3]], 6)
+			for i in 3:
+				var a := _H(Vector3(s * (0.064 - i * 0.002), 1.625 - i * 0.022, -0.018 - i * 0.012), hs)
+				R._t(g, [[a, 0.008 * hs, 0.008 * hs, 3], [a + Vector3(s * 0.020, -0.003, 0.018) * hs, 0.0015, 0.0015, 3]], 6)
+		for i in 7:
+			var u := i / 6.0
+			var a := _H(Vector3(0, 1.752 + sin(u * 2.2) * 0.022 - u * u * 0.13, -0.055 + u * 0.155), hs)
+			R._t(g, [[a, 0.0055 * hs, 0.011 * hs, 3], [a + Vector3(0, 0.020 + 0.012 * sin(u * PI), 0.016) * hs, 0.001, 0.002, 3]], 6)
+	else:  # big upright ears, a wet nose, whiskers, a ruff on the cheeks
+		for s: float in [-1.0, 1.0]:
+			var a := _H(Vector3(s * 0.050, 1.735, 0.012), hs)
+			for q in 2:
+				g.set_mat(37 if q == 0 else 36, sc * (0.85 if q == 0 else 1.0) if q == 0 else Color(0.62, 0.42, 0.36), 0, 0.3)
+				var f := Vector3(0, 0, -0.007 * q) * hs
+				var m := 1.0 - q * 0.32
+				R._t(g, [[a + f, 0.034 * m * hs, 0.013 * hs, 3], [a + f + Vector3(s * 0.012, 0.040, 0.002) * hs, 0.031 * m * hs, 0.010 * hs, 3], [a + f + Vector3(s * 0.024, 0.080 - 0.008 * q, 0.004) * hs, 0.017 * m * hs, 0.007 * hs, 3], [a + f + Vector3(s * 0.031, 0.108 - 0.020 * q, 0.003) * hs, 0.001, 0.001, 3]], 10)
+		g.set_mat(51, Color(0.07, 0.05, 0.05))
+		g.ball(tip + Vector3(0, 0.006, 0.002) * hs, Vector3(0.0145, 0.0095, 0.009) * hs, 12, 7)
+		g.set_mat(51, Color(0.85, 0.82, 0.76))
+		for s: float in [-1.0, 1.0]:
+			for i in 3:
+				var a := tip + Vector3(s * 0.017, -0.010 - i * 0.004, 0.020 + i * 0.004) * hs
+				R._t(g, [[a, 0.0006, 0.0006, 3], [a + Vector3(s * 0.045, 0.004 - i * 0.008, 0.012) * hs, 0.0002, 0.0002, 3]], 3)
+		for s: float in [-1.0, 1.0]:
+			for i in 14:
+				g.set_mat(37, sc.lerp(Color(0.95, 0.88, 0.75), 0.15 + 0.12 * (i % 3)), 0, 0.3)
+				var a := _H(Vector3(s * (0.062 - (i % 3) * 0.006 - i * 0.0012), 1.655 - i * 0.0075, 0.010 - (i % 3) * 0.016), hs)
+				R._t(g, [[a, 0.005 * hs, 0.011 * hs, 3], [a + Vector3(s * 0.010, -0.016, 0.012) * hs, 0.003 * hs, 0.007 * hs, 3], [a + Vector3(s * 0.012, -0.034, 0.022) * hs, 0.0006, 0.0006, 3]], 5)
+	g.set_mat(34, Color(0.95, 0.90, 0.78), 0, 0.3)  # four fangs
+	for s: float in [-1.0, 1.0]:
+		var a := Vector3(s * 0.017 * hs, _H(Vector3(0, 1.5985, 0), hs).y, lip + 0.012 * hs)
+		R._t(g, [[a, 0.0032 * hs, 0.0032 * hs, 3], [a + Vector3(0, -0.011, -0.001) * hs, 0.0005, 0.0005, 3]], 6)
+static func _iris(g: Geo, c: Vector3, r: float, col: Color, glow: float, bone: int, beast: bool, slit := false) -> void:
 	for q: Array in [[0.0, 0.19, Color(0.02, 0.02, 0.02), 1.012], [0.19, 0.44, col, 1.008], [0.44, 0.49, col * 0.4, 1.004]]:
+		if slit: q = [q[0] * 1.55, q[1] * 1.55, q[2], q[3]]  # an animal shows hardly any white
 		if beast: q = [q[0] * 1.3, q[1] * 1.3, col if q[0] > 0 else Color(0.05, 0.02, 0.02), q[3]]
 		g.set_mat(51, q[2], glow if q[0] > 0 else 0.0)
 		var base := g.v.size()
@@ -534,6 +615,7 @@ static func _iris(g: Geo, c: Vector3, r: float, col: Color, glow: float, bone: i
 			for e in 2:
 				var t: float = q[e]
 				var d := Vector3(cos(a) * sin(t), sin(a) * sin(t), -cos(t))
+				if slit and t < 0.35: d = Vector3(cos(a) * sin(t) * 0.28, sin(a) * sin(t) * 1.25, -cos(t)).normalized()
 				g._vert(c + d * r * q[3], d, Vector2(0.5, 0.5), bone)
 		for i in 10:
 			var x := base + i * 2
@@ -943,9 +1025,7 @@ static func _hat(R: Rig, g: Geo, hd: Array, hs: float) -> void:
 			g.ball(_H(Vector3(cos(a) * 0.104, 1.832 + 0.012 * (i % 2), sin(a) * 0.122 + 0.008), hs), Vector3.ONE * 0.0055, 6, 4)
 static func _extras(R: Rig, g: Geo, k: float, L: int, sc: Color, gl: float) -> void:
 	var l := R.look
-	if l.get("tail", false):
-		g.set_mat(L, sc, gl, 0.6)
-		R._t(g, [[Vector3(0, 0.96, 0.08), 0.055, 0.05, 0, 16, 0.5], [Vector3(0, 0.8, 0.3), 0.045, 0.04, 16], [Vector3(0, 0.62, 0.55), 0.03, 0.03, 17], [Vector3(0, 0.55, 0.85), 0.006, 0.006, 17]], 9)
+
 	if l.get("rocks", 0) > 0:
 		for i in 14:
 			var a := i * 2.4

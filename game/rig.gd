@@ -158,6 +158,27 @@ func _fit(g: Geo) -> void:
 	mi.skin = sk.create_skin_from_rest_transforms()
 	mi.skeleton = NodePath("..")
 	mi.custom_aabb = AABB(Vector3(-2.5, -1, -2.5), Vector3(5, 5, 5)) if plan != "beast" else AABB(Vector3(-7, -2, -7), Vector3(14, 9, 14))
+	if plan == "man" and not bony and not arms: _hang(g)
+var tail: Drape
+var cape: Drape
+func _hang(g: Geo) -> void:  # what dangles
+	var tb: PackedFloat32Array = g.get_meta(&"back", PackedFloat32Array())
+	if tb.is_empty() or not eq.get("cape"):
+		if cape:
+			cape.queue_free()
+			cape = null
+	if tb.is_empty(): return
+	if look.get("tail", false):
+		if tail == null:
+			tail = Drape.new()
+			sk.add_child(tail)
+		var L: int = look.get("layer", 36)
+		tail.set_up(self, 2 if L == 37 else 1, look.get("skin", Color(0.85, 0.65, 0.52)), L, tb)
+	if eq.get("cape"):
+		if cape == null:
+			cape = Drape.new()
+			sk.add_child(cape)
+		cape.set_up(self, 0, eq.cape, 45, tb)
 func _gear(e: Dictionary) -> void:
 	rhand.mesh = Gear.weapon(e.weapon) if e.get("weapon") else null
 	lhand.mesh = Gear.weapon(e.off) if e.get("off") else null
@@ -669,6 +690,8 @@ func tick(dt: float) -> void:
 	elif mouth > 0.01 and B.has("jaw"):
 		sk.set_bone_pose_rotation(B.jaw, Quaternion(Vector3.RIGHT, -0.4 * mouth))
 	sk.position.y = lerpf(sk.position.y, bob * S, a)
+	if tail: tail.tick(dt)
+	if cape: cape.tick(dt)
 func _a_man() -> void:
 	var w := clampf(speed / 1.6, 0, 1)
 	var run := clampf((speed - 2.6) / 3.0, 0, 1)

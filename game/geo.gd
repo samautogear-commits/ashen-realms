@@ -20,6 +20,8 @@ var xf := Transform3D.IDENTITY
 var solid := true
 var faces := PackedVector3Array()
 var src := {}  # the sculpture a person is cut from
+var zones := []  # [first corner, which piece of clothing]: 1 top, 2 trousers, 3 shoes, 4 gloves, 5 the body itself, 6 skirt, 8 hair, hats and trinkets
+func worn(z: int) -> void: zones.append([v.size(), z])
 func set_mat(l: int, t := Color.WHITE, g := 0.0, tile := 2.0) -> Geo:
 	layer = l
 	tint = Color(t.r, t.g, t.b)  # a colour times a number also fades: only a trodden edge may do that
@@ -255,10 +257,24 @@ func arrays() -> Array:
 	if skinned:
 		a[Mesh.ARRAY_BONES] = bones
 		a[Mesh.ARRAY_WEIGHTS] = wts
+	if not zones.is_empty():  # where each corner lies on the standing body, so that seams, laces and soles can be drawn there
+		var q := PackedFloat32Array()
+		q.resize(v.size() * 4)
+		var k := 0
+		var z := 0.0
+		for i in v.size():
+			while k < zones.size() and zones[k][0] <= i:
+				z = 10.0 + zones[k][1]
+				k += 1
+			q[i * 4] = v[i].x
+			q[i * 4 + 1] = v[i].y
+			q[i * 4 + 2] = v[i].z
+			q[i * 4 + 3] = z
+		a[Mesh.ARRAY_CUSTOM0] = q
 	return a
 func lods() -> Dictionary: return {edge * 1.6: lo} if edge > 0 and not skinned and lo.size() < ix.size() * 0.9 else {}
 func mesh() -> ArrayMesh:
 	var m := ArrayMesh.new()
 	if v.size() > 0:
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays(), [], lods())
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays(), [], lods(), (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if not zones.is_empty() else 0)
 	return m

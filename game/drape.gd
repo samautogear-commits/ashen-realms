@@ -1,0 +1,312 @@
+class_name Drape extends MeshInstance3D
+# A cape or a tail that hangs like wet cloth: it swings, folds and lies on whatever is under it.
+# Everything is worked out in the space of the standing body, where +z is the back. The body is known there as a
+# surface seen from behind (Geo knows the clothes, capsules follow the legs and arms), so nothing can end up inside it.
+const N := 6
+const M := 9
+const TN := 10
+const WX := 9
+const WY := 16
+static var cape_mesh: ArrayMesh
+static var tail_mesh: ArrayMesh
+static var fr := -1
+static var busy := 0
+var R: Rig
+var kind := 0  # 0 a cape, 1 a scaly tail, 2 a furry tail
+var p := PackedVector3Array()  # where the knots are, and where they were
+var o := PackedVector3Array()
+var loc := PackedVector3Array()
+var pin := PackedVector3Array()
+var back := PackedFloat32Array()
+var wide := PackedFloat32Array()
+var last := Transform3D.IDENTITY
+var lh := 1.0 / 60
+var seg := 0.158
+var girth := 1.0
+var skirt := 0.0
+var tick_n := 0
+var flash_was := Color(0, 0, 0, 0)
+var fade_was := 1.0
+static func behind(g: Geo) -> PackedFloat32Array:  # how far the dressed body reaches back, on a grid of 6 by 10 cm
+	var a := PackedFloat32Array()
+	a.resize(WX * WY)
+	a.fill(-9.0)
+	for i in g.v.size():
+		if g.bones[i * 4] > 2: continue
+		var q := g.v[i]
+		if q.y > 1.52 or q.y < 0.0 or absf(q.x) > 0.27: continue
+		var k := roundi(q.y * 10.0) * WX + clampi(roundi(q.x / 0.06) + 4, 0, 8)
+		if q.z > a[k]: a[k] = q.z
+	var b := a.duplicate()
+	for y in WY:
+		for x in WX:
+			for d: int in [-1, 1]:
+				if x + d >= 0 and x + d < WX: b[y * WX + x] = maxf(b[y * WX + x], a[y * WX + x + d] - 0.012)
+	for x in WX:
+		var up := -1
+		for y in range(WY - 1, -1, -1):
+			if b[y * WX + x] > -1.0:
+				if up > y + 1:
+					for e in range(y + 1, up): b[e * WX + x] = lerpf(b[y * WX + x], b[up * WX + x], float(e - y) / (up - y))
+				up = y
+	return b
+static func _grid(tail: bool) -> ArrayMesh:
+	var nu := 12 if tail else 30
+	var nv := 40
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var cu := PackedFloat32Array()
+	var ix := PackedInt32Array()
+	for side in (1 if tail else 2):
+		var base := v.size()
+		for j in nv + 1:
+			for i in nu + 1:
+				var a := Vector2(float(i) / nu, float(j) / nv)
+				v.append(Vector3(a.x, a.y, 0))
+				n.append(Vector3(0, 0, 1))
+				uv.append(Vector2(a.x * 0.35, a.y * 1.1) if tail else Vector2(a.x * 0.62, a.y * 1.4))
+				uv2.append(Vector2(45, 0))
+				cu.append_array([a.x, a.y, -1.0 if side else 1.0, 15.0 if tail else 17.0])
+		for j in nv:
+			for i in nu:
+				var q := base + j * (nu + 1) + i
+				var d := q + nu + 1
+				for x: int in ([q, q + 1, d, q + 1, d + 1, d] if side == 0 else [q, d, q + 1, q + 1, d, d + 1]): ix.append(x)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_CUSTOM0] = cu
+	arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return m
+func set_up(r: Rig, k: int, col: Color, layer: int, table: PackedFloat32Array) -> void:
+	R = r
+	kind = k
+	back = table
+	if cape_mesh == null:
+		cape_mesh = _grid(false)
+		tail_mesh = _grid(true)
+	if mesh == null:
+		mesh = tail_mesh if k else cape_mesh
+		var m: ShaderMaterial = r.mi.material_override.duplicate()
+		m.shader = load("res://shaders/drape.gdshader")
+		material_override = m
+		custom_aabb = AABB(Vector3(-3, -2, -3), Vector3(6, 5, 6))
+	var am := Human.want(r.look)
+	girth = 1.0 + am.get("bulk", 0.0) * 0.1 if am is Dictionary else 1.0
+	material_override.set_shader_parameter("dye", Vector3(col.r, col.g, col.b) * (0.86 if k else 1.0))
+	material_override.set_shader_parameter("kind", k)
+	material_override.set_shader_parameter("surface", float(layer))
+	skirt = maxf(0.0, _tab(0.0, 0.55) - 0.10) * 0.8
+	var wd: float = Human.wide(r.look) * 0.1
+	pin.clear()
+	if k:
+		seg = 0.104
+		pin.append(Vector3(0, 0.97, 0.06))
+		pin.append(Vector3(0, 0.915, maxf(0.13, _tab(0.0, 0.92) + 0.045)))
+	else:
+		wide.clear()
+		for i in N:
+			var a := (i / float(N - 1) - 0.5) * 2.0
+			var x := a * (0.158 + wd)
+			pin.append(Vector3(x, 1.487 - a * a * 0.022, maxf(0.05, _tab(x, 1.44) + 0.014) - a * a * 0.012))
+		for j in M: wide.append((2.0 * (0.158 + wd) + 0.27 * j / (M - 1.0)) / (N - 1))
+	if p.is_empty(): reset()
+func reset() -> void:
+	p.clear()
+	last = _frame()
+	if kind:
+		for i in TN: p.append(last * (pin[i] if i < 2 else pin[1] + Vector3(0.004 * i, -seg * (i - 1) * 0.98, 0.012 * i)))
+	else:
+		for j in M:
+			for i in N:
+				var x := pin[i].x * (1.0 + 0.7 * j / (M - 1.0))
+				p.append(last * Vector3(x, pin[i].y - j * seg, maxf(pin[i].z, _tab(x, pin[i].y - j * seg) + 0.03) + j * 0.004))
+	o = p.duplicate()
+	_show(last.affine_inverse() * p, last)
+func _frame() -> Transform3D:
+	return R.sk.global_transform * R.sk.get_bone_global_pose(0) * Transform3D(Basis.IDENTITY, -R.rest[0])
+func _tab(x: float, y: float) -> float:
+	if back.is_empty() or y > 1.5 or y < 0.0 or absf(x) > 0.26: return -9.0
+	var fx := x / 0.06 + 4.0
+	var fy := y * 10.0
+	var i := clampi(int(fx), 0, WX - 2)
+	var j := clampi(int(fy), 0, WY - 2)
+	var k := j * WX + i
+	fx = clampf(fx - i, 0, 1)
+	fy -= j
+	var a := back[k]
+	var b := back[k + 1]
+	var c := back[k + WX]
+	var d := back[k + WX + 1]
+	if minf(minf(a, b), minf(c, d)) < -1.0: return maxf(maxf(a, b), maxf(c, d)) if fx > 0.1 and fx < 0.9 and fy > 0.1 and fy < 0.9 else back[k + (1 if fx > 0.5 else 0) + (WX if fy > 0.5 else 0)]
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy)
+func _show(a: PackedVector3Array, w: Transform3D) -> void:
+	material_override.set_shader_parameter("pts", (R.sk.global_transform.affine_inverse() * w) * a)
+func tick(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or not R.sk.is_visible_in_tree() or dt <= 0.0: return
+	if R.mi.visible != visible: visible = R.mi.visible
+	if R.mi.cast_shadow != cast_shadow: cast_shadow = R.mi.cast_shadow
+	var fl: Variant = R.mi.get_instance_shader_parameter("flash")
+	if fl != null and fl != flash_was:
+		flash_was = fl
+		set_instance_shader_parameter("flash", fl)
+	var fa: Variant = R.mi.get_instance_shader_parameter("fade")
+	if fa != null and fa != fade_was:
+		fade_was = fa
+		set_instance_shader_parameter("fade", fa)
+	tick_n += 1
+	if Engine.get_process_frames() != fr:
+		fr = Engine.get_process_frames()
+		busy = 0
+	var far := cam.global_position.distance_to(R.global_position)
+	if far > 50.0: return
+	if (far > 20.0 or busy >= 6) and (tick_n + get_instance_id()) % 4 != 0: return
+	busy += 1
+	var w := _frame()
+	var inv := w.affine_inverse()
+	var moved := w.origin - last.origin
+	var from := inv
+	if moved.length() > 4.0:  # carried off by a door or a carriage: the cloth comes along
+		from = last.affine_inverse()
+		moved = Vector3.ZERO
+	var a: PackedVector3Array = from * p
+	var b: PackedVector3Array = from * o
+	last = w
+	var h := clampf(dt, 1.0 / 144, 1.0 / 30)
+	var ratio := h / lh
+	lh = h
+	var S := R.S
+	var up := (inv.basis * Vector3.UP).normalized()
+	var W := G.world
+	var gust := 0.0
+	if W and R.mi.material_override == W.m_out: gust = float(W.wind) * (0.55 + 0.45 * sin(R.t * 1.9 + w.origin.x)) * 2.2
+	var f := up * (-9.8 / S) + inv.basis * (Vector3(0.8, 0.0, 0.6) * gust)
+	var u := inv.basis * moved
+	var damp := pow(0.984, h * 60.0) * ratio
+	var np := 2 if kind else N
+	var P0: PackedVector3Array = pin.duplicate()
+	var inh := (R.sk.get_bone_global_pose(0) * Transform3D(Basis.IDENTITY, -R.rest[0])).affine_inverse()
+	var C := inh * R.sk.get_bone_global_pose(2) * Transform3D(Basis.IDENTITY, -R.rest[2])
+	if kind == 0: P0 = C * P0
+	var top := 0.10 * h * 60.0
+	for i in a.size():
+		if i < np:
+			a[i] = P0[i]
+			b[i] = P0[i]
+			continue
+		var v := (a[i] - b[i]) * damp
+		var rel := v - u
+		var ln := rel.length()
+		if ln > top: v = u + rel * (top / ln)
+		b[i] = a[i]
+		var ff := f
+		if kind: ff.x += sin(R.t * 1.7 - i * 0.55) * 2.6 * (i / 9.0)
+		a[i] += v + ff * h * h
+	# the limbs, as capsules seen from behind: x0 y0 z0, x1 y1 z1, thickness
+	var caps: Array[PackedFloat32Array] = []
+	var J := {}
+	for q: int in [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]: J[q] = (inh * R.sk.get_bone_global_pose(q)).origin
+	for q: Array in [[10, 11, 0.092 + skirt, 0.066 + skirt], [11, 12, 0.068 + skirt * 0.6, 0.058], [13, 14, 0.092 + skirt, 0.066 + skirt], [14, 15, 0.068 + skirt * 0.6, 0.058], [4, 5, 0.066, 0.052], [5, 6, 0.056, 0.044], [7, 8, 0.066, 0.052], [8, 9, 0.056, 0.044]]:
+		if kind and q[0] < 10: continue
+		_cap(caps, J[q[0]], J[q[1]], q[2] * girth, q[3] * girth)
+	for q: int in [12, 15]: _cap(caps, J[q], J[q] + Vector3(0, -0.04, 0.03), 0.055, 0.045)  # heels
+	if kind == 0:
+		for q: int in [6, 9]: _cap(caps, J[q], J[q] + (J[q] - J[q - 1]).normalized() * 0.13, 0.044, 0.04)
+		_cap(caps, C * Vector3(0, 1.56, 0.012), C * Vector3(0, 1.74, 0.012), 0.10, 0.10)
+		var tl: Drape = R.tail
+		if tl and not tl.loc.is_empty():
+			for i in range(0, TN - 1, 2 if far > 6.0 else 1):
+				var e := mini(i + (2 if far > 6.0 else 1), TN - 1)
+				_cap(caps, tl.loc[i], tl.loc[e], tl._thick(i) + 0.012, tl._thick(e) + 0.012)
+	# how the upper body leans away from the hips
+	var lean := PackedFloat32Array()
+	for j in WY:
+		var y := j * 0.1
+		var k := clampf((y - 1.02) / 0.22, 0, 1)
+		lean.append(((C * Vector3(0, y, 0.1)).z - 0.1) * k)
+	var twist := C.basis.x.z
+	var gy := inv * R.global_position
+	var fl_d := up.dot(gy) + 0.014
+	if R.ride: fl_d = up.dot(Vector3(0, 0.90, 0))
+	for it in 3:
+		if kind:
+			for i in range(2, TN):
+				var d := a[i] - a[i - 1]
+				var l := maxf(d.length(), 0.0001)
+				var c := d * ((l - seg) / l)
+				if i == 2: a[i] -= c
+				else:
+					a[i] -= c * 0.62
+					a[i - 1] += c * 0.38
+				d = a[i] - a[i - 2]
+				l = maxf(d.length(), 0.0001)
+				if l < seg * 1.72: a[i] += d * ((seg * 1.72 - l) / l) * 0.5
+		else:
+			for j in range(1, M):
+				var rw := wide[j]
+				for i in N:
+					var k := j * N + i
+					var d := a[k] - a[k - N]
+					var l := d.length()
+					if l > seg:
+						d *= (l - seg) / l
+						if j == 1: a[k] -= d
+						else:
+							a[k] -= d * 0.65
+							a[k - N] += d * 0.35
+					elif l < seg * 0.55 and l > 0.0001: a[k] += d * ((seg * 0.55 - l) / l) * 0.5
+					if i > 0:
+						d = a[k] - a[k - 1]
+						l = maxf(d.length(), 0.0001)
+						d *= (l - rw) / l * (0.5 if l > rw else 0.30)
+						a[k] -= d
+						a[k - 1] += d
+		if it == 1: continue
+		for i in range(np, a.size()):
+			var q := a[i]
+			if kind == 0:  # never longer than it was cut
+				var t0 := a[i % N]
+				var d := q - t0
+				var m := seg * 1.03 * (i / N) + 0.03
+				if d.length_squared() > m * m: q = t0 + d.normalized() * m
+			var mg := (0.016 if q.y > 1.3 else 0.024) if kind == 0 else _thick(i) + 0.012
+			var z := _tab(q.x, q.y)
+			if z > -1.0: z += lean[clampi(roundi(q.y * 10.0), 0, WY - 1)] + (twist * q.x if q.y > 1.1 else 0.0)
+			for c in caps:
+				var r := c[7] + mg
+				if q.x < c[8] - mg or q.x > c[9] + mg or q.y < c[10] - mg or q.y > c[11] + mg: continue
+				var ex := c[3] - c[0]
+				var ey := c[4] - c[1]
+				var e2 := ex * ex + ey * ey
+				var t := clampf(((q.x - c[0]) * ex + (q.y - c[1]) * ey) / e2, 0, 1) if e2 > 0.0004 else (1.0 if c[5] > c[2] else 0.0)
+				r = lerpf(c[6], c[7], t) + mg
+				var dx := q.x - c[0] - ex * t
+				var dy := q.y - c[1] - ey * t
+				var d2 := r * r - dx * dx - dy * dy
+				if d2 > 0.0: z = maxf(z, lerpf(c[2], c[5], t) + sqrt(d2) - mg)
+			if z > -1.0 and q.z < z + mg:
+				q.z = z + mg
+				b[i] = b[i].lerp(q - u, 0.25)  # it drags a little over the body
+			var dg := up.dot(q) - fl_d - (_thick(i) if kind else 0.0)
+			if dg < 0.0:
+				q -= up * dg
+				b[i] = b[i].lerp(q, 0.5)
+			a[i] = q
+	loc = a
+	p = w * a
+	o = w * b
+	_show(a, w)
+func _thick(i: int) -> float:
+	var v := i / 9.0
+	return lerpf(0.056, 0.008, pow(v, 0.8)) if kind < 2 else lerpf(0.040, 0.012, v) + 0.026 * exp(-pow((v - 0.72) / 0.2, 2.0))
+static func _cap(l: Array[PackedFloat32Array], a: Vector3, b: Vector3, ra: float, rb: float) -> void:
+	var r := maxf(ra, rb)
+	l.append(PackedFloat32Array([a.x, a.y, a.z, b.x, b.y, b.z, ra, rb, minf(a.x, b.x) - r, maxf(a.x, b.x) + r, minf(a.y, b.y) - r, maxf(a.y, b.y) + r]))

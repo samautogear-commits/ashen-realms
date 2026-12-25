@@ -20,3 +20,6 @@
 5. 18:27: flying is smooth now (cities are built one at a time, nearest first; worst stop 1.4 s before, 0.28 s now; `stream()` in `world.gd`). README, GUIDE and SERVER-GUIDE for 0.7.0 are written in `dist/AshenRealms-0.7.0`. Running: maker, quest1, old, mouth, menu, inside (`shots/<name>.log`). Then: `Godot --headless --export-release "Windows Desktop"` and `"Server"` from `game`, copy `voice` from the 0.6.1 folder, `qax.sh fight fly`, server start test, then step 4.
 6. NEXT UPDATE, asked by Sam 2026-12-24, start right after 0.7.0 is released: people pull all menus out on old medieval paper (notebook pages); same buttons, same blurry background.
    Sam 18:40: the book comes in from the RIGHT side of the screen, ONLY for Escape and I and what lies inside those two. Everything else (talk, shop, board, craft, lock, main menu) keeps the old frame.
+
+7. NEXT: 0.8.0. The list is in the memory file ashen-realms-0-8-wishes.md. Nothing of it is built yet.
+   Done so far: clothes, shoes, skin and scales in solid.gdshaderinc (tailor), beast faces, drape.gd (capes and tails). Test scene: folk.
