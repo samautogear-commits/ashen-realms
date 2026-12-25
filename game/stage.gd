@@ -16,6 +16,9 @@ var sway := Vector2.ZERO
 var t := 0.0
 var rise := 1.0
 var still := false  # hotbar: no swaying
+var wake := 6  # a still stage is only drawn again when something on it has moved
+var nap := 0.0
+var beat := randi() % 3
 var swing := true  # signs swing in one by one
 var zoom := 1.0  # how big the notebook is held
 var sketch := 0.0  # how strongly the pencil drawings show
@@ -587,7 +590,18 @@ func title(p: Vector2, s := 1.0) -> void:  # the name of the game, in gilded let
 	_glow(at(p, 2.0) + Vector3(2.0, -1.8, 0), 1.6)
 # ---------- every frame ----------
 func _process(dt: float) -> void:
-	dt = minf(dt, 0.05)
+	if still:
+		nap += dt
+		beat = (beat + 1) % 3
+		if not is_visible_in_tree(): return
+		if wake <= 0 and rise >= 1.0 and (beat > 0 or pics.is_empty()):
+			if vp.render_target_update_mode != SubViewport.UPDATE_ONCE: vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			return
+		wake -= 1
+		dt = nap
+		nap = 0.0
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	dt = minf(dt, 0.1 if still else 0.05)
 	t += dt
 	var H := size.y * 0.01
 	if H <= 0.1:

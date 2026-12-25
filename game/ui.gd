@@ -2925,19 +2925,19 @@ class Hud extends Control:
 		if q[1] != k:
 			q[1] = k
 			fresh = true
+			q[0].wake = 6
 			q[0].position = r.position
 			q[0].size = r.size
 			for c in q[0].board.get_children(): c.queue_free()
 			q[2] = {}
-		q[0].visible = true
+		if not q[0].visible:
+			q[0].visible = true
+			q[0].wake = 4
 		q.resize(3)
+		q[2].stage = q[0]
 		return [q[0], fresh, q[2]]
 	func _process(_dt: float) -> void:
 		var p := G.player
-		if not ui.lp.is_empty():
-			txt(ui.lp.nm, Vector2(size.x * 0.5, size.y - 118), 30, UI.GOLD, true)
-			txt("Press E or click when the pick is on the glowing gold.   Esc: give up", Vector2(size.x * 0.5, size.y - 80), 21, UI.CREAM, true)
-			txt("Lockpicks: %d" % G.game.count("pick"), Vector2(size.x * 0.5, size.y - 50), 19, UI.CREAM, true)
 		var show: bool = is_instance_valid(p) and G.game.playing and not ui.open_win
 		for n: String in st3:
 			if not show or n == "boss" and not is_instance_valid(ui.boss) or n == "keys" and (ui.open_win or not Learn.S.has(Learn.now())) or n == "quest" and G.s.q.get(G.s.track, {}).is_empty(): st3[n][0].visible = false
@@ -3015,11 +3015,19 @@ class Hud extends Control:
 		q[0].visible = v > 0.004
 		q[0].transform = Transform3D(Basis(Vector3.BACK, -PI / 2) * Basis.from_scale(Vector3(1, maxf(q[2] * v, 0.001), 1)), q[1] + Vector3(q[2] * v * 0.5, 0, 0))
 		var c: Color = Color(1, 0.4, 0.3) if flash else q[3]
+		var now := [snappedf(v, 0.002), flash]
+		if parts.get(n + "was") == now: return
+		parts[n + "was"] = now
+		parts.stage.wake = maxi(parts.stage.wake, 2)
 		q[0].material_override.albedo_color = c
 		q[0].material_override.emission = c
 	func _slots(x0: float, s: float) -> void:
 		var k := "%s%s%s" % [G.s.hot, size, x0]
-		if k == bar_key: return
+		if k == bar_key:
+			if is_instance_valid(bar3) and not bar3.visible and not ui.open_win:
+				bar3.visible = true
+				bar3.wake = 4
+			return
 		bar_key = k
 		var W := 8 * (s + 6) + 20
 		var q := _st("hot", Rect2(x0 - 10, size.y - s - 34, W, s + 26), k)
@@ -3074,8 +3082,12 @@ class Hud extends Control:
 		if ui.hurt > 0.01 or p.hp < p.mhp * 0.25:
 			var a: float = maxf(ui.hurt * 0.6, 0.22 + sin(Time.get_ticks_msec() * 0.006) * 0.08 if p.hp < p.mhp * 0.25 else 0.0)
 			for i in 6: draw_rect(Rect2(i * 14, i * 14, W - i * 28, H - i * 28), Color(0.6, 0.03, 0.02, a * (1 - i / 6.0)), false, 16)
-		_barks(p)
+		if not ui.open_win: _barks(p)
 		if not ui.open_win: _core(p, W, H)
+		if not ui.lp.is_empty():
+			txt(ui.lp.nm, Vector2(size.x * 0.5, size.y - 118), 30, UI.GOLD, true)
+			txt("Press E or click when the pick is on the glowing gold.   Esc: give up", Vector2(size.x * 0.5, size.y - 80), 21, UI.CREAM, true)
+			txt("Lockpicks: %d" % G.game.count("pick"), Vector2(size.x * 0.5, size.y - 50), 19, UI.CREAM, true)
 		if not ui.open_win: _keys(W, H)
 		_msgs(W, H)
 	func _keys(W: float, H: float) -> void:  # the first level: big stone keys that say what to press
@@ -3266,6 +3278,9 @@ class Hud extends Control:
 				a.board.add_child(m)
 				L.append(m)
 			e[2]["L"] = L
+		if absf(e[2].get("yaw", 99.0) - p.yaw) > 0.001:
+			e[2].yaw = p.yaw
+			a.wake = maxi(a.wake, 2)
 		for i in 24:
 			var d := wrapf(-i * PI / 12 - p.yaw, -PI, PI)
 			var m: MeshInstance3D = e[2]["L"][i]

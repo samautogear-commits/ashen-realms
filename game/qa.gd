@@ -1084,6 +1084,64 @@ func t_hoard() -> void:  # the room under the map
 	var now := G.inside.actors.filter(func(a: Variant) -> bool: return is_instance_valid(a) and a.has_meta(&"sn"))
 	ok(G.inside.itype == "crypt" and G.player.global_position.distance_to(at2) < 3.0 and now.size() == foes.size() - 1, "back in the crypt, the beaten stay beaten: %d then %d" % [foes.size(), now.size()])
 	await shot("hoard_crypt")
+func t_bars() -> void:  # the bars must follow, although they are only drawn when something moves
+	await start("Human", "Soldier", 12)
+	G.s.time = 11.0
+	await go(find("town", 3).pos + Vector3(6, 0, 10))
+	await wait(1.5)
+	await shot("bars_a")
+	G.player.hp = G.player.mhp * 0.35
+	G.player.mp = 5
+	G.player.yaw += 1.2
+	G.s.hot[2] = "sp:Firebolt"
+	await wait(2.5)
+	await shot("bars_b")
+	G.ui.pause_menu()
+	await wait(1.2)
+	G.player.hp = G.player.mhp
+	G.ui.close()
+	await wait(1.0)
+	await shot("bars_c")
+func t_slow() -> void:  # turn parts off one by one and see what each costs, in the open before a city gate
+	await start("Human", "Soldier", 20)
+	god_on()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	G.s.time = 11.0
+	await go(G.game.gate(find("dungeon", 2)) + Vector3(0, 0, 4))
+	await wait(4.0)
+	var few := func(tag: String) -> void:
+		await wait(0.4)
+		var a := Engine.get_frames_drawn()
+		var t0 := Time.get_ticks_usec()
+		var sc := 0.0
+		var ph := 0.0
+		while Time.get_ticks_usec() - t0 < 2000000:
+			await get_tree().process_frame
+			sc += Performance.get_monitor(Performance.TIME_PROCESS)
+			ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+		var n := Engine.get_frames_drawn() - a
+		print("INFO part ", tag, " ms ", snappedf((Time.get_ticks_usec() - t0) / 1000.0 / n, 0.1), " physics ", snappedf(ph * 1000 / n, 0.1), " render cpu ", snappedf(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()), 0.1), " gpu ", snappedf(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 0.1), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	for k in 2:
+		await few.call("all")
+		G.ui.hud.visible = false
+		await few.call("no hud")
+		G.ui.hud.visible = true
+		G.ui.visible = false
+		await few.call("no ui")
+		G.ui.visible = true
+		G.player.visible = false
+		await few.call("no player")
+		G.player.visible = true
+		G.world.m_out.set_shader_parameter("nothing", 0)
+		for m in G.actors: if m is Mob: m.set_physics_process(false)
+		for m in G.actors: if m is Mob: m.set_process(false)
+		for m in G.actors: if m is Mob: m.visible = false
+		await few.call("no people")
+		for m in G.actors: if m is Mob: m.set_physics_process(true)
+		for m in G.actors: if m is Mob: m.set_process(true)
+		for m in G.actors: if m is Mob: m.visible = true
 func t_cloth() -> void:  # what costs how much in the big city
 	await start("Human", "Soldier", 20)
 	god_on()
