@@ -23,3 +23,7 @@
 
 7. NEXT: 0.8.0. The list is in the memory file ashen-realms-0-8-wishes.md. Nothing of it is built yet.
    Done so far: clothes, shoes, skin and scales in solid.gdshaderinc (tailor), beast faces, drape.gd (capes and tails). Test scene: folk.
+
+## 0.8.0 "Drakvarn" (24 December)
+Everything on the wish list is built: open book of two pages (`stage.page`, `ui.window`, `ui._turn_page`, `turn.gdshader`, `_grab/_carry`), lock picking in the world (`ui.lockpick`, `LockView`, `rig.reach`), chest opening (`ui.unchest`), talking (`ui.say_win`), bars (`Hud._core`), burnt houses (`sites._charred`), doors (`kit.door`), clear hallways (`interior.dodge`), name Drakvarn (user folder stays "Ashen Realms" so old saves load).
+Test scenes: lock, ruin, ui, folk, luck, menu, save. Left: final pictures, fly, export to `dist/Drakvarn-0.8.0`, copy voice and text files from `dist/AshenRealms-0.7.1`, pack, icon, publish, memory.

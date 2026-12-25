@@ -1,7 +1,7 @@
 extends Control
 # The Ashen Realms server. Holds accounts, characters, time, chat, parties, guilds, trades, the market and duels,
 # and decides which player's game runs the creatures of each area.
-const VERSION := "0.7.1"
+const VERSION := "0.8.0"
 const PARTY := 6
 const SLOTS := 4
 const FAR := 400.0
@@ -9,7 +9,7 @@ const NOTRADE := ["seal", "letter", "relic", "seed"]
 const PASS := ["mspawn", "mst", "mev", "mgone", "mhit", "hit", "stat", "heal", "mset", "raise", "give", "want"]
 const ROUND := ["act", "cast", "shot", "fx"]
 var wire := Wire.new()
-var cfg := {"name": "Ashen Realms", "port": Wire.PORT, "most": 64, "welcome": "Welcome to the realm."}
+var cfg := {"name": "Drakvarn", "port": Wire.PORT, "most": 64, "welcome": "Welcome to the realm."}
 var dir := ""
 var only := ""
 var P := {}  # connection id -> who that is
@@ -1005,7 +1005,7 @@ func _gtake(id: int, a: Array) -> void:  # which, its fingerprint (someone else 
 	_guild_tell(s.guild)
 # ---------- the window ----------
 func _window() -> void:
-	get_window().title = "Ashen Realms Server"
+	get_window().title = "Drakvarn Server"
 	OS.low_processor_usage_mode = true
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var bg := ColorRect.new()
@@ -1021,7 +1021,7 @@ func _window() -> void:
 	v.add_theme_constant_override("separation", 10)
 	m.add_child(v)
 	var t := Label.new()
-	t.text = "ASHEN REALMS SERVER  " + VERSION
+	t.text = "DRAKVARN SERVER  " + VERSION
 	t.add_theme_font_size_override("font_size", 26)
 	t.add_theme_color_override("font_color", Color(0.86, 0.68, 0.34))
 	v.add_child(t)

@@ -576,7 +576,7 @@ func _glow(p: Vector3, e: float, par: Node3D = null) -> void:
 	(par if par else board).add_child(l)
 	fires.append([l, e])
 func title(p: Vector2, s := 1.0) -> void:  # the name of the game, in gilded letters between two chains
-	for q: Array in [["ASHEN", 118, 0.0], ["REALMS", 118, 1.2]]:
+	for q: Array in [["DRAKVARN", 150, 0.85]]:
 		var m := MeshInstance3D.new()
 		m.mesh = text(q[0], q[1])
 		m.material_override = paint(Color(0.95, 0.62, 0.2))

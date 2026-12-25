@@ -172,7 +172,7 @@ func _ready() -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 18)
 	load_box.add_child(v)
-	v.add_child(label("ASHEN REALMS", 64, GOLD, true, true))
+	v.add_child(label("DRAKVARN", 72, GOLD, true, true))
 	load_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	load_txt.add_theme_font_size_override("font_size", 22)
 	v.add_child(load_txt)
@@ -527,7 +527,7 @@ func main_menu() -> void:
 	gap.custom_minimum_size.y = 262
 	v.add_child(gap)
 	if stage: stage.title(Vector2(330, maxf(12, (h - 820) * 0.5) + 92))
-	v.add_child(label("The Awakening of the Ashen Crown", 21, Color(1, 0.9, 0.7), true, true))
+	v.add_child(label("The Seven Kings Below", 21, Color(1, 0.9, 0.7), true, true))
 	var last := ""
 	var best := ""
 	for s: String in ["auto", "quick", "slot1", "slot2", "slot3"]:
@@ -663,7 +663,7 @@ func settings(back: Callable) -> void:
 	sl.call("Field of view", "fov", 60, 105)
 	sl.call("Mouse sensitivity", "sens", 0.2, 3.0)
 	sl.call("Camera shake", "shake", 0.0, 1.0)
-	opt.call("Difficulty", "diff", ["Story", "Adventurer", "Ashen"])
+	opt.call("Difficulty", "diff", ["Story", "Adventurer", "Legend"])
 	opt.call("Damage numbers", "numbers", ["Off", "On"])
 	opt.call("Finishing blows in slow motion", "finish", ["Off", "On"])
 	opt.call("Survival hunger", "survival", ["Off", "On"])
@@ -852,6 +852,7 @@ func share(cells: Array, a: VBoxContainer, b: VBoxContainer, cols := 2) -> void:
 var turner: ColorRect = null
 func _turn_page(back: bool) -> void:  # the leaf carries what is printed on it: the old page in front, the new one on its back
 	if DisplayServer.get_name() == "headless": return
+	if stage.rise < 0.98: return  # the book is not even open yet
 	if turner: turner.visible = false  # still turning: lay that leaf down first
 	_letgo()
 	var hand: Variant = stage.other if back else stage.mine
@@ -944,7 +945,9 @@ func _carry(x: float, home := false) -> void:  # where the edge of the leaf is, 
 	grip_p.rotation.y = -ang * grip_s
 	grip_p.scale = Vector3.ONE * z
 func _letgo() -> void:
-	if is_instance_valid(grip): grip.queue_free()
+	if is_instance_valid(grip):
+		grip.visible = false
+		grip.queue_free()
 	grip = null
 	if stage:
 		for h: Variant in [stage.mine, stage.other]:
@@ -2454,7 +2457,7 @@ func join_menu() -> void:
 		G.net.sign_in(G.cfg.srv, int(G.cfg.port), nm, pw, make)
 	v.add_child(btn("Sign in", func() -> void: go.call(false)))
 	v.add_child(btn("Create account", func() -> void: go.call(true)))
-	var sv := OS.get_executable_path().get_base_dir().path_join("AshenRealmsServer.exe")
+	var sv := OS.get_executable_path().get_base_dir().path_join("DrakvarnServer.exe")
 	if FileAccess.file_exists(sv): v.add_child(btn("Start a server on this computer", func() -> void:
 		f["Server address"].text = "127.0.0.1"
 		f["Port"].text = str(Wire.PORT)

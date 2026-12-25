@@ -1,5 +1,5 @@
 extends Node3D
-const VERSION := "0.7.1"
+const VERSION := "0.8.0"
 var playing := false
 var god := false
 var in_city := false

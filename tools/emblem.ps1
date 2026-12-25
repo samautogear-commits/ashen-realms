@@ -57,7 +57,7 @@ $g.DrawString($short, $font, (New-Object Drawing.SolidBrush (C 255 255 238 190))
 $g.Dispose()
 function Get-Png($n) { $o = New-Object Drawing.Bitmap $n, $n; $h = [Drawing.Graphics]::FromImage($o); $h.InterpolationMode = 'HighQualityBicubic'; $h.PixelOffsetMode = 'HighQuality'; $h.DrawImage($b, 0, 0, $n, $n); $h.Dispose(); $m = New-Object IO.MemoryStream; $o.Save($m, [Drawing.Imaging.ImageFormat]::Png); $o.Dispose(); ,$m.ToArray() }
 $sizes = 256, 128, 64, 48, 32, 24, 16; $im = @($sizes | ForEach-Object { ,(Get-Png $_) })
-$ico = Join-Path $dist "AshenRealms-$Version.ico"; $w = New-Object IO.BinaryWriter ([IO.File]::Create($ico)); $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count); $off = 6 + 16 * $sizes.Count
+$ico = Join-Path $dist "Drakvarn-$Version.ico"; $w = New-Object IO.BinaryWriter ([IO.File]::Create($ico)); $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count); $off = 6 + 16 * $sizes.Count
 for ($i = 0; $i -lt $sizes.Count; $i++) { $w.Write([byte]($sizes[$i] % 256)); $w.Write([byte]($sizes[$i] % 256)); $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$im[$i].Length); $w.Write([uint32]$off); $off += $im[$i].Length }
 foreach ($x in $im) { $w.Write([byte[]]$x) }; $w.Close()
 # a sheet to look at: big, and as small as it gets on the desktop

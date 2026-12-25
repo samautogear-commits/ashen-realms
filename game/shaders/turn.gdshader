@@ -21,7 +21,7 @@ void fragment() {
 	if (best < 0.0 && in_book) c *= 1.0 - 0.42 * S * exp(-abs(n.x - px * 0.5) * 1.2); // its shadow
 	if (best >= 0.0 && k > 0.0 && k < 1.0) {
 		bool front = cos(ang) > 0.0; vec2 p = vec2((front ? 1.0 : -1.0) * u_, n.y / tip) * page + 0.5;
-		p = bare(p); vec3 f = front != back ? old(p) : now(p); // turning on: old in front, new behind; turning back: the other way round
+		vec3 f = front != back ? old(p) : now(bare(p)); // turning on: old in front, new behind; turning back: the other way round
 		float l = 0.62 + 0.38 * abs(cos(ang)) + (front ? 0.10 : -0.06) * sin(ang); c = f * l; c *= 1.0 - 0.25 * smoothstep(0.985, 1.0, u_); }
 	COLOR = vec4(c, 1.0);
 }
