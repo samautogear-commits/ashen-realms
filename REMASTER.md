@@ -26,5 +26,5 @@
 
 ## 0.8.0 "Drakvarn" (24 December)
 Everything on the wish list is built: open book of two pages (`stage.page`, `ui.window`, `ui._turn_page`, `turn.gdshader`, `_grab/_carry`), lock picking in the world (`ui.lockpick`, `LockView`, `rig.reach`), chest opening (`ui.unchest`), talking (`ui.say_win`), bars (`Hud._core`), burnt houses (`sites._charred`), doors (`kit.door`), clear hallways (`interior.dodge`), name Drakvarn (user folder stays "Ashen Realms" so old saves load).
-Test scenes: lock, ruin, ui, folk, luck, menu, save. Left: final pictures, fly, export to `dist/Drakvarn-0.8.0`, copy voice and text files from `dist/AshenRealms-0.7.1`, pack, icon, publish, memory.
+0.8.0 is packed in `dist/Drakvarn-0.8.0` and published as v0.8.0. Nothing is left open.
 Added late on 24 December: secret room (`hoard.gd`, Backspace), music off by default (`cfg.hush`), long hair swings (`Human._strings`, `Drape._mane_step`), HUD stages are only drawn when something moves (`Stage.wake`). Scenes: hoard, hair, bars, slow.
