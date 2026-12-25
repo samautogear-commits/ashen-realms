@@ -754,8 +754,15 @@ static func _hair(R: Rig, g: Geo, h: Dictionary, P: PackedVector3Array, N: Packe
 		if q[2] != "curl": t *= 0.93 + 0.12 * sin(atan2(p.x, -p.z) * 23.0)
 		th[i] = maxf(t, 0.0012) * m
 	_shell(g, h, P, N, th, PackedVector3Array(), -1, func(p: Vector3, _i: int) -> float: return 0.94 + 0.13 * sin(atan2(p.x, -p.z) * 23.0) + 0.05 * sin(p.y * 260))
-	if q[3] > 0.0: _curtain(g, hs, q[3], q[4], q[5], hc, tip)
+	var body := g  # what stays on the head; everything long goes into a mesh of its own, which swings
+	var loose := Geo.new()
+	loose.skinned = true
+	loose.solid = false
+	loose.set_mat(37, hc, 0, 0.4)
+	if R.arms or R.bony: loose = body
+	if q[3] > 0.0: _curtain(loose if q[3] < 1.6 else body, hs, q[3], q[4], q[5], hc, tip)
 	for e: String in q[6]:
+		g = loose if SWING.has(e) else body
 		g.set_mat(37, hc, 0, 0.4)
 		match e:
 			"tuft":
@@ -812,6 +819,60 @@ static func _hair(R: Rig, g: Geo, h: Dictionary, P: PackedVector3Array, N: Packe
 					var back := smoothstep(1.2, 0.6, absf(a))
 					_tube(R, g, [o, Vector3(sin(a) * 0.094, 1.66, cos(a) * 0.108 + 0.01), Vector3(sin(a) * 0.092, lerpf(1.62, y, 0.45), cos(a) * 0.105 + 0.012), Vector3(sin(a) * (0.10 - back * 0.01), y, cos(a) * 0.118 + 0.016 * back - (0.02 if absf(a) > 1.7 else 0.0))], hs, 0.0095, 0.006, 0.25, 6)
 			"fringe": _curtain(g, hs, 1.694, -118, 0.0, hc, hc)
+	if loose != body and not loose.v.is_empty(): _strings(body, loose, q, hs)
+const SWING := {"tail": 0, "hightail": 0, "twotails": 0, "braid": 0, "sidebraids": 1.35, "longbraids": 1.30, "locks": 1.34, "shortlocks": 1.55}  # how far down it hangs; 0 follows one line
+const LINES := {"tail": [[Vector3(0, 1.745, 0.095), Vector3(0, 1.74, 0.135), Vector3(0, 1.66, 0.155), Vector3(0, 1.54, 0.145), Vector3(0, 1.40, 0.15)]],
+	"hightail": [[Vector3(0, 1.79, 0.055), Vector3(0, 1.835, 0.095), Vector3(0, 1.79, 0.15), Vector3(0, 1.66, 0.165), Vector3(0, 1.48, 0.15), Vector3(0, 1.36, 0.155)]],
+	"twotails": [[Vector3(-0.066, 1.72, 0.045), Vector3(-0.11, 1.715, 0.05), Vector3(-0.12, 1.60, 0.04), Vector3(-0.115, 1.48, 0.0)], [Vector3(0.066, 1.72, 0.045), Vector3(0.11, 1.715, 0.05), Vector3(0.12, 1.60, 0.04), Vector3(0.115, 1.48, 0.0)]],
+	"braid": [[Vector3(0, 1.70, 0.105), Vector3(0, 1.63, 0.125), Vector3(0, 1.52, 0.115), Vector3(0, 1.38, 0.145), Vector3(0, 1.22, 0.142)]]}
+static func _strings(body: Geo, loose: Geo, q: Array, hs: float) -> void:  # the hidden strings the long hair hangs on, and which string every corner follows
+	var kn := PackedVector3Array()
+	var line := ""
+	var low: float = q[3] if q[3] > 0.0 and q[3] < 1.6 else 1.6
+	for e: String in q[6]:
+		if LINES.has(e): line = e
+		elif SWING.has(e): low = minf(low, SWING[e])
+	var gn := 6
+	var cu := PackedFloat32Array()
+	if line != "":
+		gn = LINES[line].size()
+		var fine := []  # each line in small steps, to find the nearest spot
+		kn.resize(6 * gn)
+		for s in gn:
+			var a: Array = LINES[line][s].map(func(p: Vector3) -> Vector3: return Vector3(p.x, _hy(p.y), p.z))
+			var pts := PackedVector3Array()
+			for i in 26:
+				var u := i / 25.0 * (a.size() - 1)
+				var k := mini(int(u), a.size() - 2)
+				var p := (a[k] as Vector3).cubic_interpolate(a[k + 1], a[maxi(k - 1, 0)], a[mini(k + 2, a.size() - 1)], u - k)
+				pts.append(_H(p, hs) if p.y > 1.55 else p)
+				if i % 5 == 0: kn[(i / 5) * gn + s] = pts[i]
+			fine.append(pts)
+		for p in loose.v:
+			var s := 0 if gn == 1 or p.x < 0 else 1
+			var best := 9.0
+			var at := 0
+			for i in 26:
+				var d := p.distance_squared_to(fine[s][i])
+				if d < best:
+					best = d
+					at = i
+			cu.append_array([float(s) if gn == 2 else 0.5, at / 25.0, 0.0, 18.0])
+	else:
+		for j in 6:
+			for s in 6:
+				var a := deg_to_rad(-128 + s * 51.2)
+				var y := lerpf(1.70, low, j / 5.0)
+				a *= lerpf(1.0, 0.72, smoothstep(1.555, 1.46, y))
+				var r := fall(y)
+				var p := Vector3(sin(a) * r.x, y, cos(a) * r.y + 0.008)
+				kn.append(_H(p, hs) if y > 1.55 else p)
+		var top := _H(Vector3(0, 1.70, 0), hs).y
+		for p in loose.v: cu.append_array([clampf(rad_to_deg(atan2(p.x, p.z - 0.008)) / 256.0 / lerpf(1.0, 0.72, smoothstep(1.555, 1.46, p.y)) + 0.5, 0, 1), clampf((top - p.y) / (top - low), 0, 1), 0.0, 18.0])
+	body.set_meta(&"locks", {"geo": loose, "cu": cu, "kn": kn, "gn": gn, "hs": hs})
+	if not body.has_meta(&"back"): body.set_meta(&"back", Drape.behind(body))
+static func fall(y: float) -> Vector2:  # how wide and how deep a fall of hair is at this height
+	return Vector2(lerpf(lerpf(0.0885, 0.078, smoothstep(1.62, 1.54, y)), 0.108, smoothstep(1.52, 1.42, y)), lerpf(lerpf(0.1085, 0.093, smoothstep(1.62, 1.54, y)), 0.150, smoothstep(1.52, 1.40, y)))
 static func _tie(g: Geo, p: Vector3, hs: float) -> void:
 	g.set_mat(33, Color(0.45, 0.12, 0.1), 0, 0.3)
 	g.bone = 3

@@ -1142,6 +1142,55 @@ func t_slow() -> void:  # turn parts off one by one and see what each costs, in 
 		for m in G.actors: if m is Mob: m.set_physics_process(true)
 		for m in G.actors: if m is Mob: m.set_process(true)
 		for m in G.actors: if m is Mob: m.visible = true
+func t_hair() -> void:  # long hair must hang and swing like a tail
+	await start("Human", "Soldier", 12)
+	god_on()
+	G.ui.hud.visible = false
+	G.s.time = 11.0
+	await go(find("town", 3).pos + Vector3(6, 0, 10))
+	var at := G.player.global_position + Vector3(0, 0, 14)
+	var L: Array = []
+	var ST := [25, 10, 14, 15, 17, 16, 18]
+	for i in ST.size():
+		var l: Dictionary = Player.RACES["Human"][2].duplicate(true)
+		l.merge({"style": ST[i], "hair": [Color(0.06, 0.05, 0.05), Color(0.5, 0.3, 0.12)][i % 2], "fem": i % 2 == 1}, true)
+		var r := Rig.new()
+		G.game.add_child(r)
+		r.fine = true
+		r.build(l, {"chest": Items.armor("chest", ["Leather", "Cloth", "Steel"][i % 3]), "legs": Items.armor("legs", "Leather"), "feet": Items.armor("feet", "Leather")})
+		L.append(r)
+	var cam := Camera3D.new()
+	G.game.add_child(cam)
+	cam.fov = 38
+	cam.current = true
+	var worst := 0.0
+	for q: Array in [["front", 0.0, 0.0, 0.0], ["back", PI, 0.0, 0.0], ["run", PI * 0.5, 5.5, 0.0], ["stop", PI * 0.5, 0.0, 0.0], ["spin", 0.0, 0.0, 6.0]]:
+		for i in 100:
+			for n in L.size():
+				var r: Rig = L[n]
+				r.rotation.y = q[1] + q[3] * i / 60.0
+				r.speed = q[2]
+				var o: Vector3 = at + Vector3((n - 3) * 0.95, 0, 0) - r.basis.z * q[2] * (i - 100) / 60.0
+				r.global_position = Vector3(o.x, G.floor_y(at), o.z)
+				r.tick(1.0 / 60)
+				if r.mane:
+					for v in r.mane.out_: worst = maxf(worst, v.length() if v.is_finite() else 99.0)
+			cam.global_position = at + Vector3(0, G.floor_y(at) - at.y + 1.35, -5.4)
+			cam.look_at(cam.global_position + Vector3(0, -0.02, 1))
+			await get_tree().process_frame
+		await shot("hair_" + q[0])
+	ok(L.all(func(r: Rig) -> bool: return r.mane != null), "all of them have loose hair")
+	ok(worst > 0.05 and worst < 1.2, "it swings, and stays on the head: %.2f m" % worst)
+	for i in 3:
+		var h: Vector3 = (L[i] as Rig).global_position + Vector3(0, 1.5, 0)
+		for r: Rig in L: r.rotation.y = PI * 0.75
+		for f in 40:
+			for r: Rig in L: r.tick(1.0 / 60)
+			await get_tree().process_frame
+		cam.fov = 30
+		cam.global_position = h + Vector3(0, 0.02, -1.9)
+		cam.look_at(h)
+		await shot("hair_near%d" % i)
 func t_cloth() -> void:  # what costs how much in the big city
 	await start("Human", "Soldier", 20)
 	god_on()

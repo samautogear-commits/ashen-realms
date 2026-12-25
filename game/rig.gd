@@ -165,6 +165,7 @@ func _fit(g: Geo) -> void:
 var tail: Drape
 var cape: Drape
 var gown: Drape
+var mane: Drape
 func _hang(g: Geo) -> void:  # what dangles
 	var sd: Dictionary = g.get_meta(&"skirt", {})
 	if sd.is_empty():
@@ -181,6 +182,20 @@ func _hang(g: Geo) -> void:  # what dangles
 		gown.rings = sd.rings
 		gown.set_up(self, 3, sd.col, sd.layer, PackedFloat32Array())
 		gown.material_override.set_shader_parameter("trim", Vector3(sd.trim.r, sd.trim.g, sd.trim.b))
+	var hd: Dictionary = g.get_meta(&"locks", {})
+	if mane and mane.job >= 0:
+		WorkerThreadPool.wait_for_task_completion(mane.job)
+		mane.job = -1
+	if hd.is_empty():
+		if mane:
+			mane.queue_free()
+			mane = null
+	else:
+		if mane == null:
+			mane = Drape.new()
+			sk.add_child(mane)
+		mane.strands(hd)
+		mane.set_up(self, 4, Color.WHITE, 37, g.get_meta(&"back", PackedFloat32Array()))
 	for d: Drape in [tail, cape]:
 		if d and d.job >= 0:
 			WorkerThreadPool.wait_for_task_completion(d.job)
@@ -742,6 +757,7 @@ func tick(dt: float) -> void:
 	if gown: gown.tick(dt)
 	if tail: tail.tick(dt)
 	if cape: cape.tick(dt)
+	if mane: mane.tick(dt)
 func _a_man() -> void:
 	var w := clampf(speed / 1.6, 0, 1)
 	var run := clampf((speed - 2.6) / 3.0, 0, 1)

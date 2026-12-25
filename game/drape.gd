@@ -38,6 +38,29 @@ var dirs := PackedVector3Array()
 var rowl := PackedFloat32Array()
 var rowr := PackedFloat32Array()
 var home := PackedVector3Array()
+var gn := 6  # long hair: how many strings, how long each piece, and the size of the head
+var kl := PackedFloat32Array()
+var hs := 1.0
+func strands(d: Dictionary) -> void:
+	var g: Geo = d.geo
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = g.v
+	arr[Mesh.ARRAY_NORMAL] = g.n
+	arr[Mesh.ARRAY_COLOR] = g.c
+	arr[Mesh.ARRAY_TEX_UV] = g.uv
+	arr[Mesh.ARRAY_TEX_UV2] = g.uv2
+	arr[Mesh.ARRAY_CUSTOM0] = d.cu
+	arr[Mesh.ARRAY_INDEX] = g.ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	mesh = m
+	gn = d.gn
+	hs = d.hs
+	home = d.kn
+	kl.clear()
+	for i in home.size(): kl.append(0.0 if i < gn else home[i].distance_to(home[i - gn]))
+	p.clear()
 var flash_was := Color(0, 0, 0, 0)
 var fade_was := 1.0
 static func behind(g: Geo) -> PackedFloat32Array:  # how far the dressed body reaches back, on a grid of 6 by 10 cm
@@ -111,8 +134,8 @@ func set_up(r: Rig, k: int, col: Color, layer: int, table: PackedFloat32Array) -
 		cape_mesh = _grid(false)
 		tail_mesh = _grid(true)
 		ring_mesh = _grid(false, true)
-	if mesh == null:
-		mesh = [cape_mesh, tail_mesh, tail_mesh, ring_mesh][k]
+	if material_override == null:
+		if k < 4: mesh = [cape_mesh, tail_mesh, tail_mesh, ring_mesh][k]
 		var m: ShaderMaterial = r.mi.material_override.duplicate()
 		m.shader = load("res://shaders/drape.gdshader")
 		material_override = m
@@ -125,7 +148,9 @@ func set_up(r: Rig, k: int, col: Color, layer: int, table: PackedFloat32Array) -
 	skirt = maxf(0.0, _tab(0.0, 0.55) - 0.10) * 0.8
 	var wd: float = Human.wide(r.look) * 0.1
 	pin.clear()
-	if k == 3:
+	if k == 4:
+		for i in gn: pin.append(home[i])
+	elif k == 3:
 		_ring()
 		if p.size() != SN * SM: p.clear()
 	elif k:
@@ -143,6 +168,15 @@ func set_up(r: Rig, k: int, col: Color, layer: int, table: PackedFloat32Array) -
 func reset() -> void:
 	p.clear()
 	last = _frame()
+	if kind == 4:
+		var w := R.sk.global_transform * R.sk.get_bone_global_pose(3) * Transform3D(Basis.IDENTITY, -R.rest[3])
+		for q in home: p.append(w * q)
+		o = p.duplicate()
+		var z := PackedVector3Array()
+		z.resize(54)
+		material_override.set_shader_parameter("pts", z)
+		material_override.set_shader_parameter("skull", R.sk.get_bone_global_pose(3) * Transform3D(Basis.IDENTITY, -R.rest[3]))
+		return
 	if kind == 3:
 		for q in home: p.append(last * q)
 	elif kind:
@@ -213,7 +247,10 @@ func tick(dt: float) -> void:  # the outside: takes what has been worked out, an
 		WorkerThreadPool.wait_for_task_completion(job)
 		job = -1
 		seen = out_
-		material_override.set_shader_parameter("pts", (inp.sk as Transform3D) * out_)
+		if kind == 4:
+			material_override.set_shader_parameter("pts", Transform3D((inp.sk as Transform3D).basis, Vector3.ZERO) * out_)
+			material_override.set_shader_parameter("skull", (inp.sk as Transform3D) * (inp.H as Transform3D))
+		else: material_override.set_shader_parameter("pts", (inp.sk as Transform3D) * out_)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or not R.sk.is_visible_in_tree(): return
 	if R.mi.visible != visible: visible = R.mi.visible
@@ -245,6 +282,7 @@ func tick(dt: float) -> void:  # the outside: takes what has been worked out, an
 	inp = {"w": w, "sk": hp, "dt": dt, "J": J, "C": bn * R.sk.get_bone_global_pose(2) * Transform3D(Basis.IDENTITY, -R.rest[2]), "S": R.S, "far": far, "ground": R.global_position, "ride": R.ride, "t": R.t,
 		"wind": float(W.wind) if W and R.mi.material_override == W.m_out else 0.0,
 		"tail": R.tail.seen if kind == 0 and R.tail else PackedVector3Array(), "ring": R.gown.seen if kind != 3 and R.gown else PackedVector3Array()}
+	if kind == 4: inp.H = bn * R.sk.get_bone_global_pose(3) * Transform3D(Basis.IDENTITY, -R.rest[3])
 	job = WorkerThreadPool.add_task(_step, true, "cloth")
 func _step() -> void:  # the inside: runs beside the game and touches nothing of it
 	var w: Transform3D = inp.w
@@ -270,6 +308,7 @@ func _step() -> void:  # the inside: runs beside the game and touches nothing of
 	var P0: PackedVector3Array = pin.duplicate()
 	var C: Transform3D = inp.C
 	if kind == 0: P0 = C * P0
+	elif kind == 4: P0 = (inp.H as Transform3D) * P0
 	var top := 0.10 * h * 60.0
 	for i in a.size():
 		if i < np:
@@ -286,11 +325,74 @@ func _step() -> void:  # the inside: runs beside the game and touches nothing of
 		a[i] += v + ff * h * h
 	var J: Dictionary = inp.J
 	var gd: float = up.dot(inv * (inp.ground as Vector3)) + 0.014
+	if kind == 4:
+		_mane_step(a, b, inp.H, C, up, gd, u, h)
+		p = w * a
+		o = w * b
+		return
 	if kind == 3: _skirt_step(a, b, J, up, gd, u)
 	else: _hang_step(a, b, J, C, up, gd if not inp.ride else up.dot(Vector3(0, 0.90, 0)), u, np)
 	out_ = a
 	p = w * a
 	o = w * b
+const HOLD := [1.0, 0.45, 0.10, 0.03, 0.016, 0.010]  # near the roots it keeps its cut, further down it hangs as it likes
+func _mane_step(a: PackedVector3Array, b: PackedVector3Array, H: Transform3D, C: Transform3D, up: Vector3, gd: float, u: Vector3, h: float) -> void:
+	var Hi := H.affine_inverse()
+	var Ci := C.affine_inverse()
+	var er := Vector3(0.085, 0.112, 0.103) * hs
+	var ec := Vector3(0, 1.53 + (1.655 - 1.53) * hs, 0.010)
+	var over := 0.030 if R.cape else 0.012
+	for k in range(gn, a.size()):
+		var y := home[k].y
+		a[k] = a[k].lerp((H * home[k]).lerp(C * home[k], smoothstep(1.60, 1.43, y) * 0.9), 1.0 - pow(1.0 - HOLD[k / gn], h * 60.0))
+	for it in 3:
+		for k in range(gn, a.size()):
+			var d := a[k] - a[k - gn]
+			var l := maxf(d.length(), 0.0001)
+			var want := kl[k]
+			if l > want or l < want * 0.6:
+				d *= (l - (want if l > want else want * 0.6)) / l
+				if k < gn * 2: a[k] -= d
+				else:
+					a[k] -= d * 0.65
+					a[k - gn] += d * 0.35
+		if it == 1: continue
+		for k in range(gn, a.size()):
+			var q := a[k]
+			var hit := false
+			var e := (Hi * q - ec) / er
+			var el := e.length()
+			if el < 1.0 and el > 0.001:
+				q = H * (ec + e / el * er)
+				hit = true
+			var c := Ci * q
+			if c.y < 1.53 and c.y > 0.75:
+				var f := Human.fall(c.y) - Vector2(0.006, 0.006)
+				var s := Vector2(c.x / f.x, (c.z - 0.008) / f.y)
+				var sl := s.length()
+				if sl < 1.0 and sl > 0.001:
+					s /= sl
+					c = Vector3(s.x * f.x, c.y, s.y * f.y + 0.008)
+					hit = true
+				if c.z > 0.0:
+					var z := _tab(c.x, c.y)
+					if z > -1.0 and c.z < z + over:
+						c.z = z + over
+						hit = true
+				if hit: q = C * c
+			if hit: b[k] = b[k].lerp(q - u, 0.2)
+			var dg := up.dot(q) - gd - 0.01
+			if dg < 0.0:
+				q -= up * dg
+				b[k] = b[k].lerp(q, 0.5)
+			a[k] = q
+	var r := PackedVector3Array()  # how far every knot is from where the head alone would carry it
+	r.resize(54)
+	for j in 6:
+		for i in 6:
+			var k := j * gn + i * gn / 6
+			r[j * 6 + i] = a[k] - H * home[k]
+	out_ = r
 func _skirt_step(a: PackedVector3Array, b: PackedVector3Array, J: Dictionary, up: Vector3, gd: float, u: Vector3) -> void:
 	var pad := 0.004 + 0.062 * clampf((home[0].y - home[-1].y - 0.25) * 1.5, 0, 1)  # long robes have knots far apart
 	var caps := []  # the legs, turned so that every string sees them as lying behind it

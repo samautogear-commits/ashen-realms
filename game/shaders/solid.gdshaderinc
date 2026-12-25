@@ -88,12 +88,15 @@ vec4 cr(float t){ float a=t*t,b=a*t; return vec4(-0.5*b+a-0.5*t,1.5*b-2.5*a+1.0,
 vec3 at2(float u,float v){ float x=clamp(u,0.0,1.0)*5.0,y=clamp(v,0.0,1.0)*8.0; int i=min(int(x),4),j=min(int(y),7); vec4 a=cr(x-float(i)),b=cr(y-float(j)); vec3 s=vec3(0.0); for(int m=0;m<4;m++){ int r=clamp(j+m-1,0,8)*6; s+=b[m]*(a.x*pts[r+max(i-1,0)]+a.y*pts[r+i]+a.z*pts[r+i+1]+a.w*pts[r+min(i+2,5)]); } return s; }
 uniform vec2 ys=vec2(1.0,0.7); uniform vec3 trim=vec3(0.4);
 vec3 at3(float u,float v){ float x=fract(u)*10.0,y=clamp(v,0.0,1.0)*4.0; int i=int(x)%10,j=min(int(y),3); vec4 a=cr(fract(x)),b=cr(y-float(j)); vec3 s=vec3(0.0); for(int m=0;m<4;m++){ int r=clamp(j+m-1,0,4)*10; s+=b[m]*(a.x*pts[r+(i+9)%10]+a.y*pts[r+i]+a.z*pts[r+(i+1)%10]+a.w*pts[r+(i+2)%10]); } return s; }
+uniform mat4 skull=mat4(1.0);
+vec3 at4(float u,float v){ float x=clamp(u,0.0,1.0)*5.0,y=clamp(v,0.0,1.0)*5.0; int i=min(int(x),4),j=min(int(y),4); vec4 a=cr(x-float(i)),b=cr(y-float(j)); vec3 s=vec3(0.0); for(int m=0;m<4;m++){ int r=clamp(j+m-1,0,5)*6; s+=b[m]*(a.x*pts[r+max(i-1,0)]+a.y*pts[r+i]+a.z*pts[r+i+1]+a.w*pts[r+min(i+2,5)]); } return s; }
 vec3 at1(float v){ float y=clamp(v,0.0,1.0)*9.0; int j=min(int(y),8); vec4 b=cr(y-float(j)); return b.x*pts[max(j-1,0)]+b.y*pts[j]+b.z*pts[j+1]+b.w*pts[min(j+2,9)]; }
 #endif
 void vertex(){
 #ifdef DRAPE
-	vec2 k=CUSTOM0.xy; COLOR=vec4(dye,1.0); UV2.x=surface;
-	if(kind==0){ vec3 P=at2(k.x,k.y),du=at2(k.x+0.02,k.y)-at2(k.x-0.02,k.y),dv=at2(k.x,k.y+0.015)-at2(k.x,k.y-0.015); float ul=max(length(du),1e-5); vec3 n2=normalize(cross(dv,du)+vec3(0.0,0.0,1e-6)); float w=0.013*smoothstep(0.02,0.7,k.y), ph=k.x*30.0+sin(k.y*4.0)*0.8; float ed=smoothstep(0.0,0.03,k.x)*smoothstep(1.0,0.97,k.x)*smoothstep(1.0,0.98,k.y);
+	vec2 k=CUSTOM0.xy; if(kind!=4){ COLOR=vec4(dye,1.0); UV2.x=surface; }
+	if(kind==4){ VERTEX=(skull*vec4(VERTEX,1.0)).xyz+at4(k.x,k.y); NORMAL=normalize(mat3(skull)*NORMAL); }
+	else if(kind==0){ vec3 P=at2(k.x,k.y),du=at2(k.x+0.02,k.y)-at2(k.x-0.02,k.y),dv=at2(k.x,k.y+0.015)-at2(k.x,k.y-0.015); float ul=max(length(du),1e-5); vec3 n2=normalize(cross(dv,du)+vec3(0.0,0.0,1e-6)); float w=0.013*smoothstep(0.02,0.7,k.y), ph=k.x*30.0+sin(k.y*4.0)*0.8; float ed=smoothstep(0.0,0.03,k.x)*smoothstep(1.0,0.97,k.x)*smoothstep(1.0,0.98,k.y);
 		VERTEX=P+n2*(w*(1.0+cos(ph))+CUSTOM0.z*0.0035*ed); NORMAL=normalize(n2+du/ul*(w*30.0*0.04/ul)*sin(ph)*1.0)*CUSTOM0.z; }
 	else if(kind==3){ vec3 P=at3(k.x,k.y),du=at3(k.x+0.01,k.y)-at3(k.x-0.01,k.y),dv=at3(k.x,k.y+0.02)-at3(k.x,k.y-0.02); float ul=max(length(du),1e-5); vec3 n2=normalize(cross(dv,du)+vec3(0.0,0.0,1e-6)); float ln=ys.x-ys.y; float w=0.010*smoothstep(0.0,0.5,k.y)*(0.7+ln), ph=k.x*TAU*13.0+sin(k.y*3.0+k.x*19.0)*0.7;
 		VERTEX=P+n2*(w*(0.4+cos(ph))+CUSTOM0.z*0.0025*smoothstep(1.0,0.97,k.y)); NORMAL=normalize(n2+du/ul*(w*TAU*13.0*0.02/ul)*sin(ph))*CUSTOM0.z; COLOR.rgb=(k.y*ln>ln-0.028?trim:dye)*(CUSTOM0.z<0.0?0.45:1.0); }
@@ -102,7 +105,7 @@ void vertex(){
 	rp=CUSTOM0.xyz;
 #ifdef DRAPE
 	if(kind==3) rp=vec3(sin(CUSTOM0.x*TAU)*0.17,mix(ys.x,ys.y,CUSTOM0.y),cos(CUSTOM0.x*TAU)*0.17);
-	else if(kind>0) rp=vec3(cos(CUSTOM0.x*TAU)*0.05,0.95-CUSTOM0.y*0.95,sin(CUSTOM0.x*TAU)*0.05+0.25);
+	else if(kind>0&&kind<4) rp=vec3(cos(CUSTOM0.x*TAU)*0.05,0.95-CUSTOM0.y*0.95,sin(CUSTOM0.x*TAU)*0.05+0.25);
 #endif
 	zone=CUSTOM0.w>10.5?floor(CUSTOM0.w-9.5):0.0;
 	lay=floor(UV2.x+0.5);
