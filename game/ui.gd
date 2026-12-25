@@ -281,6 +281,9 @@ func hexc(c: Color) -> String:
 	return "#" + c.to_html(false)
 
 func window(size: Vector2, title := "", pause := true, style := "leather", can_close := true, pos := Vector2.INF) -> VBoxContainer:
+	var page := title + tab if title != "" else tab
+	var turn := book and open_win and stage != null and on_page != "" and on_page != page
+	if turn: _turn_page(rank(page) < rank(on_page))
 	if win:
 		win.queue_free()
 		root.remove_child(win)
@@ -292,8 +295,7 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 	var halves := book and (split or col <= 700)
 	split = false
 	if book: size = BOOK
-	var turn := book and open_win and stage != null and on_page != "" and on_page != (title + tab if title != "" else tab)
-	if turn: _turn_page(rank(title + tab if title != "" else tab) < rank(on_page))
+
 	size = Vector2(minf(size.x, sc.x - 24), minf(size.y, sc.y - 24))
 	var p := PanelContainer.new()
 	if stage == null and G.world and G.world.is_node_ready():
@@ -850,10 +852,11 @@ func share(cells: Array, a: VBoxContainer, b: VBoxContainer, cols := 2) -> void:
 var turner: ColorRect = null
 func _turn_page(back: bool) -> void:  # the leaf carries what is printed on it: the old page in front, the new one on its back
 	if DisplayServer.get_name() == "headless": return
-	if turner and turner.visible:  # still turning: lay that leaf down first
-		turner.visible = false
-		_letgo()
-		RenderingServer.force_draw(false)
+	if turner: turner.visible = false  # still turning: lay that leaf down first
+	_letgo()
+	var hand: Variant = stage.other if back else stage.mine
+	if is_instance_valid(hand): hand.visible = false
+	RenderingServer.force_draw(false)
 	if turner == null:
 		var cl := CanvasLayer.new()
 		cl.layer = 6
@@ -1067,7 +1070,11 @@ func _inv(v: VBoxContainer) -> void:
 	var me := Control.new()
 	me.custom_minimum_size.x = 205
 	h.add_child(me)
-	if stage: stage.hero(me, G.player.rig.look, G.player.rig.eq)
+	var bare := G.player.rig.eq.duplicate()  # empty hands: a long staff would lie across the words
+	bare.erase("weapon")
+	bare.erase("off")
+	bare.erase("shield")
+	if stage: stage.hero(me, G.player.rig.look, bare)
 	var l := HFlowContainer.new()
 	l.add_theme_constant_override("h_separation", 7)
 	l.add_theme_constant_override("v_separation", 7)
@@ -1092,7 +1099,7 @@ func _inv(v: VBoxContainer) -> void:
 	if n == 0: l.add_child(label("Nothing here.", 19, DIM))
 	_inv_side(side)
 	var w: float = G.game.weight()
-	v.add_child(label("Gold %d        Weight %.0f / %.0f        Click to select, click again to use. Press 1 to 8 to put it on the hotbar." % [G.s.gold, w, G.player.carry_max()], 17, DIM if w <= G.player.carry_max() else Color(1, 0.45, 0.35)))
+	two[0].add_child(label("Gold %d      Weight %.0f / %.0f\nClick to select, click again to use.\nPress 1 to 8 to put it on the hotbar." % [G.s.gold, w, G.player.carry_max()], 17, DIM if w <= G.player.carry_max() else Color(1, 0.45, 0.35)))
 
 var hoard: Variant = null  # shows the same things lying in the open chest
 func unchest(c: Chest, L: Array) -> void:  # kneel down, push the lid up with both hands, look inside

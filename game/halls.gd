@@ -18,6 +18,7 @@ static func robe(n: Interior) -> void:  # a castle's own stone and light
 	n.theme.l = LIGHT[h / 173 % LIGHT.size()]
 static func at(n: Interior, p: Vector3, yaw := 0.0) -> void:
 	Kit.at(n.g, p, yaw)
+	n.dodge(p)
 static func furnish(n: Interior, k: String, q: Rect2i) -> void:
 	var g := n.g
 	var m := n.rc(q)
@@ -217,8 +218,10 @@ static func court(n: Interior) -> void:
 	var D := sy * 2.0
 	n.entry = m + Vector3(0, 0.1, D - 1.8)
 	g.xf = Transform3D.IDENTITY
-	g.set_mat(22)
-	g.quad(m + Vector3(1.1, 0, D - 0.04), Vector3(-2.2, 0, 0), Vector3(0, 3.0, 0), true)
+	Kit.at(g, m + Vector3(0, 0, D - 0.04), PI)
+	Kit.door(g, 2.2, 3.0, n.theme.w if n.theme.w != 20 else 55, n.theme.t)
+	g.xf = Transform3D.IDENTITY
+	n.lights.append([m + Vector3(0, 2.6, D - 1.0), n.theme.l, 8.0, 1.2])
 	n.spots.append({"pos": m + Vector3(0, 1.3, D), "label": "Leave", "kind": "exit"})
 	n.lights.append([m + Vector3(0, 1.4, D - 1.6), Color(0.8, 0.85, 1), 5.0, 0.6])
 	for i in 3: n.lights.append([m + Vector3(0, H - 2.2, -D * 0.66 + i * D * 0.66), n.theme.l.lerp(Color.WHITE, 0.5), 17.0, 1.9])

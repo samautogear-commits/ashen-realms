@@ -86,6 +86,42 @@ func t_lock() -> void:  # kneel at a chest, pick the lock, open it; then talk an
 	G.ui.close()
 	await wait(0.4)
 	await shot("bars")
+func t_ruin() -> void:  # the burnt village, and doors of every kind from the inside
+	await start("Human", "Soldier", 12)
+	god_on()
+	G.ui.hud.visible = false
+	G.s.time = 11.0
+	var c := Quests.ruin().pos as Vector3
+	await go(c + Vector3(0, 0, 6))
+	await wait(1.0)
+	var cam := Camera3D.new()
+	G.game.add_child(cam)
+	cam.fov = 60
+	cam.current = true
+	var gy := G.world.height(c.x, c.z)
+	for i in 5:
+		var a := i * TAU / 5 + 0.2
+		var d := Vector3(cos(a), 0, sin(a))
+		cam.global_position = Vector3(c.x, gy, c.z) + d * (9.0 if i < 4 else 48.0) + Vector3(0, 2.6 if i < 4 else 22.0, 0)
+		cam.look_at(Vector3(c.x, gy + 1.8, c.z) + d * (26.0 if i < 4 else 0.0))
+		await wait(0.35)
+		await shot("ruin_%d" % i)
+	G.player.cam.make_current()
+	cam.queue_free()
+	G.player.third = false
+	var n := 0
+	for t: String in ["home", "tavern", "hall", "crypt", "cave", "fort"]:
+		await G.game.enter({"itype": t, "key": "qa_" + t, "name": t, "lv": 5, "region": 3, "out": c, "yaw": 0.0})
+		await wait(0.5)
+		G.player.yaw = PI + 0.0
+		G.player.pitch = 0.0
+		if G.inside:
+			var bad := 0
+			for q: Array in G.inside.chests: bad += 0 if G.inside.clear_(q[0], 0.5) else 1
+			ok(bad == 0, t + ": no chest in a hallway")
+		await wait(0.5)
+		await shot("door_%d" % n)
+		n += 1
 func t_folk() -> void:  # people of every kind, from the front, the side and the back, standing and running  (env SET=name)
 	await start("Human", "Soldier", 12)
 	god_on()

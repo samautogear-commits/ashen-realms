@@ -30,6 +30,45 @@ static func campfire(g: Geo, s := 1.0) -> void:
 	g.set_mat(3, Color(0.8, 0.8, 0.8), 0, 1)
 	for i in 9:
 		g.box(Vector3(cos(i * 0.7), 0.05, sin(i * 0.7)) * s, Vector3(0.35, 0.3, 0.3) * s, Basis(Vector3.UP, i * 0.7))
+static func leaf(g: Geo, W: float, H: float, t := Color(0.62, 0.46, 0.34), low := 0.0) -> void:  # a whole door of planks with iron bands, standing out from the wall
+	var n := maxi(3, roundi(W / 0.28))
+	var pw := W / n
+	g.set_mat(17, t * 0.45, 0, 1.2)
+	g.box(Vector3(0, low + H * 0.5, 0.02), Vector3(W, H, 0.05), Basis.IDENTITY, true)
+	for i in n:
+		g.set_mat(26, t * 1.5 * (0.86 + (i * 7 % 5) * 0.07), 0, 1.6)
+		g.box(Vector3(-W * 0.5 + (i + 0.5) * pw, low + H * 0.5, 0.075 + (i % 2) * 0.012), Vector3(pw - 0.018, H - 0.02, 0.07), Basis.IDENTITY, true)
+	g.set_mat(30, Color(0.34, 0.33, 0.35), 0, 0.6)
+	for y: float in [0.16, 0.52, 0.86] if H > 2.8 else [0.18, 0.82]:
+		g.box(Vector3(0, low + H * y, 0.135), Vector3(W * 0.97, 0.10 + H * 0.012, 0.035), Basis.IDENTITY, true)
+		for i in n: g.ball(Vector3(-W * 0.5 + (i + 0.5) * pw, low + H * y, 0.155), Vector3(0.026, 0.026, 0.02), 6, 4)
+	var two := W > 2.1
+	if two: g.box(Vector3(0, low + H * 0.5, 0.125), Vector3(0.05, H * 0.98, 0.03), Basis.IDENTITY, true)
+	for x: float in [-0.24, 0.24] if two else [W * 0.34]:
+		g.set_mat(30, Color(0.30, 0.29, 0.30), 0, 0.5)
+		g.box(Vector3(x, low + H * 0.45, 0.14), Vector3(0.12, 0.26, 0.04), Basis.IDENTITY, true)
+		g.set_mat(31, Color(0.75, 0.62, 0.4), 0, 0.4)
+		for i in 10:  # the ring
+			var a := i * TAU / 10
+			g.box(Vector3(x + sin(a) * 0.075, low + H * 0.45 - 0.08 + cos(a) * 0.075, 0.185), Vector3(0.056, 0.024, 0.024), Basis(Vector3.BACK, -a), true)
+static func door(g: Geo, W: float, H: float, wl := 16, t := Color.WHITE, lit := true) -> void:  # a doorway of dressed stone, the door in it, a torch on each side
+	g.solid = false
+	g.set_mat(wl, t * 0.92, 0, 1.4)
+	for x: float in [-1.0, 1.0]:
+		var n := maxi(3, roundi(H / 0.55))
+		for i in n:
+			var b := 0.52 if i % 2 else 0.40
+			g.box(Vector3(x * (W * 0.5 + b * 0.5), (i + 0.5) * H / n, 0.10), Vector3(b, H / n - 0.02, 0.56), Basis.IDENTITY, true)
+	for i in 5: g.box(Vector3((i - 2) * (W + 0.9) / 5.0, H + 0.24 + (0.06 if i == 2 else 0.0), 0.12), Vector3((W + 0.9) / 5.0 - 0.02, 0.50 + (0.12 if i == 2 else 0.0), 0.60), Basis.IDENTITY, true)
+	g.box(Vector3(0, 0.02, 0.22), Vector3(W + 0.5, 0.06, 0.66), Basis.IDENTITY, true)
+	leaf(g, W, H)
+	if lit:
+		var o := g.xf
+		for x: float in [-1.0, 1.0]:
+			g.xf = o * Transform3D(Basis.IDENTITY, Vector3(x * (W * 0.5 + 0.98), minf(2.1, H * 0.72), 0.12))
+			torch(g)
+		g.xf = o
+	g.solid = true
 static func torch(g: Geo) -> void:
 	g.set_mat(26, Color(0.7, 0.6, 0.5), 0, 0.5)
 	g.box(Vector3(0, 0, 0.14), Vector3(0.09, 0.6, 0.09), Basis(Vector3.RIGHT, 0.35))

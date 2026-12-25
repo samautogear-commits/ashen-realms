@@ -213,6 +213,15 @@ static func landmark(g: Geo, rg: int, wl: int, cr: Color, s: Site) -> void:  # s
 static func _door(g: Geo, z: float, w: float, cr: Color, wl: int, bh := 6.6) -> void:
 	g.set_mat(22)
 	g.quad(Vector3(-1.6, 0, z + 0.07), Vector3(3.2, 0, 0), Vector3(0, 4.2, 0), true)
+	var o0 := g.xf
+	g.solid = false
+	g.xf = o0 * Transform3D(Basis.IDENTITY, Vector3(0, 0, z + 0.07))
+	Kit.leaf(g, 3.2, 4.3)
+	for x: float in [-1.0, 1.0]:
+		g.xf = o0 * Transform3D(Basis.IDENTITY, Vector3(x * 2.0, 2.6, z + 0.72))
+		Kit.torch(g)
+	g.xf = o0
+	g.solid = true
 	g.set_mat(wl, Color(0.7, 0.7, 0.7))
 	for x: float in [-2.0, 2.0]: g.box(Vector3(x, 2.4, z + 0.3), Vector3(0.8, 4.8, 0.8))
 	g.box(Vector3(0, 4.9, z + 0.3), Vector3(4.8, 0.8, 0.9), Basis.IDENTITY, true)

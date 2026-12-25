@@ -205,8 +205,11 @@ func _dungeon() -> void:
 	g.xf = Transform3D.IDENTITY
 	lights.append([rc(e) + Vector3(-3.4, 1.5, 2.5), Color(1, 0.66, 0.34), 11.0, 2.0])
 	spots.append({"pos": rc(e) + Vector3(-3.4, 0.9, 2.5), "label": "Rest at the memory fire", "kind": "fire", "name": title})
-	g.set_mat(22)
-	g.quad(Vector3(rc(e).x + 1, Y, dz), Vector3(-2, 0, 0), Vector3(0, 3, 0), true)
+	_mouths()
+	Kit.at(g, Vector3(rc(e).x, Y, dz - (0.30 if theme.has("rough") else -0.06)), PI)
+	Kit.door(g, 2.0, 3.0, 16 if theme.has("rough") else theme.w, theme.t)
+	g.xf = Transform3D.IDENTITY
+	lights.append([Vector3(rc(e).x, Y + 2.7, dz - 1.2), theme.l, 8.0, 1.3])
 	spots.append({"pos": Vector3(rc(e).x, Y + 1.4, dz), "label": "Leave " + title, "kind": "exit"})
 	lights.append([rc(e) + Vector3(0, 3, 4), Color(0.7, 0.8, 1), 9.0])
 	var grp: String = theme.grp
@@ -220,12 +223,14 @@ func _dungeon() -> void:
 			for x: float in [-0.5, 0.5]:
 				for z: float in [-0.5, 0.5]:
 					Kit.at(g, m + Vector3(x * (q.size.x - 2) * C, 0, z * (q.size.y - 2) * C), 0)
+					dodge(g.xf.origin)
 					Kit.pillar(g, cells[q.position], 0.5, theme.w)
 		for k in r.randi_range(3, 6):
 			var p := Vector3(r.randf_range(q.position.x * C + 1, q.end.x * C - 1), Y, q.position.y * C + 1.0 if k % 2 == 0 else q.end.y * C - 1.0)
 			if p.distance_to(m) < 3.0 or (i == 0 and p.z > m.z):
 				continue
 			Kit.at(g, p, r.randf() * TAU if theme.has("rough") else 0.0)
+			dodge(p)
 			match itype:
 				"crypt":
 					Kit.coffin(g, r.randf() < 0.4)
@@ -267,8 +272,9 @@ func _dungeon() -> void:
 			for k in 2:
 				var p := Vector3(q.position.x * C + 0.9 if k == 0 else q.end.x * C - 0.9, Y, r.randf_range(q.position.y * C + 1.2, q.end.y * C - 1.2))
 				Kit.at(g, p, r.randf() * TAU)
+				dodge(p)
 				Kit.crystals(g, r, cc)
-				if k == 0:
+				if k == 0 and clear_(p):
 					lights.append([p + Vector3(0.6 if k == 0 else -0.6, 1.0, 0), cc, 7.0, 1.4])
 		if itype in ["cave", "crypt"] and i % 2 == 0:
 			Kit.at(g, Vector3(q.position.x * C + 0.9, Y + 2.6, q.position.y * C + 0.9), PI / 4)
@@ -283,7 +289,11 @@ func _dungeon() -> void:
 			spawns.append([grp + "_chief", m + Vector3(0, 0, -4), true])
 			for k in 2:
 				spawns.append([grp, m + Vector3(-4 + k * 8, 0, 0)])
-			chests.append([m + Vector3(0, 0, -q.size.y * 2 + 1.0), 0.0, true])
+			var bz := -q.size.y * 2 + 1.0
+			for w_: Array in [[Vector3(0, 0, bz), 0.0], [Vector3(3.0, 0, bz), 0.0], [Vector3(-3.0, 0, bz), 0.0], [Vector3(q.size.x * 2 - 1.0, 0, 0), -PI / 2], [Vector3(1 - q.size.x * 2, 0, 0), PI / 2], [Vector3(6.0, 0, bz), 0.0], [Vector3(-6.0, 0, bz), 0.0]]:
+				if clear_(m + w_[0], 1.0) or w_[0].x == -6.0:
+					chests.append([m + w_[0], w_[1], true])
+					break
 			lights.append([m + Vector3(0, 5, 0), theme.l, 18.0, 1.3])
 			Kit.at(g, m + Vector3(0, 3, -q.size.y * 2 + 0.2), 0)
 			if not theme.has("rough"):
@@ -293,23 +303,46 @@ func _dungeon() -> void:
 			for k in r.randi_range(1, 3 if big else 2):
 				spawns.append([grp, m + Vector3(r.randf_range(-2.5, 2.5), 0, r.randf_range(-2.5, 2.5))])
 			if r.randf() < 0.75:
-				chests.append([m + Vector3(q.size.x * 2 - 1.0, 0, 0), -PI / 2])
+				for w_: Array in [[Vector3(q.size.x * 2 - 1.0, 0, 0), -PI / 2], [Vector3(1 - q.size.x * 2, 0, 0), PI / 2], [Vector3(0, 0, 1 - q.size.y * 2), 0.0], [Vector3(q.size.x * 2 - 1.2, 0, 1 - q.size.y * 2), 0.0], [Vector3(1.2 - q.size.x * 2, 0, 1 - q.size.y * 2), 0.0]]:
+					if clear_(m + w_[0], 1.0):
+						chests.append([m + w_[0], w_[1]])
+						break
 			if r.randf() < 0.7:
 				spots.append({"pos": m + Vector3(-q.size.x * 2 + 0.8, 0.9, 1), "label": "Search the remains", "kind": "search", "id": "%s_s%d" % [key, i]})
 	_vault()
+var ways := {}  # every cell of a hallway
+var mouths: Array[Rect2] = []  # where a hallway opens into a room: nothing may stand there
+func _mouths() -> void:
+	mouths.clear()
+	for c: Vector2i in ways:
+		var room := rooms.any(func(q: Rect2i) -> bool: return q.has_point(c))
+		var edge := not room
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if room and ways.has(c + d) and not rooms.any(func(q: Rect2i) -> bool: return q.has_point(c + d)): edge = true
+		if edge: mouths.append(Rect2(Vector2(c) * C, Vector2(C, C)))
+func clear_(p: Vector3, r_ := 0.8) -> bool:
+	for q: Rect2 in mouths:
+		if q.grow(r_).has_point(Vector2(p.x, p.z)): return false
+	return true
+func dodge(p: Vector3) -> void:  # what would block a hallway is put away, far under the floor
+	if not clear_(p): g.xf.origin.y -= 90.0
 func _link(a: Rect2i, b: Rect2i) -> void:
 	var p := a.position + a.size / 2
 	var q := b.position + b.size / 2
 	var h := 3.4
 	var c := p
+	ways[q] = true
 	if r.randf() < 0.5:
 		while c.x != q.x:
+			ways[c] = true
 			cells[c] = maxf(h, cells.get(c, 0.0))
 			c.x += signi(q.x - c.x)
 	while c.y != q.y:
+		ways[c] = true
 		cells[c] = maxf(h, cells.get(c, 0.0))
 		c.y += signi(q.y - c.y)
 	while c.x != q.x:
+		ways[c] = true
 		cells[c] = maxf(h, cells.get(c, 0.0))
 		c.x += signi(q.x - c.x)
 	cells[q] = maxf(h, cells.get(q, 0.0))
@@ -381,8 +414,9 @@ func _fire(p: Vector3) -> void:
 	spots.append({"pos": p + Vector3(0, 0.9, 0), "label": "Rest at the memory fire", "kind": "fire", "name": title})
 	fires.append(p)
 func _door_out(p: Vector3) -> void:  # p on the south wall
-	g.set_mat(22)
-	g.quad(p + Vector3(1.4, 0, -0.12), Vector3(-2.8, 0, 0), Vector3(0, 3.6, 0), true)
+	Kit.at(g, p + Vector3(0, 0, -0.30 if theme.has("rough") else -0.05), PI)
+	Kit.door(g, 2.8, 3.6, 16 if theme.has("rough") else theme.w, theme.t)
+	g.xf = Transform3D.IDENTITY
 	spots.append({"pos": p + Vector3(0, 1.4, -0.1), "label": "Leave " + title, "kind": "exit"})
 	lights.append([p + Vector3(0, 3, -4), Color(0.7, 0.8, 1), 10.0])
 func _raid() -> void:  # always the same shape, so a group can learn it: three keepers, two seals
@@ -632,8 +666,10 @@ func _room() -> void:
 		theme.w = 23 if region == 8 or itype == "chapel" else 16
 		theme.f = 9
 	entry = m + Vector3(0, 0.1, D - 1.8)
-	g.set_mat(22)
-	g.quad(m + Vector3(0.65, 0, D - 0.04), Vector3(-1.3, 0, 0), Vector3(0, 2.5, 0), true)
+	Kit.at(g, m + Vector3(0, 0, D - 0.02), PI)
+	Kit.door(g, 1.3, 2.5, 17 if theme.w == 20 else theme.w, Color(0.6, 0.5, 0.42) if theme.w == 20 else theme.t)
+	g.xf = Transform3D.IDENTITY
+	lights.append([m + Vector3(0, 2.2, D - 0.9), Color(1, 0.7, 0.4), 5.0, 0.8])
 	spots.append({"pos": m + Vector3(0, 1.3, D), "label": "Leave", "kind": "exit"})
 	lights.append([m + Vector3(0, h - 0.9, 0), Color(1, 0.88, 0.72), maxf(W, D) * 2.4, 2.1])
 	lights.append([m + Vector3(0, 1.4, D - 1.6), Color(0.8, 0.85, 1), 5.0, 0.6])

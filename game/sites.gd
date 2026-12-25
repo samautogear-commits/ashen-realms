@@ -209,7 +209,11 @@ static func house(s: Site, c: Vector3, yaw: float, w: float, d: float, st: int, 
 		for q: float in [-0.22, 0.22]: f.tube([[Vector3(cx + q, ct + 0.1, -d / 2 - 0.3 - j), 0.15, 0.15], [Vector3(cx + q, ct + 0.62, -d / 2 - 0.3 - j), 0.12, 0.12]], 7)
 		if s.smoke.size() < 26: s.smoke.append(g.xf * Vector3(cx, ct + 0.6, -d / 2 - 0.3 - j))
 	g.set_mat(22, o.door)
-	g.quad(Vector3(-0.6, 0.3, dz + 0.05), Vector3(1.2, 0, 0), Vector3(0, 2.2, 0), true)
+	g.quad(Vector3(-0.6, 0.3, dz + 0.02), Vector3(1.2, 0, 0), Vector3(0, 2.2, 0), true)
+	var dx := f.xf
+	f.xf = g.xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, dz))
+	Kit.leaf(f, 1.2, 2.2, Color(0.62, 0.46, 0.34) * o.door, 0.3)
+	f.xf = dx
 	if wl in [55, 24, 23, 25]:
 		f.set_mat(55, trim * 1.05, 0, 1.4)
 		for x: float in [-0.78, 0.78]:
@@ -434,6 +438,137 @@ static func tower(g: Geo, r: float, h: float, l: int, roof := true) -> void:
 	for i in 4:
 		var a := i * PI / 2 + 0.4
 		window(g, Basis(Vector3.UP, a) * Vector3(0, h * 0.52, r * 1.0), a, null, 0.9)
+static func _charred(s: Site, no: int) -> void:  # a timber house after the fire: some walls stand, some have fallen, the chimney always stays
+	var g := s.g
+	var f := s.d
+	f.xf = g.xf
+	var r := RandomNumberGenerator.new()
+	r.seed = 4100 + no * 31
+	var w := 7.0
+	var d := 7.0
+	var y0 := 0.42
+	var stone := Color(0.80, 0.77, 0.74)
+	var coal := Color(0.15, 0.13, 0.13)
+	var plaster: Color = [Color(0.92, 0.84, 0.70), Color(0.86, 0.80, 0.72), Color(0.90, 0.74, 0.58)][no % 3]
+	g.set_mat(64, stone * 0.85, 0, 2.2)
+	g.box(Vector3(0, -0.55, 0), Vector3(w + 0.3, 1.9, d + 0.3))
+	g.set_mat(26, Color(0.34, 0.27, 0.23), 0, 1.4)  # the floor boards, scorched in the middle
+	for i in 12:
+		g.set_mat(26, Color(0.42, 0.33, 0.27) * (0.45 + absf(i - 5.5) * 0.10), 0, 1.4)
+		g.box(Vector3(0, y0, -d * 0.5 + (i + 0.5) * d / 12), Vector3(w - 0.5, 0.06, d / 12 - 0.02), Basis.IDENTITY, true)
+	# four walls, each a row of narrow pieces with its own height
+	var full := 3.1
+	var post := {}
+	for side in 4:
+		var yaw := side * PI / 2  # 0 looks to +z: the front
+		var L := w
+		var n := 9
+		var t := L / n
+		var hs: Array[float] = []
+		var low: int = [r.randi_range(5, 9), r.randi_range(0, 3), -9, r.randi_range(4, 8)][side]  # where this wall has fallen in; the back stands
+		for i in n:
+			var a := absf(i - low)
+			hs.append(clampf(0.5 + a * 0.75 + r.randf_range(-0.25, 0.35), 0.35, full) if low >= 0 else full)
+		if side == 0:
+			hs[3] = full
+			hs[4] = full
+			hs[5] = full
+		var o := g.xf
+		g.xf = o * Transform3D(Basis(Vector3.UP, yaw), Vector3.ZERO)
+		f.xf = g.xf
+		for i in n:
+			var x := -L * 0.5 + (i + 0.5) * t
+			var h := hs[i]
+			var gap := Vector2.ZERO  # from, to: a door or a window
+			if side == 0 and i in [4]: gap = Vector2(0.0, 2.25)
+			elif i in [1, 7] or side != 0 and i == 4 and side != 2: gap = Vector2(0.95, 2.05)
+			for q: Vector2 in [Vector2(0, h)] if gap == Vector2.ZERO else [Vector2(0, minf(gap.x, h)), Vector2(gap.y, h)]:
+				if q.y - q.x < 0.08: continue
+				var cut := lerpf(q.x, q.y, 0.45)
+				for k in 2:  # below the paint is still there, above it is black
+					var u := Vector2(q.x, cut) if k == 0 else Vector2(cut, q.y)
+					var mid := (u.x + u.y) * 0.5 / full
+					var soot := clampf(1.05 - mid * 0.95 - r.randf() * 0.10 - (0.25 if gap.y > 0 and q.x > 1 else 0.0), 0.16, 1.0)
+					g.set_mat(52, plaster * soot, 0, 3.1)
+					g.box(Vector3(x, y0 + (u.x + u.y) * 0.5, d * 0.5 - 0.10), Vector3(t + 0.004, u.y - u.x + 0.01, 0.19), Basis.IDENTITY, true)
+			if h < full - 0.1:  # a broken top: splinters and torn laths
+				f.set_mat(26, coal * 1.4, 0, 0.8)
+				for k in 3: f.box(Vector3(x + (k - 1) * t * 0.3, y0 + h + 0.10, d * 0.5 - 0.12), Vector3(0.07, r.randf_range(0.3, 0.75), 0.07), Basis(Vector3.BACK, r.randf_range(-0.3, 0.3)))
+			# the timber frame
+			f.set_mat(17, Color(0.32, 0.24, 0.20) * (0.45 if h < full else 0.75), 0, 1.0)
+			if i % 2 == 0 and i > 0 and not (side == 0 and i == 4): f.box(Vector3(x - t * 0.5, y0 + h * 0.5, d * 0.5 + 0.03), Vector3(0.17, h, 0.10), Basis.IDENTITY, true)
+			if h > 1.0 and not (side == 0 and i == 4): f.box(Vector3(x, y0 + 0.88, d * 0.5 + 0.03), Vector3(t, 0.14, 0.10), Basis.IDENTITY, true)
+			if h >= full - 0.01:
+				g.set_mat(17, coal * 1.7, 0, 1.0)
+				g.box(Vector3(x, y0 + full + 0.08, d * 0.5 - 0.10), Vector3(t + 0.01, 0.24, 0.30), Basis.IDENTITY, true)
+			if gap.x > 0 and h > 2.3:  # a window without glass, one shutter hanging
+				f.set_mat(17, coal * 1.8, 0, 1.0)
+				for e: float in [-1.0, 1.0]: f.box(Vector3(x + e * t * 0.5, y0 + 1.5, d * 0.5 + 0.05), Vector3(0.10, 1.2, 0.14), Basis.IDENTITY, true)
+				f.box(Vector3(x, y0 + 2.08, d * 0.5 + 0.05), Vector3(t + 0.2, 0.12, 0.16), Basis.IDENTITY, true)
+				f.box(Vector3(x - t * 0.95, y0 + 1.42, d * 0.5 + 0.10), Vector3(t * 0.8, 1.05, 0.06), Basis(Vector3.BACK, r.randf_range(-0.28, 0.12)), true)
+		if side == 0:  # the doorway is whole, the door hangs open and is burnt at the top
+			g.set_mat(17, Color(0.30, 0.22, 0.18), 0, 1.0)
+			for e: float in [-1.0, 1.0]: g.box(Vector3(e * (t * 0.5 + 0.09), y0 + 1.12, d * 0.5 + 0.0), Vector3(0.2, 2.25, 0.36), Basis.IDENTITY, true)
+			g.box(Vector3(0, y0 + 2.32, d * 0.5), Vector3(t + 0.6, 0.22, 0.40), Basis.IDENTITY, true)
+			g.set_mat(64, stone, 0, 1.6)
+			g.box(Vector3(0, 0.05, d * 0.5 + 0.55), Vector3(1.7, 0.5, 0.9))
+			f.xf = g.xf * Transform3D(Basis(Vector3.UP, -1.9), Vector3(-t * 0.5, 0, d * 0.5 + 0.1)) * Transform3D(Basis.IDENTITY, Vector3(-t * 0.5, 0, 0))
+			Kit.leaf(f, t, 2.05, Color(0.34, 0.25, 0.19), y0 + 0.03)
+			f.xf = g.xf
+		# corner post
+		g.set_mat(17, coal * 1.8, 0, 1.0)
+		var ch := maxf(hs[0], hs[1]) + r.randf_range(0.2, 0.9)
+		g.box(Vector3(-L * 0.5 + 0.1, y0 + ch * 0.5, d * 0.5 - 0.08), Vector3(0.30, ch, 0.30))
+		g.xf = o
+	f.xf = g.xf
+	# what is left of the roof over the back wall: rafters, a ridge, one piece of thatch or tile
+	var ry := y0 + full + 0.2
+	var pitch := 0.85
+	g.set_mat(17, coal * 1.5, 0, 1.0)
+	for i in 6:
+		if i in [r.randi_range(1, 5), 4 if no % 2 else 9]: continue
+		var x := -w * 0.5 + 0.35 + i * (w - 0.7) / 5.0
+		var ln: float = [4.6, 3.0, 4.6, 2.2, 3.6, 4.2][(i + no) % 6]
+		g.box(Vector3(x, ry + sin(pitch) * ln * 0.5, -d * 0.5 - 0.15 + cos(pitch) * ln * 0.5), Vector3(0.18, 0.20, ln), Basis(Vector3.RIGHT, -pitch), true)
+	var rl: int = [19, 18, 19][no % 3]
+	var pw := w * (0.42 if no % 2 else 0.55)
+	var sx := -1.0 if no % 2 else 1.0
+	for i in 5:  # it ends in ragged strips
+		var ln := r.randf_range(1.5, 3.4)
+		g.set_mat(rl, Color(0.42, 0.36, 0.33) * (0.55 + r.randf() * 0.35), 0, 2.0)
+		g.box(Vector3(sx * (w * 0.5 + 0.2 - (i + 0.5) * pw / 5), ry + 0.18 + sin(pitch) * ln * 0.5, -d * 0.5 - 0.35 + cos(pitch) * ln * 0.5), Vector3(pw / 5 + 0.01, 0.16, ln), Basis(Vector3.RIGHT, -pitch), true)
+	# the chimney
+	var cx := -sx * w * 0.22
+	g.set_mat(64, stone * 0.72, 0, 1.9)
+	g.box(Vector3(cx, 1.4, -d * 0.5 - 0.35), Vector3(1.8, 3.6, 1.0))
+	g.box(Vector3(cx, 4.4, -d * 0.5 - 0.35), Vector3(1.0, 3.4, 0.85))
+	f.set_mat(55, stone * 0.6, 0, 1.4)
+	f.box(Vector3(cx, 6.1, -d * 0.5 - 0.35), Vector3(1.25, 0.24, 1.1), Basis.IDENTITY, true)
+	f.set_mat(51, Color(0.02, 0.018, 0.016), 0, 1.0)
+	f.box(Vector3(cx, y0 + 0.55, -d * 0.5 + 0.10), Vector3(1.0, 1.0, 0.16), Basis.IDENTITY, true)
+	f.set_mat(64, stone * 0.6, 0, 1.2)
+	f.box(Vector3(cx, y0 + 1.16, -d * 0.5 + 0.20), Vector3(1.6, 0.18, 0.40), Basis.IDENTITY, true)
+	# fallen beams, ashes and what was once a home
+	g.set_mat(26, coal * 1.5, 0, 0.9)
+	g.box(Vector3(sx * 1.4, y0 + 0.9, 0.2), Vector3(0.22, 0.22, 4.6), Basis(Vector3.UP, 0.5 * sx) * Basis(Vector3.RIGHT, 0.38), true)
+	g.box(Vector3(-sx * 1.8, y0 + 0.25, 1.2), Vector3(3.2, 0.2, 0.22), Basis(Vector3.UP, 0.7), true)
+	f.set_mat(2, Color(0.20, 0.19, 0.19), 0, 1.2)
+	for i in 6: f.blob(Vector3(r.randf_range(-2.6, 2.6), y0 + 0.03, r.randf_range(-2.4, 1.6)), Vector3(r.randf_range(0.5, 1.1), r.randf_range(0.12, 0.3), r.randf_range(0.5, 1.0)), i + no * 7, 0.2)
+
+	f.set_mat(7, Color(1.0, 0.55, 0.3), 1.6, 0.8)
+	for i in 14: f.box(Vector3(r.randf_range(-2.4, 2.4), y0 + 0.10, r.randf_range(-2.2, 1.6)), Vector3(0.10, 0.05, 0.07), Basis(Vector3.UP, r.randf() * 3.0), true)
+	f.set_mat(26, Color(0.26, 0.20, 0.17), 0, 0.8)
+	f.box(Vector3(sx * 2.2, y0 + 0.62, 2.0), Vector3(1.3, 0.09, 0.8), Basis(Vector3.BACK, 0.22), true)  # a table with two legs left
+	for e: float in [-0.5, 0.5]: f.box(Vector3(sx * 2.2 + 0.5, y0 + 0.36, 2.0 + e * 0.6), Vector3(0.09, 0.7, 0.09))
+	f.box(Vector3(-sx * 2.4, y0 + 0.3, -2.2), Vector3(1.0, 0.28, 1.9), Basis.IDENTITY, true)  # a bed
+	f.box(Vector3(-sx * 2.4, y0 + 0.65, -3.1), Vector3(1.0, 0.9, 0.09), Basis(Vector3.RIGHT, -0.12), true)
+	f.set_mat(32, Color(0.34, 0.24, 0.20), 0, 0.8)
+	f.box(Vector3(-sx * 2.4, y0 + 0.50, -2.0), Vector3(0.94, 0.12, 1.3), Basis(Vector3.BACK, 0.05), true)
+	f.xf = Transform3D(g.xf.basis, g.xf * Vector3(-sx * 4.2, 0, 2.6))
+	Kit.barrel(f)
+	f.xf = Transform3D(g.xf.basis.rotated(Vector3.UP, 0.5), g.xf * Vector3(sx * 4.3, 0, 1.0))
+	Kit.crate(f, 0.75)
+	f.xf = Transform3D.IDENTITY
 static func burnt(s: Site) -> void:
 	s.use(s.place.pos)
 	var g := s.g
@@ -441,18 +576,13 @@ static func burnt(s: Site) -> void:
 	for i in 9:
 		var a := i * TAU / 9
 		var q := s.ground(c + Vector3(cos(a), 0, sin(a)) * s.r.randf_range(17, 32))
+		for k in 23: s.r.randf()  # everything that follows stays where it was
 		Kit.at(g, q, -a - PI / 2)
-		g.set_mat(16, Color(0.4, 0.38, 0.38))
-		g.box(Vector3(0, 0.2, 0), Vector3(7, 0.8, 7))
-		g.set_mat(20, Color(0.4, 0.35, 0.33), 0, 3)
-		for w: Array in [[Vector3(-3.4, 0, 0), Vector3(0.3, s.r.randf_range(1.2, 3.4), 6.8)], [Vector3(0, 0, -3.4), Vector3(6.8, s.r.randf_range(0.8, 3.4), 0.3)], [Vector3(3.4, 0, -1.6), Vector3(0.3, s.r.randf_range(0.6, 2.8), 3.5)]]:
-			g.box(w[0] + Vector3(0, w[1].y / 2 + 0.4, 0), w[1])
-		g.set_mat(26, Color(0.25, 0.22, 0.22))
-		for k in 4:
-			g.box(Vector3(s.r.randf_range(-3, 3), 1.2, s.r.randf_range(-3, 2)), Vector3(0.3, 4.4, 0.3), Basis(Vector3(s.r.randf(), 0, s.r.randf()).normalized(), s.r.randf_range(0.5, 1.4)))
+		_charred(s, i)
 		if i % 2 == 0:
 			g.set_mat(42)
-			Kit.fire(g, Vector3(0, 0.6, 0), 2.4)
+			Kit.fire(g, Vector3(0.6, 0.55, -0.8), 1.9)
+			Kit.fire(g, Vector3(-1.6, 0.55, 0.4), 1.0)
 			s.lights.append([g.xf * Vector3(0, 2.6, 0), Color(1, 0.45, 0.15), 17.0, false])
 			s.smoke.append(g.xf * Vector3(0, 3, 0))
 	g.xf = Transform3D.IDENTITY
