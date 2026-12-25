@@ -852,12 +852,4 @@ static func arena(s: Site) -> void:
 	Kit.at(g, g.xf * Vector3(0, 1.4, -2), 0)
 	Kit.statue(g, l, 2.2)
 	g.xf = Transform3D.IDENTITY
-	if s.place.sub == "webs":
-		for i in 12:
-			var a := i * TAU / 12
-			g.set_mat(49, Color(1, 1, 1), 0.1)
-			g.solid = false
-			g.card(s.ground(c + Vector3(cos(a), 0, sin(a)) * 30), 9, 8, -a + PI / 2)
-			g.card(s.ground(c + Vector3(cos(a), 0, sin(a)) * 30), 9, 8, -a - PI / 2)
-			g.solid = true
 	s.spawns.append(["boss:" + s.place.sub, s.ground(c + Vector3(0, 0, -8))])

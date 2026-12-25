@@ -528,7 +528,7 @@ func main_menu() -> void:
 	gap.custom_minimum_size.y = 262
 	v.add_child(gap)
 	if stage: stage.title(Vector2(330, maxf(12, (h - 820) * 0.5) + 92))
-	v.add_child(label("The Seven Kings Below", 21, Color(1, 0.9, 0.7), true, true))
+	v.add_child(label("The Walking Mountain", 21, Color(1, 0.9, 0.7), true, true))
 	var last := ""
 	var best := ""
 	for s: String in ["auto", "quick", "slot1", "slot2", "slot3"]:
@@ -1373,7 +1373,7 @@ func _journal(v: VBoxContainer) -> void:
 	p.add_child(side)
 	if not G.s.q.has(q_sel): q_sel = G.s.track if G.s.q.has(G.s.track) else ""
 	for m: bool in [true, false]:
-		l.add_child(label("The Awakening" if m else "Work and Favours", 22, GOLD, true))
+		l.add_child(label("The Walking Mountain" if m else "Work and Favours", 22, GOLD, true))
 		for q: Dictionary in G.s.q.values():
 			if q.main != m: continue
 			l.add_child(btn(("◆ " if G.s.track == q.id else "    ") + q.n, func() -> void:
@@ -1587,7 +1587,7 @@ func stash() -> void:
 	v.add_child(btn("Done", close))
 
 # ---------- talk ----------
-const RUMOR := ["Three braziers in the old crypts. Light all of them and a wall moves, they say.", "Giants keep treasure by their fires. They also keep fires by their treasure, so mind yourself.", "The Mother of Webs hates flame. Everything in that forest does.", "A miller's boy found a map in a dead man's coat. Dug up more gold than the mill is worth.", "The guildmaster in the city takes anyone who can hold a blade and a promise.", "Lightning is worse in the rain. My brother-in-law can't tell you himself.", "If a chest is locked and you are patient, it is not locked.", "Horses hate the Withered Lands. Horses are wise.", "There is a house for sale here, if you have twelve hundred gold and no better sense.", "Wolves go for the slow one. Do not be the slow one.", "Read the shrines. Someone made each of them for a reason."]
+const RUMOR := ["Three braziers in the old crypts. Light all of them and a wall moves, they say.", "Giants keep treasure by their fires. They also keep fires by their treasure, so mind yourself.", "Old Mother Bramble hates lightning. Everything in that forest does.", "A miller's boy found a map in a dead man's coat. Dug up more gold than the mill is worth.", "The guildmaster in the city takes anyone who can hold a blade and a promise.", "Lightning is worse in the rain. My brother-in-law can't tell you himself.", "If a chest is locked and you are patient, it is not locked.", "Horses hate the Withered Lands. Horses are wise.", "There is a house for sale here, if you have twelve hundred gold and no better sense.", "Wolves go for the slow one. Do not be the slow one.", "Read the shrines. Someone made each of them for a reason."]
 var face_cam: Camera3D
 
 func _face(m: Mob) -> void: # look the speaker in the eye
@@ -2022,12 +2022,12 @@ func story(q: Dictionary) -> void: # a decision made alone
 
 func credits(e: String) -> void:
 	var v := window(Vector2(820, 520), Camp.NARR[e], true, "paper")
-	var t := "The Awakening of the Ashen Crown is over.\n\n"
+	var t := "The Walking Mountain has stopped walking.\n\n"
 	t += "Goldenreach stands under one crown with Aldermere.\n" if G.s.flags.has("crown") else "Goldenreach stands beside Aldermere, an equal.\n"
 	var f: Dictionary = G.s.flags
-	t += "The grey fever has a cure, and a history.\n" if f.has("notes") else "Azareth's work died with him.\n"
+	t += "The grey fever has a cure, and a history.\n" if f.has("notes") else "Skarn's work died with him.\n"
 	t += "The giants sing on the northern road.\n" if f.has("a_giants") else ""
-	t += "The little ones of Eldergrove hum in the trees.\n" if f.has("brood_spared") else ""
+	t += "The little ones of Eldergrove hum in the moss.\n" if f.has("brood_spared") else ""
 	t += "Orrin Vale lies in a quiet grave.\n" if f.has("vale_dead") else "Orrin Vale is alive, and still doing sums.\n" if f.has("seven_known") else ""
 	t += "Corin Ashby is alive, and has your purse.\n" if f.has("corin_saved") else ""
 	t += "\nYou felled %d foes, found %d places and took %d echoes.\n\nThe realm is still there. So are you." % [G.s.kills, G.s.disc.size(), G.s.echo]

@@ -1,4 +1,4 @@
-# Drakvarn: The Seven Kings Below
+# Drakvarn: The Walking Mountain
 
 (Called Ashen Realms before version 0.8.0.)
 

@@ -459,7 +459,7 @@ static func chapter(i: int) -> Dictionary:
 				@Isolde: Ring it again. Again. There are still people in the mill.
 				The seven embers are in the lantern. The heart of the fire lies in the snow. The cracked horn lies next to it.
 				[seven_known&unity5] Behind you there are footsteps. All of them came up. All of them are carrying wood.
-				> Give the fire back to the giants. All of it. | end_free | It lights with a sound like a deep breath. Orrun lies down beside it, all around it, and he closes his eyes. By morning there is snow on him, and small trees. In Aldermere it snows for the first time in four hundred years.
+				> Give the fire back to the giants. All of it. | end_free | It lights with a sound like a deep breath. Orrun kneels down beside it, so that no wind can reach it, and he closes his eyes. By morning there is snow on him, and new small trees. In Aldermere it snows for the first time in four hundred years.
 				> Stay up here, and keep the fire yourself. | end_keeper | Somebody must keep it, somebody that both sides trust. You put on the first log. You will not sleep much any more. Far below the farms light their lamps, one by one. Up here a child as big as a barn is learning to say your name.
 				> Pick up the horn. | end_emperor | The crack closes under your hand. Orrun looks at you, and you see that he knew. You blow it, softly. The Walking Mountain gets up. From now on he walks where you say. You had such good reasons.
 				> [seven_known&unity5] Light all eight hearths. Theirs, and ours. | end_many | Eight fires, in a ring. The seven are as big as houses. The eighth is small. They sit down around it, a queen, a thief of a lord, a dwarf who is crying, and somebody passes the bread. Orrun has to use two fingers.""")]
@@ -501,6 +501,15 @@ static func chapter(i: int) -> Dictionary:
 		_:
 			return {}
 	return {"id": "main%d" % i, "n": n, "d": d, "main": true, "st": 0, "cnt": 0, "stages": a, "gold": gold, "xp": xp, "i": i}
+static func marks() -> Array:  # every mark this story can leave
+	var o := {}
+	for i in 28:
+		var q := chapter(i)
+		for s: Dictionary in q.get("stages", []):
+			for l: String in s.get("say", []):
+				if l.contains("> ") and l.count("|") >= 2:
+					for f: String in l.get_slice("|", 1).split(","): o[f.strip_edges()] = 1
+	return o.keys()
 static func ending() -> String:
 	for e: String in ["end_many", "end_keeper", "end_free", "end_emperor"]:
 		if G.s.flags.has(e): return e

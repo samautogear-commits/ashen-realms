@@ -20,4 +20,4 @@ A mesh far bigger than any mob, no fighting body: own node `orrun.gd`, walks slo
 Like a trailer: a shuffled list of at least 20 different shots (mountains, coast, snow, castles, river, city, night fire, storm, giants, Orrun on the horizon), 6 to 9 s each, soft cut between, other hours and weather, random starting points, and the last ones seen are remembered in the settings so the same shot does not come back soon. Only the camera flies, never a person. Shot helpers exist in `film.gd` (glide, hill, wide, s_peaks...). Menu must stay quick and readable, music stays off.
 
 ## Steps
-1 story text, 2 giant bosses, 3 Orrun, 4 campaign wired, 5 voices (`tools/story_voices.sh`), 6 opening screen, 7 tests (old saves, quest1..3, menu, fly), 8 release 0.9.0 with a new icon.
+1 story text (DONE, `camp.gd`; final boss is Morrun the Cold Brother, id nythrax; child in Orrun's hand; reward of main10 is an ember elk), 2 giant bosses, 3 Orrun, 4 campaign wired, 5 voices (`tools/story_voices.sh`), 6 opening screen, 7 tests (old saves, quest1..3, menu, fly), 8 release 0.9.0 with a new icon.

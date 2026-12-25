@@ -1,5 +1,5 @@
 extends Node3D
-const VERSION := "0.8.0"
+const VERSION := "0.9.0"
 var playing := false
 var god := false
 var in_city := false
@@ -76,7 +76,6 @@ func _ready() -> void:
 	menu_cam.far = 7000
 	menu_cam.fov = 60
 	menu_cam.current = true
-	_menu_pos(0)
 	_shot(0)
 	await w.settle(menu_cam.global_position)
 	ui.loading(false)
@@ -179,11 +178,9 @@ func make_hero(o: Dictionary) -> void:
 func opening() -> void:
 	var s := G.s
 	Quests.start(Quests.main(0) if Learn.skip else Learn.quest())
-	G.ui.story_text("HARROW'S REST", ["You wake to heat on your face and the sound of wings going away.", "The inn is gone. Most of the village is gone. It is very quiet. An old man with a sword is looking down at you."])
-	var dr := Mob.make("dragon", 20, s.pos + Vector3(30, 34, -60), {})
-	dr.set_script_fly()
-	add_child(dr)
-	dr.name = "Omen"
+	G.ui.story_text("HARROW'S REST", ["You wake to heat on your face. The ground shakes. Then again, further away. Then again, further.", "The inn is gone. Most of the village is gone. It is very quiet. An old man with a sword is looking down at you."])
+	Orrun.quick = true
+	Orrun.pass_by(560.0, 0.3)
 func _auto(i: Dictionary) -> void:
 	if not i.has("k"):
 		return
@@ -284,8 +281,32 @@ static func peek(slot: String) -> Dictionary:
 		if v is Dictionary and v.has("lv"):
 			return v
 	return {}
+func _anew(s: Dictionary) -> void:  # the story is a new one since 0.9.0: it begins again, everything else is kept
+	var had := false
+	for k: String in s.q.keys():
+		if s.q[k].get("main", false) and k != "learn" or s.q[k].has("parent"):
+			had = true
+			if s.track == k: s.track = ""
+			s.q.erase(k)
+	for k: String in s.done.keys():
+		if k.begins_with("main") or k in ["fangs", "iron", "flame", "oil", "star", "name", "cog", "st1", "st5", "st7", "st8"]:
+			had = true
+			s.done.erase(k)
+	if not had: return
+	for b: String in ["varkhul", "thromgar", "webs", "drowned", "azareth", "colossus", "hollowking", "nythrax"]: s.bosses.erase(b)
+	for f: String in Camp.marks() + ["crown_free", "crown_break", "crown_keep"]: s.flags.erase(f)
+	for L: Array in [s.inv, s.stash]:
+		for i: Dictionary in L.duplicate():
+			if i.has("id") and Items.D.has(i.id) and Items.D[i.id].k == "quest" and i.id not in ["seed", "letter", "relic"]: L.erase(i)
+	var q := Quests.main(0)
+	s.q[q.id] = q
+	s.track = q.id
+	s.flags["anew"] = 1
 func older(s: Dictionary) -> void:  # a character from before the towns grew and the story was written anew
-	if String(s.v).naturalnocasecmp_to("0.6.0") >= 0: return
+	if String(s.v).naturalnocasecmp_to("0.9.0") < 0: _anew(s)
+	if String(s.v).naturalnocasecmp_to("0.6.0") >= 0:
+		s.v = VERSION
+		return
 	if s.q.has("main0") and String(s.v).naturalnocasecmp_to("0.4.0") < 0: s.q.main0 = Quests.main(0)  # its raiders are gone
 	s.v = VERSION
 	# the world has grown five times larger: everybody wakes up in the last town they knew, and is paid back for houses that stood elsewhere
@@ -347,90 +368,22 @@ func to_menu() -> void:
 	G.ui.shade.color.a = 1.0
 	_shot(0)
 	G.ui.main_menu()
-# ---------- the pictures behind the title: one slow camera move after another, each fading into the next ----------
-var shots: Array = []
-var shot_i := 0
-var shot_t := 0.0
-var shot_n: Node3D = null
-const SHOT := 11.0
-func _shots() -> void:
-	var W := G.world
-	var one := func(type: String, reg: int) -> Dictionary:
-		for p: Dictionary in W.places:
-			if p.type == type and p.region == reg and p.get("sub", "") != "under":
-				return p
-		return W.places[3]
-	var P: Array = [
-		[W.places[3], 235.0, 42.0, 2.2, 0.030, 17.3, "clear", "dragon"],
-		[one.call("castle", 4), 150.0, 30.0, 0.6, 0.035, 15.5, "ash", "dragon"],
-		[one.call("city", 0), 210.0, 46.0, 4.0, 0.030, 8.0, "snow", ""],
-		[one.call("town", 5), 150.0, 38.0, 1.2, 0.035, 17.6, "clear", ""],
-		[one.call("castle", 9), 170.0, 40.0, 5.2, 0.030, 10.0, "storm", "dragon"],
-		[one.call("city", 1), 200.0, 36.0, 3.0, 0.030, 7.2, "clear", ""],
-		[one.call("ruin", 7), 90.0, 14.0, 2.0, 0.040, 8.4, "fog", ""],
-		[one.call("city", 8), 230.0, 50.0, 1.0, 0.030, 12.0, "clear", ""],
-		[one.call("castle", 3), 140.0, 22.0, 2.6, 0.035, 6.4, "clear", "dragon"]]
-	for q: Array in P:
-		shots.append({"c": q[0].pos, "r": maxf(q[1], q[0].rad * 1.15), "h": q[2], "a": q[3], "v": q[4], "time": q[5], "w": q[6], "d": q[7]})
-func _menu_pos(dt: float) -> void:
-	if shots.is_empty():
-		_shots()
-	var s: Dictionary = shots[shot_i]
-	shot_t += dt
-	var way := 1.0 if shot_i % 2 == 0 else -1.0
-	var u := clampf(shot_t / (SHOT + 1.0), 0, 1)
-	var sweep: float = u * u * (3 - 2 * u) * 0.95 + shot_t * s.v * 0.6  # one long swoop: high and wide first, then low and close
-	var a: float = s.a + sweep * way
-	var far: float = s.r * lerpf(1.28, 0.74, smoothstep(0.0, 1.0, u))
-	var p: Vector3 = s.c + Vector3(cos(a) * far, 0, sin(a) * far)
-	var land_ := maxf(maxf(G.world.height(p.x, p.z), s.c.y), 1.0)
-	menu_y = land_ if shot_t <= dt * 1.5 else lerpf(menu_y, land_, 1.0 - exp(-dt * 1.2))
-	p.y = maxf(menu_y + s.h * lerpf(2.1, 0.62, smoothstep(0.0, 0.9, u)), land_ + 5)
-	menu_cam.global_position = p
-	menu_cam.look_at(s.c + Vector3(0, 10 + u * 9, 0))
-	menu_cam.rotate_object_local(Vector3.UP, 0.16)  # the place stands right of the menu
-	menu_cam.rotate_object_local(Vector3.BACK, sin(u * PI) * 0.045 * way + sin(menu_t * 0.6) * 0.006)
-	menu_cam.fov = lerpf(66, 54, u)
-	G.s.time = s.time
-	G.world.weather = s.w
-	G.world.w_t = 9.0
-	if shot_n:
-		var b: float = shot_t * 0.22 + s.a + 1.0
-		var n := -menu_cam.global_basis.z * 72 + menu_cam.global_basis.x * 14  # it wheels between us and the place
-		shot_n.global_position = menu_cam.global_position + n + Vector3(cos(b * 1.6) * 26, 3 + sin(shot_t * 0.6) * 5, sin(b * 1.6) * 26)
-		shot_n.rotation.y = -b * 1.6 + PI
-		(shot_n as Rig).tick(dt)
-	if G.ui:
-		var out := shot_t > SHOT
-		G.ui.shade.color.a = move_toward(G.ui.shade.color.a, 1.0 if out else 0.0, dt * 0.9 if out or shot_t > 0.9 else 0.0)
-		if out and G.ui.shade.color.a >= 1.0:
-			_shot((shot_i + 1) % shots.size())
-func _shot(i: int) -> void:
-	shot_i = i
-	shot_t = 0.0
-	if shot_n:
-		shot_n.queue_free()
-		shot_n = null
-	var s: Dictionary = shots[i]
-	if s.d == "dragon":
-		var r := Rig.new()
-		add_child(r)
-		r.build(Mobs.def("dragon").look)
-		r.fly = true
-		r.speed = 9
-		shot_n = r
-	# straight to this place's own sky instead of drifting there
-	var q: Array = {"clear": [0.18, 0, 0, 0, 0.0, 0.8], "rain": [0.9, 1, 0, 0, 0.35, 1.5], "storm": [0.85, 1, 0, 0, 0.3, 2.6], "snow": [0.6, 0, 1, 0, 0.3, 1.0], "ash": [0.6, 0, 0, 1, 0.4, 1.0], "fog": [0.6, 0, 0, 0, 1.1, 0.4]}[s.w]
-	G.world.cover = q[0]
-	G.world.wet = q[1]
-	G.world.snowy = q[2]
-	G.world.ash = q[3]
-	G.world.fogx = q[4]
-	G.world.wind = q[5]
+# ---------- the pictures behind the title: one like the trailer of a film, see trailer.gd ----------
+var film: Trailer = null
+func _shot(_i: int) -> void:
+	if film == null:
+		film = Trailer.new()
+		film.cam = menu_cam
+		add_child(film)
+	film.next()
+func save_cfg() -> void:
+	var f := FileAccess.open("user://settings.dat", FileAccess.WRITE)
+	if f: f.store_var(G.cfg)
 func _menu_off() -> void:
-	if shot_n:
-		shot_n.queue_free()
-		shot_n = null
+	if film:
+		film.clear_body()
+		film.queue_free()
+		film = null
 	G.ui.shade.color.a = 0
 	G.world.w_t = 0.0
 var beam: MeshInstance3D = null
@@ -472,7 +425,7 @@ func _process(dt: float) -> void:
 		return
 	if not playing:
 		menu_t += dt
-		_menu_pos(minf(dt, 0.05))
+		if film: film.tick(minf(dt, 0.05))
 		G.world.tick(dt, menu_cam.global_position)
 		return
 	if get_tree().paused:
@@ -485,6 +438,7 @@ func _process(dt: float) -> void:
 	if p.dead:
 		return
 	Learn.tick(dt)
+	Orrun.tick(dt)
 	_waymark()
 	_spar(dt)
 	qt -= dt
@@ -879,7 +833,7 @@ func discover(p: Dictionary) -> void:
 	if not playing or G.player == null:
 		return
 	G.s.disc[str(p.id)] = 1
-	G.ui.banner(p.name, {"city": "City of ", "town": "Settlement in ", "castle": "Stronghold in ", "dungeon": "Discovered in ", "arena": "A seal of the Ashen Crown, "}.get(p.type, "Discovered in ") + G.REG[p.region])
+	G.ui.banner(p.name, {"city": "City of ", "town": "Settlement in ", "castle": "Stronghold in ", "dungeon": "Discovered in ", "arena": "Home of a great giant, "}.get(p.type, "Discovered in ") + G.REG[p.region])
 	G.sfx("quest", Vector3.INF, -6, 1.2)
 	G.player.xp(12 + p.lv * 2)
 # ---------- deaths ----------
@@ -1821,7 +1775,7 @@ func bark(m: Mob) -> String:
 			return "I dreamed I was flying. We all did. Strange."
 	if G.s.bosses.size() > 2 and G.rng.randf() < 0.4:
 		return "They say you killed something with a name."
-	return G.pick(["Fresh bread at the tavern, if you're quick.", "Dragons, they say. In our lifetime.", "Mind the well, the stones are loose.", "My cousin went to Blackmarsh. Went.", "Good roads to you.", "Those boots have seen some miles.", "The bell-ringer swears the dead walk now.", "If you're looking for work, read the board."])
+	return G.pick(["Fresh bread at the tavern, if you're quick.", "A giant like a mountain, they say. In our lifetime.", "Mind the well, the stones are loose.", "My cousin went to Blackmarsh. Went.", "Good roads to you.", "Those boots have seen some miles.", "The bell-ringer swears the dead walk now.", "If you're looking for work, read the board."])
 func mount_look(k: String) -> Dictionary:
 	if k == "wing":
 		var l: Dictionary = Mobs.def("dragon").look

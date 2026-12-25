@@ -27,7 +27,7 @@ static func boss_st(b: String, txt: String) -> Dictionary:
 	return {"t": "boss", "b": b, "place": arena(b).id, "txt": txt}
 static func ruler_st(r: int, txt: String, say: Array, opts := []) -> Dictionary:
 	return {"t": "talk", "who": "ruler", "place": city(r).id, "txt": txt, "say": say, "opts": opts}
-static func main(i: int) -> Dictionary:  # the campaign, The Awakening of the Ashen Crown
+static func main(i: int) -> Dictionary:  # the campaign, The Walking Mountain
 	var q := Camp.chapter(i)
 	return q if not q.is_empty() else Saga.main(i)
 static func start(q: Dictionary) -> void:
@@ -38,6 +38,7 @@ static func start(q: Dictionary) -> void:
 		G.s.track = q.id
 	if q.main and Camp.ACT.has(q.i):
 		G.ui.banner(Camp.ACT[q.i][0], Camp.ACT[q.i][1])
+	if q.main and q.get("i", 0) not in [12, 23]: Orrun.soon(9.0)  # he is never far from the story
 	G.ui.banner(q.n, "Quest started")
 	enter(q)
 	G.sfx("quest")
@@ -117,10 +118,10 @@ static func finish(q: Dictionary) -> void:
 		if q.i == 0:
 			G.game.learn("Raise Fallen")
 			G.game.give(Items.stack("hp1", 3))
-		if q.i == 10 and "wing" not in G.s.mounts:
-			G.s.mounts.append("wing")
-			G.ui.toast("A young ash dragon has followed you down the mountain. Press H to ride it.", Color(1, 0.86, 0.5))
-			G.s.mount = "wing"
+		if q.i == 10 and "elk" not in G.s.mounts:
+			G.s.mounts.append("elk")
+			G.ui.toast("The great elk has followed you down the mountain. Press H to ride it.", Color(1, 0.86, 0.5))
+			G.s.mount = "elk"
 		if Camp.NEXT.has(q.i):
 			start(main(Camp.NEXT[q.i]))
 		elif q.i == 23:

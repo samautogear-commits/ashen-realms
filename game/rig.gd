@@ -1002,7 +1002,7 @@ func _a_man() -> void:
 				st("lua", Vector3(92 + aim, -6, 0))
 				st("lfa", Vector3(6 + sin(t * 30) * 2, 0, 0))
 				st("lh", Vector3(60, 0, 0))
-			"roar":
+			"roar", "breath":
 				st("lua", Vector3(20, 0, -62))
 				st("rua", Vector3(20, 0, 62))
 				st("lfa", Vector3(50, 0, 0))

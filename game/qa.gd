@@ -307,27 +307,6 @@ func t_zoo() -> void:
 		for m: Mob in ms: m.remove()
 		await wait(0.1)
 func god_on() -> void: G.game.god = true
-func t_big() -> void:
-	await start("Human", "Soldier", 30)
-	god_on()
-	G.s.time = 12.0
-	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 14), 0.0, 0.12)
-	G.ui.hud.visible = false
-	cam_at(G.player.global_position + Vector3(0, 3.0, -3), G.player.global_position + Vector3(0, 3.5, -17))
-	G.player.visible = false
-	for id: String in ["giant", "boss:thromgar", "dragon", "boss:varkhul", "boss:webs", "boss:drowned", "boss:azareth", "boss:colossus", "boss:hollowking", "boss:nythrax"]:
-		if not Mobs.M.has(id):
-			print("INFO no mob ", id)
-			continue
-		var m := Mob.make(id, 20, G.player.global_position + Vector3(0, 0, -17), {})
-		G.game.add_child(m)
-		m.global_position.y = G.floor_y(m.global_position)
-		m.rotation.y = PI + 0.5
-		pose(m)
-		await wait(0.5)
-		await shot("big_" + id.replace("boss:", ""))
-		m.remove()
-		await wait(0.1)
 func t_inside() -> void:
 	await start("Human", "Soldier", 10)
 	god_on()
@@ -532,7 +511,7 @@ func t_quest() -> void: # walks the whole campaign with instant travel and kills
 	ok(G.s.done.has("main23"), "campaign can be finished")
 	ok(Camp.ending() != "", "ending " + Camp.ending())
 	ok(G.s.done.size() >= 19, "%d quests done, %d friends" % [G.s.done.size(), Camp.unity()])
-	ok("wing" in G.s.mounts, "dragon mount earned")
+	ok("elk" in G.s.mounts, "great elk earned")
 	if G.ui.open_win: await shot("ending")
 func press(i: int) -> void:
 	var bs := G.ui.win.find_children("*", "Button", true, false)
@@ -1409,18 +1388,17 @@ func t_leaders() -> void: # every lair, camp and cave must hold a leader, or its
 func until_free() -> void:
 	await wait(0.1)
 	while G.game.loading: await wait(0.1)
-func t_shots() -> void: # the title pictures, one after the other
-	for i in G.game.shots.size():
-		G.game._shot(i)
-		G.ui.shade.color.a = 0.0
-		await G.world.settle(G.world.get_viewport().get_camera_3d().global_position)
-		G.game._shot(i)
-		G.game.shot_t = 2.0
-		await wait(2.5)
-		await shot("title%d" % i)
-	G.ui.create()
-	await wait(1.0)
-	await shot("create")
+func t_shots() -> void: # the pictures behind the title, two of every kind
+	var f: Trailer = G.game.film
+	for k: String in ["swoop", "ridge", "coast", "rise"] if "a" == "a" and not OS.has_environment("HALF") else ["orrun", "great", "stride", "wander"]:
+		for i in 3:
+			f.force = k
+			f.next()
+			var t0 := Time.get_ticks_msec()
+			while not f.up and Time.get_ticks_msec() - t0 < 6000: await get_tree().process_frame
+			await wait(2.2 if i != 2 else 4.8)
+			await shot("title_%s%d" % [k, i])
+			ok(G.ui.shade.color.a < 0.05, "%s %s is seen, black for %d ms" % [f.s.key, f.s.w, f.dark * 1000])
 func t_look() -> void: # every new window in its solid form
 	await start("Human", "Soldier", 12)
 	G.s.gold = 5000
@@ -3058,3 +3036,93 @@ func t_cost() -> void:  # what every switch costs, in milliseconds of the graphi
 				c += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
 			print("INFO %s without %-7s picture %.1f ms, card %.1f, drawing %.1f, scripts %.1f, moves %.1f, things %d, tris %d" % [t[0], k, (Time.get_ticks_usec() - t0) / 40000.0, g / 40, c / 40, Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 			get_tree().paused = false
+func t_orrun() -> void:  # the Walking Mountain, seen from the ground
+	await start("Human", "Soldier", 12)
+	god_on()
+	G.ui.hud.visible = false
+	var n := 0
+	for a: Array in [[Quests.ruin().pos + Vector3(20, 0, 0), 800.0, 17.0], [find("town", 3).pos + Vector3(190, 0, 190), 1300.0, 11.0], [Quests.city(0).pos + Vector3(320, 0, 260), 1500.0, 9.0]]:
+		G.s.time = a[2]
+		G.world.weather = "clear"
+		G.world.w_t = 99.0
+		await go(a[0], 1.0, 0.1)
+		G.player.visible = false
+		var o := Orrun.pass_by(a[1])
+		await wait(2.5)
+		cam_at(G.player.global_position + Vector3(0, 9, 0), o.global_position + Vector3(0, 130, 0))
+		await shot("orrun%d" % n)
+		n += 1
+	var o := Orrun.one
+	G.s.time = 10.0
+	o.set_process(false)
+	o.look_t = -1.0
+	for i in 40: o.step(0.1)
+	var h := o.global_position + Vector3(0, 300, 0)
+	cam_at(h + o.global_basis * Vector3(-190, 10, -330), h + Vector3(0, -60, 0))
+	await wait(1.0)
+	await shot("orrun_face")
+	cam_at(h + o.global_basis * Vector3(160, 90, 300), h + Vector3(0, -60, 0))
+	await wait(0.5)
+	await shot("orrun_back")
+	cam_at(h + o.global_basis * Vector3(-130, 40, -160), o.kid.global_position)
+	await wait(0.5)
+	await shot("orrun_kid")
+func t_big() -> void:  # every great giant, alone, from head to toe
+	await start("Human", "Soldier", 30)
+	god_on()
+	G.s.time = 11.0
+	G.world.weather = "clear"
+	G.world.w_t = 99.0
+	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 14), 0.0, 0.12)
+	G.ui.hud.visible = false
+	for a in G.actors.duplicate():
+		if a is Mob: a.remove()
+	await wait(0.3)
+	var o := G.player.global_position + Vector3(0, 0, -17)
+	for id: String in ["boss:thromgar", "boss:varkhul", "boss:webs", "boss:drowned", "boss:azareth", "boss:colossus", "boss:hollowking", "boss:nythrax", "giant"]:
+		var m := Mob.make(id, 20, o, {})
+		G.game.add_child(m)
+		m.global_position.y = G.floor_y(m.global_position)
+		m.set_physics_process(false)
+		m.rotation.y = PI + 0.4
+		pose(m)
+		var k: float = m.tall
+		cam_at(o + Vector3(k * 0.5, k * 0.45, k * 1.35), o + Vector3(0, k * 0.5, 0))
+		await wait(0.9)
+		await shot("big_" + id.replace("boss:", ""))
+		m.remove()
+		await wait(0.1)
+
+func t_ending() -> void:  # the first morning, and where he is when it is over
+	await start("Human", "Soldier", 25)
+	god_on()
+	G.ui.close()
+	G.ui.hud.visible = false
+	ok(Orrun.here(), "he is seen on the first morning")
+	await wait(1.5)
+	if Orrun.here(): cam_at(G.player.global_position + Vector3(0, 2.2, 0), Orrun.one.global_position + Vector3(0, 130, 0))
+	if Orrun.here(): print("INFO he: ", Orrun.one.global_position, " me ", G.player.global_position, " mesh ", Orrun.one.rig.mi.mesh, " seen ", Orrun.one.is_visible_in_tree(), " sk ", Orrun.one.rig.sk.visible, " age ", Orrun.one.age)
+	await shot("end_first")
+	G.s.time = 9.5
+	G.world.weather = "clear"
+	G.world.w_t = 99.0
+	var c: Vector3 = Quests.arena("nythrax").pos
+	for m: String in ["end_free", "last"]:
+		if m == "last":
+			var q := Quests.main(12)
+			G.s.q[q.id] = q
+			q.st = 1
+		else:
+			G.s.q.erase("main12")
+			G.s.flags.erase("end_free")
+			G.s.flags[m] = 1
+		await go(c + Vector3(0, 0, 22), 0.0, 0.1)
+		G.ui.close()
+		await wait(4.0 if m != "last" else 9.0)
+		ok(Orrun.here() and Orrun.one.mode == "kneel", m + ": he is by the great fire")
+		if Orrun.here():
+			var o := Orrun.one.global_position
+			var d := (c - o).normalized()
+			cam_at(c + d * 25.0 + Vector3(0, 9, 0), o + Vector3(0, 90, 0))
+			await wait(0.4)
+			await shot("end_" + m)

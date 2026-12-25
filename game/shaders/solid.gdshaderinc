@@ -165,6 +165,18 @@ void fragment(){
 	if(dz<9.0&&!face&&l!=51.0&&UV2.y==0.0){ vec4 g=textureGrad(noi,q*3.7,u1*3.7,u2*3.7); float k=(1.0-smoothstep(4.0,9.0,dz)); c*=1.0+(g.b-0.5)*0.34*k*(l==36.0?0.3:1.0); n+=vec2(g.b-textureGrad(noi,q*3.7+vec2(0.006,0.0),u1*3.7,u2*3.7).b,g.b-textureGrad(noi,q*3.7+vec2(0.0,0.006),u1*3.7,u2*3.7).b)*1.6*k*(l==36.0?0.3:1.0)*(1.0-0.75*w_wet*outdoor); } // the grain that only shows from close by
 	float tm=0.0, hh=0.0, foot=length(fwidth(rp)), near=1.0-smoothstep(0.022,0.040,foot); bool worn=zone>0.5&&l!=51.0&&near>0.0;
 	if(worn){ vec3 c0=c; float r0=ro; vec3 rn=normalize(cross(dFdx(rp),dFdy(rp))+1e-12); vec3 vn_=normalize(cross(p1,p2)+1e-12); if(vn_.z<0.0) rn=-rn; rn=-rn*0.0+rn; tailor(l,zone,rp,rn,c,face?c:pow(max(COLOR.rgb,vec3(0.0)),vec3(1.75)),ro,tm,hh); c=mix(c0,c,near); ro=mix(r0,ro,near); tm*=near; if(zone==5.0&&(l==35.0||l==37.0)) n*=0.15; }
+#ifdef ORRUN
+	if(l==37.0){ c=mix(vec3(0.05,0.07,0.02),vec3(0.13,0.16,0.06),vn3(rp.xy*60.0+rp.z*40.0)); ro=1.0; }
+	if(zone==5.0||l==2.0||l==33.0){ // the Walking Mountain: old rock, moss where the rain runs, snow on his shoulders
+		vec3 ww=pow(abs(wn),vec3(3.0)); ww/=ww.x+ww.y+ww.z; vec3 k3=(texture(tex,vec3(rp.zy*3.4,3.0)).rgb*ww.x+texture(tex,vec3(rp.xz*3.4,3.0)).rgb*ww.y+texture(tex,vec3(rp.xy*3.4,3.0)).rgb*ww.z);
+		vec3 k4=(texture(tex,vec3(rp.zy*11.0,3.0)).rgb*ww.x+texture(tex,vec3(rp.xz*11.0,3.0)).rgb*ww.y+texture(tex,vec3(rp.xy*11.0,3.0)).rgb*ww.z);
+		float f1=vn3(rp.xy*9.0+rp.z*7.0), f2=vn3(rp.xy*31.0-rp.z*23.0), f3=vn3(vec2(rp.x*60.0+rp.z*40.0,rp.y*6.0)); float ck=smoothstep(0.10,0.02,abs(vn3(rp.xy*13.0+rp.z*19.0+f2*0.8)-0.5));
+		c=(k3*0.65+k4*0.55)*mix(vec3(0.62,0.58,0.53),vec3(0.95,0.92,0.86),f1)*(0.75+0.4*f3); c*=1.0-0.62*ck;
+		if(l==33.0) c*=vec3(0.52,0.42,0.33);
+		float ms=smoothstep(0.42,0.62,wn.y*0.45+f1*0.45+f2*0.22); c=mix(c,mix(vec3(0.045,0.065,0.018),vec3(0.12,0.15,0.045),f2),ms*0.85);
+		c=mix(c,vec3(0.80,0.84,0.90),smoothstep(0.62,0.80,wn.y*0.8+f2*0.3)*smoothstep(1.28,1.40,rp.y));
+		ro=0.95; l=2.0; }
+#endif
 	// what it is made of
 	if(l==30.0||l==31.0||l==38.0||l==41.0){ me=clamp(0.92+me,0.0,1.0); sp=0.5; c=mix(c,c*1.25,me); }
 	else if(l==36.0){ mt.y=1.0; sp=0.42; ro=clamp(ro*0.92,0.40,0.62); bump=0.7; }
@@ -182,6 +194,12 @@ void fragment(){
 		if(w_wet>0.05&&wn.y>0.9){ float pd=w_wet*smoothstep(0.50,0.62,vn2(wp.xz*0.55)*0.65+vn2(wp.xz*2.0)*0.2+(1.0-nr.a)*0.28); ro=mix(ro,0.05,pd); c*=1.0-0.45*pd; N=normalize(mix(N,normalize(NORMAL),pd)); W=normalize(mix(W,wn,pd)); }
 		if(w_snow>0.004){ float s=smoothstep(0.0,0.16,W.y*0.5+wn.y*0.5-0.78+(weather>0.5?0.30*smoothstep(0.2,0.45,wn.y):0.0)+w_snow*0.36+(vn2(wp.xz*1.7)-0.5)*0.22-(nr.a-0.5)*0.12)*smoothstep(0.0,0.3,w_snow); vec4 sn=texture(tex,vec3(wp.xz*0.4,4.0)); c=mix(c,sn.rgb*0.60,s); ro=mix(ro,0.7,s); me*=1.0-s; mt*=1.0-s; } }
 	NORMAL=N; float e=UV2.y>=0.0?UV2.y:-UV2.y*w_night;
+#ifdef ORRUN
+	FOG=vec4(mix(haze,haze*0.6+w_low*0.8,clamp(dot(w_low,vec3(1.0)),0.0,1.0)*0.6),1.0-exp(-max(-VERTEX.z,0.0)*thick)*mix(0.12,1.0,smoothstep(-5.0,120.0,wp.y-floor_y+vn2(wp.xz*0.02)*40.0)));
+#endif
+#ifdef ORRUN
+	ro=max(ro,0.86); sp=0.25;
+#endif
 	ALBEDO=mix(c,flash.rgb,flash.a*0.55); METALLIC=me; ROUGHNESS=clamp(ro,0.05,1.0); SPECULAR=sp; AO=cav; AO_LIGHT_AFFECT=0.45;
 	vec3 V=normalize((INV_VIEW_MATRIX*vec4(VIEW,0.0)).xyz); vec3 am=hemi(W); IRRADIANCE=vec4(am+(w_sky*0.7+w_low)*pow(1.0-clamp(dot(N,VIEW),0.0,1.0),3.5)*(W.y*0.35+0.65)*(mt.y+mt.z*0.6+mt.w*0.8)*0.9,1.0);
 	if(outdoor<0.5||me>0.0) RADIANCE=vec4(hemi(reflect(-V,W))*mix(1.2,0.9,ro)*(outdoor<0.5?1.6:1.15),outdoor<0.5?1.0:0.35);

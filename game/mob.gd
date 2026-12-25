@@ -743,7 +743,7 @@ func _pending(dt: float) -> void:
 			Magic.cast(self, pend.x, (tg - h).normalized(), dmg * m / maxf(Magic.S[pend.x].p, 1) * 0.95, true)
 		"web":
 			var h := mid() + f * rad
-			Magic.shoot(self, h, (tg - h).normalized() * 22, {"d": dmg * m, "el": "poison", "c": Color(0.9, 0.95, 0.9), "web": true, "sz": 0.4})
+			Magic.shoot(self, h, (tg - h).normalized() * 22, {"d": dmg * m, "el": "poison", "c": Color(0.35, 0.6, 0.2) if team == "giant" else Color(0.9, 0.95, 0.9), "web": true, "sz": 0.4})
 		"breath":
 			G.sfx("fire", mid(), 4, 0.7)
 			G.sfx("roar", mid(), -4, 1.3)
