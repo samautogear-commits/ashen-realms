@@ -18,17 +18,20 @@ var qt := 0.0
 var fight_t := 0.0
 var lens := 0.0
 var hello := 0.0
-const ACTS := {"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "sneak": [KEY_CTRL], "dodge": [KEY_ALT], "interact": [KEY_E], "cast": [KEY_Q], "flask1": [KEY_V], "flask2": [KEY_B], "lock": [KEY_G], "view": [KEY_F], "mount": [KEY_H], "sheathe": [KEY_R], "echo": [KEY_Z], "inv": [KEY_I, KEY_TAB], "magic": [KEY_P], "skills": [KEY_K], "map": [KEY_M], "journal": [KEY_J], "party": [KEY_C], "wait": [KEY_T], "pause": [KEY_ESCAPE], "qsave": [KEY_F5], "chat": [KEY_ENTER, KEY_KP_ENTER], "social": [KEY_O], "yes": [KEY_Y], "no": [KEY_N], "qload": [KEY_F9], "look_l": [], "look_r": [], "look_u": [], "look_d": [], "attack": [], "block": []}
+const ACTS := {"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "sneak": [KEY_CTRL], "dodge": [KEY_ALT], "interact": [KEY_E], "cast": [KEY_Q], "flask1": [KEY_V], "flask2": [KEY_B], "lock": [KEY_G], "view": [KEY_F], "mount": [KEY_H], "sheathe": [KEY_R], "echo": [KEY_Z], "inv": [KEY_I, KEY_TAB], "magic": [KEY_P], "skills": [KEY_K], "map": [KEY_M], "journal": [KEY_J], "party": [KEY_C], "wait": [KEY_T], "hoard": [KEY_BACKSPACE], "pause": [KEY_ESCAPE], "qsave": [KEY_F5], "chat": [KEY_ENTER, KEY_KP_ENTER], "social": [KEY_O], "yes": [KEY_Y], "no": [KEY_N], "qload": [KEY_F9], "look_l": [], "look_r": [], "look_u": [], "look_d": [], "attack": [], "block": []}
 const PAD := {"jump": JOY_BUTTON_Y, "interact": JOY_BUTTON_A, "dodge": JOY_BUTTON_B, "echo": JOY_BUTTON_X, "sprint": JOY_BUTTON_LEFT_STICK, "sneak": JOY_BUTTON_RIGHT_STICK, "cast": JOY_BUTTON_RIGHT_SHOULDER, "lock": JOY_BUTTON_LEFT_SHOULDER, "inv": JOY_BUTTON_BACK, "pause": JOY_BUTTON_START, "flask1": JOY_BUTTON_DPAD_UP, "hot1": JOY_BUTTON_DPAD_RIGHT, "flask2": JOY_BUTTON_DPAD_DOWN, "hot2": JOY_BUTTON_DPAD_LEFT}
 const AXIS := {"left": [JOY_AXIS_LEFT_X, -1], "right": [JOY_AXIS_LEFT_X, 1], "fwd": [JOY_AXIS_LEFT_Y, -1], "back": [JOY_AXIS_LEFT_Y, 1], "look_l": [JOY_AXIS_RIGHT_X, -1], "look_r": [JOY_AXIS_RIGHT_X, 1], "look_u": [JOY_AXIS_RIGHT_Y, -1], "look_d": [JOY_AXIS_RIGHT_Y, 1], "attack": [JOY_AXIS_TRIGGER_RIGHT, 1], "block": [JOY_AXIS_TRIGGER_LEFT, 1]}
 func _ready() -> void:
 	if G.testing(): DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
 	G.game = self
 	G.rng.randomize()
-	G.cfg = {"quality": 2, "pixel": 0, "vol": 0.8, "music": 0.6, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0, "mine": true, "ink": false}
+	G.cfg = {"quality": 2, "pixel": 0, "vol": 0.8, "music": 0.0, "sfx": 0.9, "amb": 0.7, "sens": 1.0, "fov": 75, "numbers": true, "shake": 1.0, "finish": true, "diff": 1, "third": true, "vsync": true, "survival": false, "timescale": 1.0, "mine": true, "ink": false}
 	var f := FileAccess.open("user://settings.dat", FileAccess.READ)
 	if f:
 		G.cfg.merge(f.get_var(), true)
+	if not G.cfg.has("hush"):  # the music is off until the player turns it up under Audio (0.8.0)
+		G.cfg.hush = true
+		G.cfg.music = 0.0
 	Look.fresh()
 	add_child(Net.new())
 	add_child(Deeds.new())
@@ -1113,9 +1116,13 @@ func _spawns(n: Interior) -> void:
 		if s.get("t", "") == "keep" and n.key == "p%d_k" % s.place:
 			vault_boss = s.who
 	if int(G.s.cleared.get(n.key, -99)) + 5 <= G.day() or vault_boss != "" or G.on:
+		var sn := -1
 		for s: Array in n.spawns:
+			sn += 1
+			if stack[-1].has("left") and not stack[-1].left.has(sn): continue  # beaten before the visit to the secret room
 			var id := String(G.pick(Mobs.GR[s[0]]))
 			var m := _put_in(n, id, scaled(n.lv), s[1], _leader(s[0], id))
+			m.set_meta(&"sn", sn)
 			if s.size() > 2 and vault_boss != "":
 				m.nm = vault_boss
 				m.mhp *= 1.5
@@ -1171,6 +1178,7 @@ func leave() -> void:
 	var p := G.player
 	if not stack.is_empty():
 		_open(stack[-1], false)
+		stack[-1].erase("left")
 		p.global_position = sp.out + Vector3(0, 0.1, 0)
 		p.yaw = sp.yaw + PI
 		_carry(p.global_position)
@@ -1179,7 +1187,14 @@ func leave() -> void:
 		p.yaw = sp.yaw + PI
 		p.velocity = Vector3.ZERO
 		await G.world.settle(p.global_position)
+		p.global_position = sp.out + Vector3(0, 0.2, 0)
+		p.velocity = Vector3.ZERO
 		_carry(p.global_position)
+	if sp.itype == "hoard":
+		p.pitch = sp.pitch
+		p.soar = sp.soar
+		p.soar_y = sp.out.y + 0.2
+		p.soar_t = 0.0
 	await get_tree().physics_frame
 	loading = false
 	G.ui.fade(false)
@@ -1416,6 +1431,9 @@ func use(f: Dictionary) -> void:
 			G.ui.loot(f.mob.nm, f.mob.loot, func() -> void: f.mob.looted = f.mob.loot.is_empty())
 		"chest":
 			var c: Chest = f.chest
+			if c.id.begins_with("hoard_"):
+				Hoard.open(c)
+				return
 			if G.s.looted.has(c.id) and not G.s.looted[c.id] is Array:
 				G.say("It is empty.")
 				return

@@ -492,6 +492,7 @@ func _process(dt: float) -> void:
 	elif hit.call("journal"): open_tab("journal")
 	elif hit.call("party"): open_tab("char")
 	elif hit.call("wait"): sleep(true)
+	elif hit.call("hoard"): Hoard.go()
 	elif G.on and hit.call("social"): open_tab("social")
 	elif G.on and hit.call("chat") and Time.get_ticks_msec() - chat_ms > 250: chat()
 	elif hit.call("qsave"):
@@ -767,7 +768,7 @@ class Cells extends RefCounted:
 	var a := []
 	func add_child(c: Control) -> void: a.append(c)
 
-const HELP := [["Ember Flask: health", "V"], ["Star Flask: magicka and stamina", "B"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and fast travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
+const HELP := [["Ember Flask: health", "V"], ["Star Flask: magicka and stamina", "B"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and fast travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Secret room with everything, in and out", "Backspace"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
 func help(back: Callable) -> void:
 	split = true
 	var v := window(Vector2(900, 720), "How to Play")
@@ -3074,7 +3075,7 @@ class Hud extends Control:
 			var a: float = maxf(ui.hurt * 0.6, 0.22 + sin(Time.get_ticks_msec() * 0.006) * 0.08 if p.hp < p.mhp * 0.25 else 0.0)
 			for i in 6: draw_rect(Rect2(i * 14, i * 14, W - i * 28, H - i * 28), Color(0.6, 0.03, 0.02, a * (1 - i / 6.0)), false, 16)
 		_barks(p)
-		if not ui.open_win or ui.tab == "": _core(p, W, H)
+		if not ui.open_win: _core(p, W, H)
 		if not ui.open_win: _keys(W, H)
 		_msgs(W, H)
 	func _keys(W: float, H: float) -> void:  # the first level: big stone keys that say what to press

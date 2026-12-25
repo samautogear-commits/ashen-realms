@@ -14,6 +14,7 @@ static var tail_mesh: ArrayMesh
 static var ring_mesh: ArrayMesh
 static var fr := -1
 static var busy := 0
+static var off := false  # for measuring only
 var R: Rig
 var kind := 0  # 0 a cape, 1 a scaly tail, 2 a furry tail, 3 a skirt or the lower half of a robe
 var p := PackedVector3Array()  # where the knots are, and where they were
@@ -205,6 +206,7 @@ func _ring() -> void:  # the cut of the skirt, from the rings [y, width, depth, 
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_PREDELETE and job >= 0: WorkerThreadPool.wait_for_task_completion(job)
 func tick(dt: float) -> void:  # the outside: takes what has been worked out, and hands over the next step to another core
+	if off: return
 	if dt <= 0.0 or not is_inside_tree(): return
 	if job >= 0:
 		if not WorkerThreadPool.is_task_completed(job): return
@@ -215,7 +217,7 @@ func tick(dt: float) -> void:  # the outside: takes what has been worked out, an
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or not R.sk.is_visible_in_tree(): return
 	if R.mi.visible != visible: visible = R.mi.visible
-	if R.mi.cast_shadow != cast_shadow: cast_shadow = R.mi.cast_shadow
+
 	var fl: Variant = R.mi.get_instance_shader_parameter("flash")
 	if fl != null and fl != flash_was:
 		flash_was = fl
@@ -229,6 +231,8 @@ func tick(dt: float) -> void:  # the outside: takes what has been worked out, an
 		fr = Engine.get_process_frames()
 		busy = 0
 	var far := cam.global_position.distance_to(R.global_position)
+	var sh := R.mi.cast_shadow if far < 20.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if sh != cast_shadow: cast_shadow = sh
 	if far > 45.0: return
 	if (far > 16.0 or busy >= 14) and (tick_n + get_instance_id()) % 4 != 0: return
 	busy += 1

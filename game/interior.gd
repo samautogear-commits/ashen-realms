@@ -71,6 +71,8 @@ func build(sp: Dictionary) -> void:
 		_dungeon()
 	elif itype == "hollowcity":
 		_hollow()
+	elif itype == "hoard":
+		Hoard.room(self)
 	elif itype in ["hall", "manor"]:
 		Halls.court(self)
 	else:
@@ -98,6 +100,7 @@ func build(sp: Dictionary) -> void:
 	for i in chests.size():
 		var c := Chest.make(self, chests[i][0], chests[i][1], "%s_c%d" % [key, i], lv, chests[i].size() > 2 and chests[i][2])
 		spots.append(c.spot)
+	if itype == "hoard": Hoard.fill(self)
 	astar.region = Rect2i(0, 0, N, N)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.update()

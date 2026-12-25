@@ -11,7 +11,7 @@ var st_v := 0.0
 var i3 := 0
 var i2 := 0
 # [name, setting, normal volume, a sound to hear while setting it]
-const MIX := [["Everything"], ["All sound", "vol", 0.8, "bell"], ["Music", "music", 0.6, ""], ["Voices", "voice", 1.0, ""], ["All effects", "sfx", 0.9, "clash"], ["All nature sounds", "amb", 0.7, ""],
+const MIX := [["Everything"], ["All sound", "vol", 0.8, "bell"], ["Music", "music", 0.0, ""], ["Voices", "voice", 1.0, ""], ["All effects", "sfx", 0.9, "clash"], ["All nature sounds", "amb", 0.7, ""],
 	["Effects one by one"], ["Footsteps", "a_step", 1.0, "step_stone"], ["Weapons and hits", "a_fight", 1.0, "clash"], ["Magic", "a_magic", 1.0, "shock"], ["Monsters and animals", "a_beast", 1.0, "growl"], ["Menus, coins and rewards", "a_menu", 1.0, "coin"], ["Doors, work and water splashes", "a_work", 1.0, "anvil"], ["Flying blades", "a_fly", 1.0, "blades"],
 	["Nature one by one"], ["Wind", "a_wind", 1.0, ""], ["Rain and thunder", "a_rain", 1.0, "thunder"], ["Rivers and sea", "a_water", 1.0, ""], ["Birds and night", "a_birds", 1.0, ""], ["Towns, fires and caves", "a_town", 1.0, ""]]
 const KIND := {"a_step": ["step_"], "a_fight": ["swing", "hit", "clash", "bow", "block", "arrow", "parry", "die", "grunt"], "a_magic": ["shock", "fire", "frost", "heal", "dark", "blink", "boom"], "a_beast": ["roar", "growl", "howl", "giant", "goblin", "hiss", "undead", "wolf"], "a_menu": ["click", "page", "coin", "pickup", "level", "quest", "bell", "drink"], "a_work": ["door", "anvil", "chop", "splash"], "a_fly": ["blades", "wind_up"], "a_rain": ["thunder"]}
@@ -71,7 +71,7 @@ func loop(s: AudioStreamWAV) -> void:
 	s.loop_begin = 0
 	s.loop_end = int(s.get_length() * s.mix_rate)
 func apply() -> void:
-	for b: Array in [["Master", "vol", 0.8], ["Music", "music", 0.6], ["Effects", "sfx", 0.9], ["Ambience", "amb", 0.7], ["Voices", "voice", 1.0]]:
+	for b: Array in [["Master", "vol", 0.8], ["Music", "music", 0.0], ["Effects", "sfx", 0.9], ["Ambience", "amb", 0.7], ["Voices", "voice", 1.0]]:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b[0]), linear_to_db(maxf(G.cfg.get(b[1], b[2]), 0.0001)))
 var heard = null  # an Array while the trailer is filmed: every sound that was played, and when
 func play(n: String, at := Vector3.INF, vol := 0.0, pitch := 1.0) -> void:

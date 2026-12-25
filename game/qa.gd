@@ -1021,6 +1021,91 @@ func t_perf() -> void:
 		G.game.leave()
 		await wait(0.2)
 		while G.game.loading: await wait(0.1)
+func t_hoard() -> void:  # the room under the map
+	await start("Human", "Soldier", 12)
+	god_on()
+	G.s.time = 11.0
+	await go(find("town", 3).pos + Vector3(6, 0, 10))
+	for flying: bool in [false, true]:
+		if flying:
+			G.player.global_position.y += 60
+			G.player.soar = true
+			G.player.soar_y = G.player.global_position.y
+			await wait(0.3)
+		G.player.yaw = 1.1
+		var at := G.player.global_position
+		await Hoard.go()
+		await wait(0.8)
+		ok(G.inside != null and G.inside.itype == "hoard", "in the room")
+		if not flying:
+			G.player.yaw = 0.0
+			await wait(3.0)
+			await shot("hoard_0")
+			var seen := {}
+			var n := 0
+			for s: Dictionary in G.inside.spots:
+				if s.kind != "chest": continue
+				for i: Dictionary in Hoard.stock(s.id.substr(6)):
+					n += 1
+					if i.has("id"): seen[i.id] = 1
+			var miss := []
+			for id: String in Items.D: if not seen.has(id): miss.append(id)
+			ok(miss.is_empty(), "every kind of thing is there, missing %s" % [miss])
+			print("INFO things in the room: ", n, " chests ", G.inside.spots.size() - 1)
+			for w: int in [0, 16]:
+				var sp: Dictionary = G.inside.spots.filter(func(s: Dictionary) -> bool: return s.kind == "chest")[w]
+				G.game.use(sp) if G.game.has_method("use") else Hoard.open(sp.chest)
+				await wait(4.0)
+				ok(G.ui.open_win, "chest %s opens" % sp.sign)
+				await shot("hoard_%d" % (w + 1))
+				var had: int = G.s.inv.size()
+				G.game.give(Hoard.stock(sp.id.substr(6))[3])
+				ok(G.s.inv.size() == had + 1, "a thing can be taken")
+				G.ui.close()
+				await wait(0.8)
+				ok(sp.chest.lid.rotation.x > -0.1, "the lid falls shut")
+		await Hoard.go()
+		while G.game.loading: await wait(0.1)
+		await wait(0.2)
+		ok(G.inside == null and G.player.global_position.distance_to(at) < 3.0 and absf(wrapf(G.player.yaw - 1.1, -PI, PI)) < 0.05 and G.player.soar == flying, "back in the same spot, flying %s, off by %.1f" % [flying, G.player.global_position.distance_to(at)])
+	G.player.soar = false
+	var d := find("dungeon", -1, "crypt")
+	await G.game.enter({"itype": "crypt", "key": "p%d_d" % d.id, "name": d.name, "lv": d.lv, "out": d.pos, "yaw": 0.0, "region": d.region, "place": d.id})
+	await wait(0.5)
+	var foes := G.inside.actors.filter(func(a: Variant) -> bool: return is_instance_valid(a) and a.has_meta(&"sn"))
+	foes[0].queue_free()
+	await wait(0.2)
+	var at2 := G.player.global_position
+	await Hoard.go()
+	await wait(0.4)
+	await Hoard.go()
+	while G.game.loading: await wait(0.1)
+	await wait(0.3)
+	var now := G.inside.actors.filter(func(a: Variant) -> bool: return is_instance_valid(a) and a.has_meta(&"sn"))
+	ok(G.inside.itype == "crypt" and G.player.global_position.distance_to(at2) < 3.0 and now.size() == foes.size() - 1, "back in the crypt, the beaten stay beaten: %d then %d" % [foes.size(), now.size()])
+	await shot("hoard_crypt")
+func t_cloth() -> void:  # what costs how much in the big city
+	await start("Human", "Soldier", 20)
+	god_on()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	G.s.time = 11.0
+	await go(G.game.gate(find("city", 8)) + Vector3(0, 0, 4))
+	await wait(3.0)
+	await meas("all")
+	Drape.off = true
+	await meas("cloth still")
+	for m in G.actors: if m is Mob: m.visible = false
+	await meas("no people")
+	Drape.off = false
+	for m in G.actors: if m is Mob: m.visible = true
+	await meas("all again")
+	var vp := get_viewport()
+	var was := vp.scaling_3d_scale
+	vp.scaling_3d_scale = was * 0.5
+	await meas("half the pixels")
+	vp.scaling_3d_scale = was
+	print("INFO people ", G.actors.size(), " prims ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 func key(k: int, down: bool) -> void:
 	var e := InputEventKey.new()
 	e.physical_keycode = k as Key
@@ -1830,6 +1915,7 @@ func t_old() -> void: # characters made with older versions
 		print("INFO old save of version ", b.get("v", "?"), " level ", b.lv, " quests ", b.q.keys())
 		await G.game.load_game("auto")
 		await wait(1.5)
+		print("INFO now playing ", G.game.playing, " level ", G.s.lv, "/", b.lv, " gold ", G.s.gold, "/", b.gold, " v ", G.s.v)
 		ok(G.game.playing and G.player != null and G.s.lv == b.lv and G.s.gold == b.gold and G.s.v == G.game.VERSION, "the old save opens")
 		await shot("old_save")
 	await start("Orc", "Hunter", 5)
