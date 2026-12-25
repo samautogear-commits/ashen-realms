@@ -1309,7 +1309,8 @@ func t_maera() -> void: # just the talk after the raiders
 				break
 	key(KEY_W, false)
 	await wait(0.5)
-	ok(G.s.done.has("main0"), "first quest finished by talking")
+	ok(G.s.done.has("main0") or G.s.q.main0.st == 1, "the first talk is done and the quest goes on to the bell tower")
+	ok(not G.ui.open_win, "the talk has closed")
 	print("INFO ", G.s.q.keys())
 func look_at_spot(s: Dictionary) -> Dictionary: # stand in front of it on foot, look, and ask what E would do
 	var p := G.player
