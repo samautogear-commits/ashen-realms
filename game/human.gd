@@ -125,7 +125,10 @@ static func want(l: Dictionary) -> Dictionary:  # every reshaping, from what the
 	return m
 static func wide(l: Dictionary) -> float:  # how much further out the arms hang, in tenths of a metre
 	return clampf((l.get("bulk", 1.0) - 1.0) * 1.3, -0.15, 1.2) + l.get("shoul", 0.0) * 0.2 - (0.15 if l.get("fem", false) else 0.0) + maxf(0.0, l.get("chest", 0.0)) * 0.05
-static func skirt(g: Geo, a: Array, dark := true) -> void:  # rings [y, rx, rz, z]; follows the thighs
+static func skirt(g: Geo, a: Array, dark := true, trim := Color(0.4, 0.3, 0.2)) -> void:  # rings [y, rx, rz, z]; follows the thighs
+	if a.size() > 2:  # cloth hangs by itself (drape.gd)
+		g.set_meta(&"skirt", {"rings": a, "layer": g.layer, "col": g.tint, "trim": trim})
+		return
 	for side in (2 if dark else 1):
 		var base := g.v.size()
 		var keep := g.tint
@@ -285,18 +288,14 @@ static func build(R: Rig, g: Geo) -> void:
 		var tl: float = l.get("tunic", 0.0)
 		g.set_mat(c[0], c[1] * 0.92, 0, 0.6)
 		if c[3] == "Cloth" and (l.get("robe", false) or l.get("gown", false)):
-			skirt(g, [[1.0, bw * 1.02, bz * 1.05, 0], [0.88, bw * 1.18, bz * 1.38, 0.008], [0.68, bw * 1.32, bz * 1.64, 0.006], [0.42, bw * 1.48, bz * 1.9, 0.01], [0.07, bw * 1.72, bz * 2.25, 0.02]])
-			g.set_mat(c[0], Color(c[1]).lerp(Color(1.0, 0.8, 0.45), 0.45), 0, 0.6)
-			skirt(g, [[0.125, bw * 1.72, bz * 2.23, 0.02], [0.068, bw * 1.745, bz * 2.28, 0.02]], false)
+			skirt(g, [[1.0, bw * 1.02, bz * 1.05, 0], [0.88, bw * 1.18, bz * 1.38, 0.008], [0.68, bw * 1.32, bz * 1.64, 0.006], [0.42, bw * 1.48, bz * 1.9, 0.01], [0.07, bw * 1.72, bz * 2.25, 0.02]], true, Color(c[1]).lerp(Color(1.0, 0.8, 0.45), 0.45))
 		elif heavy:
 			for i in 3:
 				g.set_mat(c[0], c[1] * (1.0 - i * 0.08), 0, 0.6)
 				skirt(g, [[0.995 - i * 0.052, bw * (1.045 + i * 0.03), bz * (1.12 + i * 0.09), 0.004], [0.925 - i * 0.052, bw * (1.14 + i * 0.04), bz * (1.26 + i * 0.09), 0.006]], i == 2)
 		else:
 			var y := 0.70 - tl * 0.2 if c[3] == "Cloth" else 0.80
-			skirt(g, [[1.0, bw * 1.02, bz * 1.05, 0], [0.90, bw * 1.17, bz * 1.36, 0.008], [y, bw * 1.32, bz * 1.62, 0.006]])
-			g.set_mat(c[0], Color(c[1]).lerp(Color(1.0, 0.85, 0.55), 0.4), 0, 0.6)
-			skirt(g, [[y + 0.022, bw * 1.315, bz * 1.61, 0.006], [y - 0.002, bw * 1.33, bz * 1.64, 0.006]], false)
+			skirt(g, [[1.0, bw * 1.02, bz * 1.05, 0], [0.90, bw * 1.17, bz * 1.36, 0.008], [y, bw * 1.36, bz * 1.66, 0.006]], true, Color(c[1]).lerp(Color(1.0, 0.85, 0.55), 0.4))
 	g.worn(8)
 	if not monster:  # collar
 		var kn: float = k + am.neck * 0.5

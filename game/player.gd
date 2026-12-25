@@ -10,6 +10,7 @@ var holding := false
 var combo := 0
 var combo_t := 0.0
 var busy := 0.0
+var kneel := false  # down on one knee, busy with a lock or a chest
 var pend := {}
 var draw := 0.0
 var ready_t := 0.0
@@ -230,7 +231,10 @@ func _process(dt: float) -> void:
 	var sh := Vector3(G.rng.randf_range(-1, 1), G.rng.randf_range(-1, 1), 0) * shk * 0.12
 	lamp.visible = G.inside != null and G.inside.dungeon
 	rig.visible = true
-	var fp := not third and not mount and beast <= 0
+	var fp := not third and not mount and beast <= 0 and not kneel
+	rig.kneel = move_toward(rig.kneel, 1.0 if kneel else 0.0, dt * 2.6)
+	rig.rhand.visible = rig.kneel < 0.3
+	rig.shield.visible = rig.kneel < 0.3
 	arms.visible = fp and not swim
 	var sm := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if fp else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for m: MeshInstance3D in [rig.mi, rig.rhand, rig.lhand, rig.shield]:

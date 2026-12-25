@@ -20,6 +20,7 @@ var xf := Transform3D.IDENTITY
 var solid := true
 var faces := PackedVector3Array()
 var src := {}  # the sculpture a person is cut from
+var rest := Transform3D.IDENTITY  # from here to the standing body, for a limb that is drawn on its own
 var zones := []  # [first corner, which piece of clothing]: 1 top, 2 trousers, 3 shoes, 4 gloves, 5 the body itself, 6 skirt, 8 hair, hats and trinkets
 func worn(z: int) -> void: zones.append([v.size(), z])
 func set_mat(l: int, t := Color.WHITE, g := 0.0, tile := 2.0) -> Geo:
@@ -266,9 +267,10 @@ func arrays() -> Array:
 			while k < zones.size() and zones[k][0] <= i:
 				z = 10.0 + zones[k][1]
 				k += 1
-			q[i * 4] = v[i].x
-			q[i * 4 + 1] = v[i].y
-			q[i * 4 + 2] = v[i].z
+			var r := rest * v[i]
+			q[i * 4] = r.x
+			q[i * 4 + 1] = r.y
+			q[i * 4 + 2] = r.z
 			q[i * 4 + 3] = z
 		a[Mesh.ARRAY_CUSTOM0] = q
 	return a

@@ -29,6 +29,8 @@ var soar := false
 var soar_k := 0.0  # 0 hanging in the air, 1 stretched out at full speed
 var ride := false
 var sit := false
+var kneel := 0.0  # 0 stands, 1 is down on one knee with both hands at a lock
+var twist := 0.0
 var dead := false
 var fly := false
 var draw := 0.0
@@ -161,7 +163,27 @@ func _fit(g: Geo) -> void:
 	if plan == "man" and not bony and not arms: _hang(g)
 var tail: Drape
 var cape: Drape
+var gown: Drape
 func _hang(g: Geo) -> void:  # what dangles
+	var sd: Dictionary = g.get_meta(&"skirt", {})
+	if sd.is_empty():
+		if gown:
+			gown.queue_free()
+			gown = null
+	else:
+		if gown == null:
+			gown = Drape.new()
+			sk.add_child(gown)
+		elif gown.job >= 0:
+			WorkerThreadPool.wait_for_task_completion(gown.job)
+			gown.job = -1
+		gown.rings = sd.rings
+		gown.set_up(self, 3, sd.col, sd.layer, PackedFloat32Array())
+		gown.material_override.set_shader_parameter("trim", Vector3(sd.trim.r, sd.trim.g, sd.trim.b))
+	for d: Drape in [tail, cape]:
+		if d and d.job >= 0:
+			WorkerThreadPool.wait_for_task_completion(d.job)
+			d.job = -1
 	var tb: PackedFloat32Array = g.get_meta(&"back", PackedFloat32Array())
 	if tb.is_empty() or not eq.get("cape"):
 		if cape:
@@ -690,6 +712,7 @@ func tick(dt: float) -> void:
 	elif mouth > 0.01 and B.has("jaw"):
 		sk.set_bone_pose_rotation(B.jaw, Quaternion(Vector3.RIGHT, -0.4 * mouth))
 	sk.position.y = lerpf(sk.position.y, bob * S, a)
+	if gown: gown.tick(dt)
 	if tail: tail.tick(dt)
 	if cape: cape.tick(dt)
 func _a_man() -> void:
@@ -793,6 +816,24 @@ func _a_man() -> void:
 		ad("ls", Vector3(-66, 0, 0))
 		ad("rs", Vector3(-66, 0, 0))
 		ad("head", Vector3(20, 0, 0))
+	if kneel > 0.0:
+		var kk := smoothstep(0.0, 1.0, kneel)
+		var kd := func(n: String, v: Vector3) -> void: st(n, (tg[B[n]] as Vector3).lerp(v, kk))
+		bob = lerpf(bob, -0.47, kk)
+		kd.call("lt", Vector3(84, 0, -8))
+		kd.call("ls", Vector3(-86, 0, 0))
+		kd.call("rt", Vector3(2, 0, 6))
+		kd.call("rs", Vector3(-92, 0, 0))
+		kd.call("rf", Vector3(-40, 0, 0))
+		kd.call("spine", Vector3(-16, 0, 0))
+		kd.call("chest", Vector3(-8 + br * 0.5, 0, 0))
+		kd.call("head", Vector3(-12, 0, twist * 3))
+		kd.call("lua", Vector3(34, 26, 0))
+		kd.call("rua", Vector3(38 + cos(twist) * 5, -26 - twist * 6, 0))
+		kd.call("lfa", Vector3(58, 0, 0))
+		kd.call("rfa", Vector3(60 + cos(twist) * 5, 0, 0))
+		kd.call("lh", Vector3(0, 0, 0))
+		kd.call("rh", Vector3(0, 0, twist * 18))
 	if look.get("hunch", 0.0) > 0:
 		var hu: float = look.hunch
 		ad("spine", Vector3(-hu * 0.6, 0, 0))

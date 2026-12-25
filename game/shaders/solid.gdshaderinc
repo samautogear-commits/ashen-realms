@@ -86,6 +86,8 @@ void tailor(float l,float z,vec3 p,vec3 rn,inout vec3 c,vec3 tint,inout float ro
 uniform vec3 pts[54]; uniform vec3 dye=vec3(0.5); uniform int kind=0; uniform float surface=45.0; // the knots of a hanging cape or tail
 vec4 cr(float t){ float a=t*t,b=a*t; return vec4(-0.5*b+a-0.5*t,1.5*b-2.5*a+1.0,-1.5*b+2.0*a+0.5*t,0.5*b-0.5*a); }
 vec3 at2(float u,float v){ float x=clamp(u,0.0,1.0)*5.0,y=clamp(v,0.0,1.0)*8.0; int i=min(int(x),4),j=min(int(y),7); vec4 a=cr(x-float(i)),b=cr(y-float(j)); vec3 s=vec3(0.0); for(int m=0;m<4;m++){ int r=clamp(j+m-1,0,8)*6; s+=b[m]*(a.x*pts[r+max(i-1,0)]+a.y*pts[r+i]+a.z*pts[r+i+1]+a.w*pts[r+min(i+2,5)]); } return s; }
+uniform vec2 ys=vec2(1.0,0.7); uniform vec3 trim=vec3(0.4);
+vec3 at3(float u,float v){ float x=fract(u)*10.0,y=clamp(v,0.0,1.0)*4.0; int i=int(x)%10,j=min(int(y),3); vec4 a=cr(fract(x)),b=cr(y-float(j)); vec3 s=vec3(0.0); for(int m=0;m<4;m++){ int r=clamp(j+m-1,0,4)*10; s+=b[m]*(a.x*pts[r+(i+9)%10]+a.y*pts[r+i]+a.z*pts[r+(i+1)%10]+a.w*pts[r+(i+2)%10]); } return s; }
 vec3 at1(float v){ float y=clamp(v,0.0,1.0)*9.0; int j=min(int(y),8); vec4 b=cr(y-float(j)); return b.x*pts[max(j-1,0)]+b.y*pts[j]+b.z*pts[j+1]+b.w*pts[min(j+2,9)]; }
 #endif
 void vertex(){
@@ -93,11 +95,14 @@ void vertex(){
 	vec2 k=CUSTOM0.xy; COLOR=vec4(dye,1.0); UV2.x=surface;
 	if(kind==0){ vec3 P=at2(k.x,k.y),du=at2(k.x+0.02,k.y)-at2(k.x-0.02,k.y),dv=at2(k.x,k.y+0.015)-at2(k.x,k.y-0.015); float ul=max(length(du),1e-5); vec3 n2=normalize(cross(dv,du)+vec3(0.0,0.0,1e-6)); float w=0.013*smoothstep(0.02,0.7,k.y), ph=k.x*30.0+sin(k.y*4.0)*0.8; float ed=smoothstep(0.0,0.03,k.x)*smoothstep(1.0,0.97,k.x)*smoothstep(1.0,0.98,k.y);
 		VERTEX=P+n2*(w*(1.0+cos(ph))+CUSTOM0.z*0.0035*ed); NORMAL=normalize(n2+du/ul*(w*30.0*0.04/ul)*sin(ph)*1.0)*CUSTOM0.z; }
+	else if(kind==3){ vec3 P=at3(k.x,k.y),du=at3(k.x+0.01,k.y)-at3(k.x-0.01,k.y),dv=at3(k.x,k.y+0.02)-at3(k.x,k.y-0.02); float ul=max(length(du),1e-5); vec3 n2=normalize(cross(dv,du)+vec3(0.0,0.0,1e-6)); float ln=ys.x-ys.y; float w=0.010*smoothstep(0.0,0.5,k.y)*(0.7+ln), ph=k.x*TAU*13.0+sin(k.y*3.0+k.x*19.0)*0.7;
+		VERTEX=P+n2*(w*(0.4+cos(ph))+CUSTOM0.z*0.0025*smoothstep(1.0,0.97,k.y)); NORMAL=normalize(n2+du/ul*(w*TAU*13.0*0.02/ul)*sin(ph))*CUSTOM0.z; COLOR.rgb=(k.y*ln>ln-0.028?trim:dye)*(CUSTOM0.z<0.0?0.45:1.0); }
 	else { float v=k.y; vec3 P=at1(v),T=normalize(at1(v+0.02)-at1(v-0.02)+vec3(0.0,-1e-5,0.0)); vec3 b=normalize(cross(T,vec3(1.0,0.0,0.0))+vec3(0.0,0.0,1e-4)),s=cross(b,T); float a=k.x*TAU; float r=kind==1?mix(0.056,0.004,pow(v,0.8)):mix(0.040,0.012,v)+0.026*exp(-pow((v-0.72)/0.2,2.0)); r*=sqrt(clamp((1.0-v)*14.0,0.0,1.0)); vec3 d=s*cos(a)+b*sin(a); VERTEX=P+d*r; NORMAL=d; }
 #endif
 	rp=CUSTOM0.xyz;
 #ifdef DRAPE
-	if(kind>0) rp=vec3(cos(CUSTOM0.x*TAU)*0.05,0.95-CUSTOM0.y*0.95,sin(CUSTOM0.x*TAU)*0.05+0.25);
+	if(kind==3) rp=vec3(sin(CUSTOM0.x*TAU)*0.17,mix(ys.x,ys.y,CUSTOM0.y),cos(CUSTOM0.x*TAU)*0.17);
+	else if(kind>0) rp=vec3(cos(CUSTOM0.x*TAU)*0.05,0.95-CUSTOM0.y*0.95,sin(CUSTOM0.x*TAU)*0.05+0.25);
 #endif
 	zone=CUSTOM0.w>10.5?floor(CUSTOM0.w-9.5):0.0;
 	lay=floor(UV2.x+0.5);
@@ -155,7 +160,7 @@ void fragment(){
 		if(l==30.0||l==38.0){ float ru=weather*smoothstep(0.45,0.75,big*0.6+fine*0.45)*0.75; c=mix(c,vec3(0.20,0.075,0.028)*(0.6+0.8*fine),ru); ro=mix(ro,0.9,ru); me=-ru; }
 	}
 	if(dz<9.0&&!face&&l!=51.0&&UV2.y==0.0){ vec4 g=textureGrad(noi,q*3.7,u1*3.7,u2*3.7); float k=(1.0-smoothstep(4.0,9.0,dz)); c*=1.0+(g.b-0.5)*0.34*k*(l==36.0?0.3:1.0); n+=vec2(g.b-textureGrad(noi,q*3.7+vec2(0.006,0.0),u1*3.7,u2*3.7).b,g.b-textureGrad(noi,q*3.7+vec2(0.0,0.006),u1*3.7,u2*3.7).b)*1.6*k*(l==36.0?0.3:1.0)*(1.0-0.75*w_wet*outdoor); } // the grain that only shows from close by
-	float tm=0.0, hh=0.0, near=1.0-smoothstep(16.0,26.0,dz); bool worn=zone>0.5&&l!=51.0&&near>0.0;
+	float tm=0.0, hh=0.0, foot=length(fwidth(rp)), near=1.0-smoothstep(0.022,0.040,foot); bool worn=zone>0.5&&l!=51.0&&near>0.0;
 	if(worn){ vec3 c0=c; float r0=ro; vec3 rn=normalize(cross(dFdx(rp),dFdy(rp))+1e-12); vec3 vn_=normalize(cross(p1,p2)+1e-12); if(vn_.z<0.0) rn=-rn; rn=-rn*0.0+rn; tailor(l,zone,rp,rn,c,face?c:pow(max(COLOR.rgb,vec3(0.0)),vec3(1.75)),ro,tm,hh); c=mix(c0,c,near); ro=mix(r0,ro,near); tm*=near; if(zone==5.0&&(l==35.0||l==37.0)) n*=0.15; }
 	// what it is made of
 	if(l==30.0||l==31.0||l==38.0||l==41.0){ me=clamp(0.92+me,0.0,1.0); sp=0.5; c=mix(c,c*1.25,me); }
@@ -168,7 +173,7 @@ void fragment(){
 	else if(l>45.5&&l<47.5||l==27.0||l==28.0||l==56.0||l==62.0||l==63.0||l==18.0||l==29.0){ mt.x=l==18.0||l==29.0?0.0:0.6; sp=0.2; }
 	vec3 T=normalize(p1*u2.y-p2*u1.y+1e-7); vec3 B=normalize(p2*u1.x-p1*u2.x+1e-7); float hand=u1.x*u2.y-u1.y*u2.x<0.0?-1.0:1.0;
 	vec3 N=normalize(NORMAL+vec3(0.0,0.0,1e-5)); N=normalize(N+(T*n.x+B*n.y)*hand*bump); vec3 W=normalize((INV_VIEW_MATRIX*vec4(N,0.0)).xyz);
-	if(worn){ me=max(me,tm); float fd=1.0-smoothstep(5.0,14.0,dz); float hx=dFdx(hh),hy=dFdy(hh); vec3 r1=cross(p2,N),r2=cross(N,p1); float dt=dot(p1,r1); vec3 gr=sign(dt)*(hx*r1+hy*r2); float gl=length(gr)/max(abs(dt),1e-9); gr*=min(1.0,0.9/max(gl,1e-4)); N=normalize(max(abs(dt),1e-9)*N-gr*fd*clamp(1.0,0.0,1.0)); W=normalize((INV_VIEW_MATRIX*vec4(N,0.0)).xyz); }
+	if(worn){ me=max(me,tm); float fd=(1.0-smoothstep(0.007,0.020,foot))*clamp(length(p1)/max(length(dFdx(rp)),1e-6),0.3,12.0); float hx=dFdx(hh),hy=dFdy(hh); vec3 r1=cross(p2,N),r2=cross(N,p1); float dt=dot(p1,r1); vec3 gr=sign(dt)*(hx*r1+hy*r2); float gl=length(gr)/max(abs(dt),1e-9); gr*=min(1.0,0.9/max(gl,1e-4)); N=normalize(max(abs(dt),1e-9)*N-gr*fd*clamp(1.0,0.0,1.0)); W=normalize((INV_VIEW_MATRIX*vec4(N,0.0)).xyz); }
 	float dry=1.0;
 	if(outdoor>0.5){ float w=w_wet*(0.55+0.45*clamp(wn.y+0.4,0.0,1.0)); c*=1.0-0.38*w*(1.0-me); ro=mix(ro,ro*0.32,w); sp=mix(sp,0.5,w);
 		if(w_wet>0.05&&wn.y>0.9){ float pd=w_wet*smoothstep(0.50,0.62,vn2(wp.xz*0.55)*0.65+vn2(wp.xz*2.0)*0.2+(1.0-nr.a)*0.28); ro=mix(ro,0.05,pd); c*=1.0-0.45*pd; N=normalize(mix(N,normalize(NORMAL),pd)); W=normalize(mix(W,wn,pd)); }

@@ -228,7 +228,11 @@ func _carve(b: Button) -> void:  # buttons that stay put become solid signs; tho
 		b.add_theme_stylebox_override(s, e)
 	for s: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 		b.add_theme_color_override(s, Color(0, 0, 0, 0))
-	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 40)
+	b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, 40) if not b.get_parent() is HFlowContainer else b.custom_minimum_size.y
+	if book and not b.has_meta("rim") and b.get_parent() is VBoxContainer and not b.size_flags_horizontal & Control.SIZE_EXPAND:  # a sign ends where its words end
+		if font(true).get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x < 470:
+			b.autowrap_mode = TextServer.AUTOWRAP_OFF
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if b.alignment == HORIZONTAL_ALIGNMENT_LEFT else Control.SIZE_SHRINK_CENTER
 	stage.sign_(b)
 
 func ibtn(i: Dictionary, t: String, f: Callable, on := true, c := CREAM) -> Button:  # a line in a list, with the thing itself turning beside its name
@@ -284,6 +288,12 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 	win.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(win)
 	var sc := root.size
+	var col := size.x
+	var halves := book and (split or col <= 700)
+	split = false
+	if book: size = BOOK
+	var turn := book and open_win and stage != null and on_page != "" and on_page != (title + tab if title != "" else tab)
+	if turn: _turn_page(rank(title + tab if title != "" else tab) < rank(on_page))
 	size = Vector2(minf(size.x, sc.x - 24), minf(size.y, sc.y - 24))
 	var p := PanelContainer.new()
 	if stage == null and G.world and G.world.is_node_ready():
@@ -302,29 +312,44 @@ func window(size: Vector2, title := "", pause := true, style := "leather", can_c
 	p.size = size
 	win.add_child(p)
 	if stage:
+		if book:
+			win.size = sc
+			hold_book()
+			stage.sketch = 0.85 if col < 500 else 0.0 if tab == "map" and title == "" else 0.5 if halves else 0.24
+		else: stage.zoom = 1.0
 		stage.panel(Rect2(p.position, size), style, pos == Vector2.INF, book)
 		stage.on(true)
 		if not open_win:
-			win.modulate.a = 0.0
-			var tw := win.create_tween()
-			tw.tween_interval(0.5 if book else 0.12)
-			tw.tween_property(win, "modulate:a", 1.0, 0.18)
-		elif book and on_page != title + tab:  # the next page of the notebook
-			stage.flip()
-			G.sfx("page", Vector3.INF, -12)
-			win.modulate.a = 0.0
-			var tw := win.create_tween()
-			tw.tween_interval(0.1)
-			tw.tween_property(win, "modulate:a", 1.0, 0.2)
+			if not book:
+				win.modulate.a = 0.0
+				var tw := win.create_tween()
+				tw.tween_interval(0.12)
+				tw.tween_property(win, "modulate:a", 1.0, 0.18)
+		elif turn: G.sfx("page", Vector3.INF, -10)
 		var th := Theme.new()
 		if inky:
 			th.set_color("font_color", "Label", INK)
 			th.set_color("default_color", "RichTextLabel", INK)
 		win.theme = th
-	on_page = title + tab
+	on_page = title + tab if title != "" else tab
 	var v := vbox()
 	p.add_child(v)
-	if title != "":
+	if book and stage:  # what is written shows as the cover opens, never outside the book
+		win.remove_child(p)
+		veil = Control.new()
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		win.add_child(veil)
+		veil.add_child(p)
+		veil_p = p.position
+		_veil()
+	left = v
+	if halves and stage:  # the heading on the left page, the choices on the right one
+		var two := spread(v)
+		left = two[0]
+		v = two[1]
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		if title != "": left.add_child(label(title, 38, GOLD, true, true))
+	elif title != "":
 		v.add_child(label(title, 30, GOLD if style == "leather" or book else INK, true, true))
 	if not open_win: G.sfx("page", Vector3.INF, -8)
 	open_win = true
@@ -369,6 +394,11 @@ void fragment(){
 
 func close() -> void:
 	book = false
+	on_page = ""
+	if turner:
+		if turn_tw: turn_tw.kill()
+		turner.visible = false
+		_letgo()
 	if haze: haze.visible = false
 	if win:
 		win.queue_free()
@@ -383,6 +413,7 @@ func close() -> void:
 	if talking or not G.game.playing: G.voice.hush()
 	talking = null
 	get_tree().paused = false
+	if is_instance_valid(G.player): G.player.kneel = false
 	if not lp.is_empty():
 		lp = {}
 		lp_done.emit(false)
@@ -436,6 +467,7 @@ func _process(dt: float) -> void:
 		if ban_t > (4.2 if banners.size() < 2 else 2.4):
 			ban_t = 0
 			banners.pop_front()
+	_veil()
 	if not lp.is_empty(): _lock_tick(dt)
 	hud.queue_redraw()
 	if not G.game or not G.game.playing or G.game.loading: return
@@ -531,8 +563,16 @@ func pause_menu() -> void:
 			close()
 			G.net.leave()))
 		return
-	var v := window(Vector2(400, 540), "Paused")
-	v.add_theme_constant_override("separation", 12)
+	var v := window(Vector2(460, 540), "Paused")
+	if stage:
+		var ar := Control.new()
+		ar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		left.add_child(ar)
+		stage.duel(ar)
+		var foot := Control.new()
+		foot.custom_minimum_size.y = 190
+		left.add_child(foot)
+	v.add_theme_constant_override("separation", 14)
 	v.add_child(btn("Resume", close))
 	v.add_child(btn("Save Game", func() -> void: slots(true, pause_menu)))
 	v.add_child(btn("Load Game", func() -> void: slots(false, pause_menu)))
@@ -546,8 +586,17 @@ func pause_menu() -> void:
 		G.game.save("auto")
 		close()
 		G.game.to_menu()))
+	v.add_child(_book_row())
+func _book_row() -> Control:
+	var row := hbox(10)
+	for a: Array in [["Smaller book", -1], ["Bigger book", 1]]:
+		var b := btn(a[0], func() -> void: book_size(a[1]))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	return row
 
 func slots(saving: bool, back: Callable) -> void:
+	split = true
 	var v := window(Vector2(720, 520), "Save Game" if saving else "Load Game")
 	for s: String in (["slot1", "slot2", "slot3"] if saving else ["auto", "quick", "slot1", "slot2", "slot3"]):
 		var p: Dictionary = G.game.peek(s)
@@ -558,24 +607,18 @@ func slots(saving: bool, back: Callable) -> void:
 			if saving:
 				if G.game.save(s): toast("Game saved")
 				slots(true, back)
-			else: G.game.load_game(s), saving or not p.is_empty(), CREAM, true))
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(sp)
+			else: G.game.load_game(s), saving or not p.is_empty(), CREAM))
 	v.add_child(btn("Back", back))
 
 func settings(back: Callable) -> void:
+	split = true
 	var v := window(Vector2(860, 680), "Settings")
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 30)
-	g.add_theme_constant_override("v_separation", 8)
-	v.add_child(scroll(g))
+	var g := Cells.new()
 	var opt := func(name_: String, key: String, names: Array) -> void:
 		g.add_child(label(name_))
 		var cur: int = int(G.cfg[key])
 		var b := btn(names[cur], func() -> void: pass)
-		b.custom_minimum_size.x = 380
+		b.custom_minimum_size.x = 210
 		b.pressed.connect(func() -> void:
 			var n: int = (int(G.cfg[key]) + 1) % names.size()
 			G.cfg[key] = n if not G.cfg[key] is bool else n == 1
@@ -589,15 +632,25 @@ func settings(back: Callable) -> void:
 		s.max_value = b
 		s.step = (b - a) / 40.0
 		s.value = G.cfg.get(key, b)
-		s.custom_minimum_size = Vector2(380, 26)
+		s.custom_minimum_size = Vector2(210, 40)
 		s.value_changed.connect(func(x: float) -> void:
 			G.cfg[key] = x
 			if G.snd: G.snd.apply())
 		g.add_child(s)
 	g.add_child(label("Graphics"))
-	g.add_child(btn("Picture: " + Look.SETS[clampi(int(G.cfg.get("quality", 2)), 0, 4)] + (" (changed)" if Look.changed() else ""), func() -> void:
+	g.add_child(btn("" + Look.SETS[clampi(int(G.cfg.get("quality", 2)), 0, 4)] + (" (changed)" if Look.changed() else ""), func() -> void:
 		G.game.apply_cfg()
 		graphics(back)))
+	g.add_child(label("Size of the notebook"))
+	var bk := btn("", func() -> void: pass)
+	bk.text = BOOK_N[clampi(int(G.cfg.get("book", 3)), 0, 4)]
+	bk.custom_minimum_size.x = 210
+	bk.pressed.connect(func() -> void:
+		G.cfg.book = (int(G.cfg.get("book", 3)) + 1) % 5
+		bk.text = BOOK_N[G.cfg.book]
+		if book: book_size(0)
+		else: G.game.apply_cfg())
+	g.add_child(bk)
 	opt.call("Vertical sync", "vsync", ["Off", "On"])
 	sl.call("Field of view", "fov", 60, 105)
 	sl.call("Mouse sensitivity", "sens", 0.2, 3.0)
@@ -607,6 +660,7 @@ func settings(back: Callable) -> void:
 	opt.call("Finishing blows in slow motion", "finish", ["Off", "On"])
 	opt.call("Survival hunger", "survival", ["Off", "On"])
 	sl.call("Speed of time", "timescale", 0.25, 4.0)
+	share(g.a, left if stage else v, v)
 	v.add_child(btn("Audio: music, voices and every sound", func() -> void:
 		G.game.apply_cfg()
 		audio(back)))
@@ -615,26 +669,26 @@ func settings(back: Callable) -> void:
 		back.call()))
 
 func graphics(back: Callable) -> void:  # five ready-made sets, and a switch for every costly part
+	split = true
 	var v := window(Vector2(900, 780), "Graphics")
-	var row := hbox(8)
-	v.add_child(row)
+	var row := hbox(4)
+	(left if stage else v).add_child(row)
 	for i in Look.SETS.size():
-		var b := btn(("> " if int(G.cfg.get("quality", 2)) == i else "") + Look.SETS[i], func() -> void:
+		var b := btn(Look.SETS[i], func() -> void:
 			Look.preset(i)
 			G.game.apply_cfg()
 			graphics(back))
+		b.toggle_mode = true
+		b.button_pressed = int(G.cfg.get("quality", 2)) == i
+		b.add_theme_font_size_override("font_size", 15)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 40)
-	g.add_theme_constant_override("v_separation", 8)
-	v.add_child(scroll(g))
+	var g := Cells.new()
 	var pick := func(t: String, key: String, ch: Array, now: int) -> void:
 		g.add_child(label(t))
 		var b := btn("", func() -> void: pass)
 		b.text = ch[clampi(now, 0, ch.size() - 1)]
-		b.custom_minimum_size.x = 380
+		b.custom_minimum_size.x = 230
 		b.pressed.connect(func() -> void:
 			var n := (ch.find(b.text) + 1) % ch.size()
 			b.text = ch[n]
@@ -649,20 +703,18 @@ func graphics(back: Callable) -> void:  # five ready-made sets, and a switch for
 	s.max_value = 1.0
 	s.step = 0.05
 	s.value = G.cfg.get("sharp", 0.45)
-	s.custom_minimum_size = Vector2(380, 26)
+	s.custom_minimum_size = Vector2(230, 40)
 	s.value_changed.connect(func(x: float) -> void: G.cfg.sharp = x)
 	s.drag_ended.connect(func(_c: bool) -> void: G.game.apply_cfg())
 	g.add_child(s)
+	share(g.a, left if stage else v, v)
 	v.add_child(btn("Back", func() -> void:
 		G.game.apply_cfg()
 		settings(back)))
 func audio(back: Callable) -> void:  # every kind of sound has a volume of its own
+	split = true
 	var v := window(Vector2(900, 780), "Audio")
-	var g := GridContainer.new()
-	g.columns = 3
-	g.add_theme_constant_override("h_separation", 24)
-	g.add_theme_constant_override("v_separation", 8)
-	v.add_child(scroll(g))
+	var g := Cells.new()
 	for a: Array in Snd.MIX:
 		if a.size() == 1:  # a heading
 			g.add_child(label(a[0], 22, GOLD, true))
@@ -673,7 +725,7 @@ func audio(back: Callable) -> void:  # every kind of sound has a volume of its o
 		s.max_value = 1.0
 		s.step = 0.05
 		s.value = G.cfg.get(a[1], a[2])
-		s.custom_minimum_size = Vector2(380, 26)
+		s.custom_minimum_size = Vector2(210, 30)
 		var pc := label("%d%%" % roundi(s.value * 100), 18, GOLD)
 		pc.custom_minimum_size.x = 64
 		s.value_changed.connect(func(x: float) -> void:
@@ -685,7 +737,8 @@ func audio(back: Callable) -> void:  # every kind of sound has a volume of its o
 			if a[3] != "": G.sfx(a[3]))
 		g.add_child(s)
 		g.add_child(pc)
-	var row := hbox(12)
+	share(g.a, left if stage else v, v, 3)
+	var row := vbox(8)
 	v.add_child(row)
 	var mine := btn("", func() -> void: pass)
 	mine.text = "My answers aloud: " + ("On" if G.cfg.get("mine", true) else "Off")
@@ -701,24 +754,24 @@ func audio(back: Callable) -> void:  # every kind of sound has a volume of its o
 	var ret := btn("Back", func() -> void:
 		G.game.apply_cfg()
 		settings(back))
-	for b: Button in [mine, std, ret]:
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(b)
+	for b: Button in [mine, std, ret]: row.add_child(b)
+class Cells extends RefCounted:
+	var a := []
+	func add_child(c: Control) -> void: a.append(c)
 
 const HELP := [["Ember Flask: health", "V"], ["Star Flask: magicka and stamina", "B"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and fast travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
 func help(back: Callable) -> void:
+	split = true
 	var v := window(Vector2(900, 720), "How to Play")
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 40)
+	var g := Cells.new()
 	for a: Array in HELP:
 		var l := label(a[0], 18, CREAM, false, false, true)
-		l.custom_minimum_size.x = 380
+		l.custom_minimum_size.x = 290
 		g.add_child(l)
 		l = label(a[1], 18, GOLD, false, false, true)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		g.add_child(l)
-	v.add_child(scroll(g))
+	share(g.a, left if stage else v, v)
 	v.add_child(btn("Back", back))
 
 # ---------- character creation ----------
@@ -744,20 +797,186 @@ func begin() -> void:
 	G.game.new_game(o)
 
 # ---------- the tabbed book ----------
+var split := false  # the next window is laid out over both pages
+var left: Variant = null
+var veil: Control = null
+var veil_p := Vector2.ZERO
+func _veil() -> void:
+	if not is_instance_valid(veil) or stage == null: return
+	var e := stage.edge()
+	var x := clampf(e, 0.0, root.size.x)
+	veil.clip_contents = e > 0.0
+	veil.position = Vector2(x, 0)
+	veil.size = Vector2(root.size.x - x, root.size.y)
+	(veil.get_child(0) as Control).position = veil_p - veil.position
+func spread(v: VBoxContainer) -> Array:  # two pages with the fold between them
+	var h := hbox(96)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(h)
+	var r := []
+	for i in 2:
+		var b := vbox()
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.x = 520
+		b.add_theme_constant_override("separation", 12)
+		h.add_child(b)
+		r.append(b)
+	return r
+func share(cells: Array, a: VBoxContainer, b: VBoxContainer, cols := 2) -> void:  # a long list, half on each page
+	var n := cells.size() / cols
+	if a == b:
+		var g := GridContainer.new()
+		g.columns = cols
+		g.add_theme_constant_override("h_separation", 26)
+		g.add_theme_constant_override("v_separation", 8)
+		for c: Control in cells: g.add_child(c)
+		a.add_child(scroll(g))
+		return
+	for s in 2:
+		var g := GridContainer.new()
+		g.columns = cols
+		g.add_theme_constant_override("h_separation", 18)
+		g.add_theme_constant_override("v_separation", 10)
+		var from := 0 if s == 0 else ceili(n / 2.0)
+		for i in range(from, ceili(n / 2.0) if s == 0 else n):
+			for j in cols: g.add_child(cells[i * cols + j])
+		(a if s == 0 else b).add_child(scroll(g))
+var turner: ColorRect = null
+func _turn_page(back: bool) -> void:  # the leaf carries what is printed on it: the old page in front, the new one on its back
+	if DisplayServer.get_name() == "headless": return
+	if turner == null:
+		var cl := CanvasLayer.new()
+		cl.layer = 6
+		add_child(cl)
+		var bb := BackBufferCopy.new()
+		bb.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+		cl.add_child(bb)
+		turner = ColorRect.new()
+		turner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		turner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/turn.gdshader")
+		turner.material = m
+		cl.add_child(turner)
+	var m := turner.material as ShaderMaterial
+	m.set_shader_parameter("was", ImageTexture.create_from_image(get_viewport().get_texture().get_image()))
+	if turn_tw: turn_tw.kill()
+	_letgo()
+	_grab(back)
+	var k := book_k()
+	m.set_shader_parameter("page", Vector2(662.0 * k / root.size.x, 432.0 * k / root.size.y))
+	m.set_shader_parameter("aspect", root.size.x / root.size.y)
+	m.set_shader_parameter("back", back)
+	m.set_shader_parameter("k", 0.0)
+	turner.visible = true
+	turn_tw = turner.create_tween()
+	turn_tw.tween_interval(0.07)
+	turn_tw.tween_method(turn_to, 0.0, 1.0, 0.95).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	turn_tw.tween_callback(func() -> void: turner.visible = false)
+	turn_tw.tween_method(_carry.bind(true), 1.0, 0.0, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	turn_tw.tween_callback(_letgo)
+var turn_tw: Tween = null
+var grip: Stage = null  # the hand that turns the page, in front of the turning leaf
+var grip_h: MeshInstance3D = null
+var grip_p: MeshInstance3D = null
+var grip_s := 1.0
+func turn_to(x: float) -> void:
+	(turner.material as ShaderMaterial).set_shader_parameter("k", x)
+	_carry(x)
+func _grab(back: bool) -> void:  # on with the right hand, back with the left one
+	if stage == null or not is_instance_valid(stage.mine) or not is_instance_valid(stage.other): return
+	grip_s = -1.0 if back else 1.0
+	grip = Stage.new()
+	grip.set_anchors_preset(Control.PRESET_FULL_RECT)
+	turner.get_parent().add_child(grip)
+	grip.size = root.size
+	grip.zoom = stage.zoom
+	grip.sway = stage.sway
+	grip_h = grip._hand(stage.mine_at if grip_s > 0 else stage.other_at, grip_s)
+	grip_p = MeshInstance3D.new()  # the paper between thumb and fingers: it wipes out what lies behind it
+	var q := QuadMesh.new()
+	q.size = Vector2(3.0, 6.0)
+	q.center_offset = Vector3(-1.5 * grip_s, 0, 0)
+	grip_p.mesh = q
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	mt.albedo_color = Color(0, 0, 0, 0)
+	grip_p.material_override = mt
+	grip_p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grip.board.add_child(grip_p)
+	(stage.mine if grip_s > 0 else stage.other).visible = false
+	_carry(0.0)
+func _carry(x: float, home := false) -> void:  # where the edge of the leaf is, there is the hand (the same bent line as in turn.gdshader)
+	if not is_instance_valid(grip): return
+	var th := x * PI
+	var a := Vector2.ZERO
+	var ang := 0.0
+	for i in 40:
+		ang = clampf(th - sin(th) * 1.15 * ((i + 0.5) / 40.0 - 0.25), 0.0, PI)
+		a += Vector2(cos(ang), sin(ang)) / 40.0
+	if home: ang = th
+	var z := 1.0 / (1.0 - 0.30 * a.y)
+	var rest := stage.mine_at if grip_s > 0 else stage.other_at
+	var inn := smoothstep(0.55, 1.0, x) * 1.15  # at the end the flat hand lies on the page and smooths it down
+	var tip := Vector3((a.x * z - 1.0) * 6.62 * grip_s + inn * grip_s, rest.y * z + (sin(th) * 0.5 if home else 0.0), 0)
+	tip.x += rest.x
+	var roll := Basis(Vector3(-0.76 * grip_s, 0.65, 0).normalized(), ang * grip_s)
+	grip_h.basis = roll.scaled(Vector3.ONE * z)
+	grip_h.position = tip - roll * Vector3(0, 0, 0.20) * z + Vector3(0, 0, 0.35 * smoothstep(0.5, 1.0, x))
+	grip_p.visible = not home and x < 0.72 or home and x < 0.25
+	grip_p.position = tip + Vector3(-0.02 * grip_s, 0, 0)
+	grip_p.rotation.y = -ang * grip_s
+	grip_p.scale = Vector3.ONE * z
+func _letgo() -> void:
+	if is_instance_valid(grip): grip.queue_free()
+	grip = null
+	if stage:
+		for h: Variant in [stage.mine, stage.other]:
+			if is_instance_valid(h): h.visible = true
+const BOOK := Vector2(1240, 800)  # every page of the notebook has one size; how big it is held is up to you
+const BOOK_K := [0.62, 0.74, 0.87, 1.0, 1.1]
+const BOOK_N := ["Tiny", "Small", "Medium", "Large", "Huge"]
+func book_k() -> float: return BOOK_K[clampi(int(G.cfg.get("book", 3)), 0, 4)] if book else 1.0
+func hold_book() -> void:  # nearer to the eyes, or further away
+	if win == null or stage == null: return
+	win.pivot_offset = root.size * 0.5
+	win.scale = Vector2.ONE * book_k()
+	stage.zoom = book_k()
+func book_size(d: int) -> void:
+	G.cfg.book = clampi(int(G.cfg.get("book", 3)) + d, 0, 4)
+	hold_book()
+	stage.board_key = ""
+	stage.panel(stage.last_r, "leather", true, true)
+	stage.rise = 1.0
+	G.game.apply_cfg()
+static func rank(p: String) -> int:  # how far into the book a page lies
+	for i in TABS.size():
+		if p == TABS[i][0]: return 10 + i
+	return 0 if p.begins_with("Paused") else 2 if p.begins_with("Graphics") or p.begins_with("Audio") else 20 if p == "social" else 1
 const TABS := [["inv", "Inventory"], ["magic", "Spells"], ["skills", "Skills"], ["map", "Map"], ["journal", "Journal"], ["char", "Character"]]
 func open_tab(t: String) -> void:
 	Learn.opened.call_deferred(t)
 	book = true
 	tab = t
-	var v := window(Vector2(1280, 800))
+	var v := window(BOOK)
 	var row := hbox(6)
 	v.add_child(row)
 	for a: Array in TABS + ([["social", "Online"]] if G.on else []):
+		if a[0] == "map" and stage:
+			var gap := Control.new()  # nothing is written in the fold
+			gap.custom_minimum_size.x = 84
+			row.add_child(gap)
 		var b := btn(a[1], func() -> void: open_tab(a[0]))
 		b.toggle_mode = true
 		b.button_pressed = a[0] == t
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
+	var air := Control.new()
+	air.custom_minimum_size.y = 6
+	v.add_child(air)
 	match t:
 		"inv": _inv(v)
 		"magic": _magic(v)
@@ -819,30 +1038,32 @@ func rival(i: Dictionary) -> Dictionary:
 	return {}
 
 func _inv(v: VBoxContainer) -> void:
-	var ks := hbox(6)
-	v.add_child(ks)
+	var two := spread(v)
+	var ks := HFlowContainer.new()
+	ks.add_theme_constant_override("h_separation", 5)
+	ks.add_theme_constant_override("v_separation", 5)
+	two[1].add_child(ks)
 	for k: String in KINDS:
 		var b := btn(k, func() -> void:
 			kind = k
 			open_tab("inv"))
 		b.toggle_mode = true
 		b.button_pressed = k == kind
-		b.add_theme_font_size_override("font_size", 16)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ks.add_child(b)
-	var h := hbox(16)
+	var h := hbox(14)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(h)
+	two[0].add_child(h)
 	var me := Control.new()
-	me.custom_minimum_size.x = 250
+	me.custom_minimum_size.x = 205
 	h.add_child(me)
 	if stage: stage.hero(me, G.player.rig.look, G.player.rig.eq)
 	var l := HFlowContainer.new()
 	l.add_theme_constant_override("h_separation", 7)
 	l.add_theme_constant_override("v_separation", 7)
-	h.add_child(scroll(l))
+	two[1].add_child(scroll(l))
 	var side := vbox(8)
-	side.custom_minimum_size.x = 330
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(side)
 	var n := 0
 	if not G.s.inv.has(sel): sel = {}
@@ -864,7 +1085,7 @@ func _inv(v: VBoxContainer) -> void:
 	v.add_child(label("Gold %d        Weight %.0f / %.0f        Click to select, click again to use. Press 1 to 8 to put it on the hotbar." % [G.s.gold, w, G.player.carry_max()], 17, DIM if w <= G.player.carry_max() else Color(1, 0.45, 0.35)))
 
 func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with the thing itself turning in it
-	b.custom_minimum_size = Vector2(98, 112)
+	b.custom_minimum_size = Vector2(130, 150)
 	b.set_meta("rim", Items.col(i) if not worn(i) else GOLD * 1.3)
 	b.clip_contents = true
 	var c := Items.col(i)
@@ -878,21 +1099,25 @@ func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with 
 		b.add_theme_stylebox_override(s[0], st)
 	var dark := inky  # these hollows are dark stone, not paper
 	inky = false
-	var t := label(Items.name(i).get_slice(" (", 0), 12, c, false, true)
+	var t := label(Items.name(i).get_slice(" (", 0), 16, c.lerp(Color.WHITE, 0.25), true, true, true)
 	t.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	t.offset_top = -21
-	t.offset_left = 4
-	t.offset_right = -4
+	t.offset_top = -50
+	t.offset_left = 9
+	t.offset_right = -9
+	t.offset_bottom = -8
+	t.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	t.add_theme_constant_override("line_spacing", -5)
+	t.max_lines_visible = 2
 	t.clip_text = true
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_child(t)
 	if i.get("c", 1) > 1 or w or i.get("up", 0) > 0:
-		var m := label("worn" if w else "+%d" % i.up if i.get("up", 0) > 0 else str(int(i.c)), 15 if not w else 12, GOLD if w else CREAM, true)
-		m.position = Vector2(8, 3)
+		var m := label("worn" if w else "+%d" % i.up if i.get("up", 0) > 0 else str(int(i.c)), 21 if not w else 17, GOLD if w else CREAM, true)
+		m.position = Vector2(13, 7)
 		b.add_child(m)
 	inky = dark
 	b.tooltip_text = _plain(stats_text(i, rival(i)))
-	if stage: b.ready.connect(func() -> void: stage.pic(b, i, 70, "top"))
+	if stage: b.ready.connect(func() -> void: stage.pic(b, i, 94, "top"))
 
 func _use_item(i: Dictionary) -> void:
 	var k := Items.kind(i)
@@ -910,9 +1135,9 @@ func _inv_side(side: VBoxContainer) -> void:
 		return
 	var r := rival(sel)
 	var show := Control.new()
-	show.custom_minimum_size.y = 190
+	show.custom_minimum_size.y = 235
 	side.add_child(show)
-	if stage: stage.pic(show, sel, 170)
+	if stage: stage.pic(show, sel, 215)
 	side.add_child(rich(stats_text(sel, r if r != sel else {})))
 	var k := Items.kind(sel)
 	var i := sel
@@ -930,14 +1155,10 @@ func _inv_side(side: VBoxContainer) -> void:
 			open_tab("inv")))
 
 func _magic(v: VBoxContainer) -> void:
-	var h := hbox(16)
-	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(h)
+	var two := spread(v)
 	var l := vbox(3)
-	h.add_child(scroll(l))
-	var side := vbox()
-	side.custom_minimum_size.x = 400
-	h.add_child(side)
+	two[0].add_child(scroll(l))
+	var side: VBoxContainer = two[1]
 	var show := func(n: String) -> void:
 		q_sel = n
 		for c in side.get_children(): c.queue_free()
@@ -961,26 +1182,35 @@ func _magic(v: VBoxContainer) -> void:
 	elif G.s.spells.has(G.player.cast_n): show.call(G.player.cast_n)
 
 func _skills(v: VBoxContainer) -> void:
-	var row := hbox(14)
-	v.add_child(row)
-	row.add_child(label("Level %d    Perk points %d    Attribute points %d" % [G.s.lv, G.s.perk, G.s.stat], 21, GOLD, true))
+	var two := spread(v)
+	two[0].add_child(label("Level %d    Perk points %d    Attribute points %d" % [G.s.lv, G.s.perk, G.s.stat], 21, GOLD, true, true))
+	var row := hbox(10)
+	two[1].add_child(row)
 	for a: Array in [["Health +12", "up_hp"], ["Mana +12", "up_mp"], ["Stamina +12", "up_sp"]]:
 		row.add_child(btn(a[0], func() -> void:
 			G.s.stat -= 1
 			G.s[a[1]] += 1
 			G.player.recalc()
 			open_tab("skills"), G.s.stat > 0))
-	var l := vbox(4)
-	v.add_child(scroll(l))
-	for n: String in Skills.all():
-		var r := hbox(8)
+	for b: Button in row.get_children(): b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ls := []
+	for i in 2:
+		ls.append(vbox(3))
+		two[i].add_child(scroll(ls[i]))
+	var al: Array = Skills.all()
+	for n: String in al:
+		var l: VBoxContainer = ls[0 if al.find(n) < ceili(al.size() / 2.0) else 1]
+		var r := hbox(10)
+		var ln := HFlowContainer.new()
+		ln.add_theme_constant_override("h_separation", 4)
+		ln.add_theme_constant_override("v_separation", 3)
 		var a: Array = G.s.skills.get(n, [1, 0.0])
-		var t := label("%s  %d" % [Skills.title(n), a[0]], 19)
-		t.custom_minimum_size.x = 250
+		var t := label("%s  %d" % [Skills.title(n), a[0]], 20, GOLD, true)
+		t.custom_minimum_size.x = 210
 		r.add_child(t)
 		var pb := ProgressBar.new()
 		pb.show_percentage = false
-		pb.custom_minimum_size = Vector2(90, 14)
+		pb.custom_minimum_size = Vector2(240, 12)
 		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pb.max_value = 30 + a[0] * 14
 		pb.value = a[1]
@@ -994,14 +1224,15 @@ func _skills(v: VBoxContainer) -> void:
 			var b := btn(p[0], func() -> void:
 				if Skills.buy(n, i): open_tab("skills"), not own and G.s.perk > 0 and a[0] >= p[4], CREAM)
 			b.tooltip_text = "%s\nNeeds skill %d%s" % [p[1], p[4], "\nLearned" if own else ""]
-			b.add_theme_font_size_override("font_size", 16)
+			b.add_theme_font_size_override("font_size", 15)
+			b.custom_minimum_size.y = 34
 			if own:
 				b.add_theme_color_override("font_disabled_color", Color(1, 0.85, 0.45))
 				b.add_theme_stylebox_override("disabled", flat(Color(0.35, 0.25, 0.1), GOLD))
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			r.add_child(b)
+			ln.add_child(b)
 		l.add_child(r)
-	v.add_child(label("Skills grow with use. Point at a perk to read it. Gold perks are learned.", 17, DIM))
+		l.add_child(ln)
+	two[1].add_child(label("Skills grow with use. Point at a perk to read it. Gold perks are learned.", 17, DIM))
 
 func _map(v: VBoxContainer) -> void:
 	var m := MapView.new()
@@ -1057,18 +1288,12 @@ func ask(t: String, yes: Callable, no: Callable) -> void:
 		h.add_child(b)
 
 func _journal(v: VBoxContainer) -> void:
-	var h := hbox(16)
-	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(h)
+	var two := spread(v)
 	var l := vbox(4)
-	var s := scroll(l)
-	s.custom_minimum_size.x = 430
-	s.size_flags_horizontal = Control.SIZE_FILL
-	h.add_child(s)
+	two[0].add_child(scroll(l))
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box.note if inky else box.paper)
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(p)
+	two[1].add_child(p)
 	var side := vbox(10)
 	p.add_child(side)
 	if not G.s.q.has(q_sel): q_sel = G.s.track if G.s.q.has(G.s.track) else ""
@@ -1100,13 +1325,9 @@ func _journal(v: VBoxContainer) -> void:
 			open_tab("journal")))
 
 func _char(v: VBoxContainer) -> void:
-	var h := hbox(24)
-	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(h)
+	var two := spread(v)
 	var p := G.player
-	var a := vbox(6)
-	a.custom_minimum_size.x = 360
-	h.add_child(a)
+	var a: VBoxContainer = two[0]
 	a.add_child(label(G.s.name, 28, GOLD, true))
 	a.add_child(label("Level %d %s, once a %s" % [G.s.lv, G.s.race, String(G.s.bg).to_lower()], 19, DIM))
 	a.add_child(label("Experience %d / %d\nHealth %.0f\nMana %.0f\nStamina %.0f\nArmour %.0f\nBounty %d gold\nFoes felled %d\nEchoes taken %d\nPlaces found %d of %d" % [G.s.xp, p.need_xp(), p.mhp, p.mmp, p.msp, p.armor, G.s.bounty, G.s.kills, G.s.echo, G.s.disc.size(), G.world.places.filter(func(q: Dictionary) -> bool: return q.type != "rest").size()], 19))
@@ -1114,7 +1335,7 @@ func _char(v: VBoxContainer) -> void:
 	for e: String in ["fire", "frost", "shock", "poison"]: res += "%s resistance %d%%\n" % [e.capitalize(), int(p.res.get(e, 0.0) * 100)]
 	a.add_child(label(res, 18, DIM))
 	var b := vbox(6)
-	h.add_child(scroll(b))
+	two[1].add_child(scroll(b))
 	b.add_child(label("Companions", 24, GOLD, true))
 	if G.s.allies.is_empty(): b.add_child(label("You travel alone. Adventurers can be hired in taverns.", 18, DIM))
 	for al: Dictionary in G.s.allies: b.add_child(label("%s, level %d %s, %s" % [al.name, al.lv, al.cls, "devoted" if al.like > 40 else "friendly" if al.like > 15 else "uneasy" if al.like < 0 else "content"], 19))
@@ -1871,29 +2092,52 @@ func craft(st: String, page := "") -> void:
 	v.add_child(btn("Done", close))
 
 # ---------- lock picking: stop the sweeping pick inside the notch, once per pin ----------
-func lockpick(lv: int) -> bool:
+func lockpick(lv: int, at := Vector3.INF, front := Vector3.ZERO) -> bool:  # no window: you kneel down and pick the lock itself
+	var p := G.player
+	if front == Vector3.ZERO: front = Basis(Vector3.UP, p.yaw) * Vector3.BACK
+	if at == Vector3.INF: at = p.global_position - front * 0.72 + Vector3(0, 0.62, 0)
+	front = (front * Vector3(1, 0, 1)).normalized()
 	book = false
 	tab = "lock"
-	var v := window(Vector2(560, 420), ["", "Simple", "Sturdy", "Cunning", "Master"][clampi(lv, 1, 4)] + " Lock", true)
+	open_win = true
+	closable = true
+	var y := p.global_position.y
+	p.global_position = Vector3(at.x, y, at.z) + front * 0.74
+	p.velocity = Vector3.ZERO
+	p.yaw = atan2(front.x, front.z)
+	p.rig.rotation.y = p.yaw
+	p.kneel = true
 	var w := LockView.new()
-	w.ui = self
-	w.custom_minimum_size = Vector2(500, 230)
-	v.add_child(w)
-	v.add_child(label("Press E, Space or click when the pick is inside the gold notch.\nLockpicks: %d" % G.game.count("pick"), 18, DIM, false, true))
-	v.add_child(btn("Give up", close))
-	lp = {"lv": lv, "a": 0.0, "dir": 1.0, "pin": 0, "need": 1 + lv, "at": G.rng.randf_range(0.6, 5.6), "w": (0.62 - lv * 0.09) * (1.0 + G.player.sk("lockpick") * 0.008 + G.player.pk("lock")), "view": w}
+	G.game.add_child(w)
+	w.global_transform = Transform3D(Basis(Vector3.UP.cross(front), Vector3.UP, front), at)
+	w.make(1 + lv)
+	var side := Vector3.UP.cross(front)
+	if face_cam == null:
+		face_cam = Camera3D.new()
+		G.game.add_child(face_cam)
+	face_cam.near = 0.05
+	face_cam.fov = 42
+	face_cam.far = p.cam.far
+	var c := at + front * 0.86 - side * 0.62 + Vector3(0, 0.50, 0)
+	var ray := PhysicsRayQueryParameters3D.create(at + front * 0.3 + Vector3(0, 0.3, 0), c, 1)
+	if p.get_world_3d().direct_space_state.intersect_ray(ray): c = at + front * 0.86 + side * 0.62 + Vector3(0, 0.50, 0)
+	face_cam.global_position = c
+	face_cam.look_at(at + front * 0.10 + Vector3(0, 0.03, 0))
+	face_cam.make_current()
+	lp = {"lv": lv, "a": 0.0, "ang": 0.0, "pin": 0, "need": 1 + lv, "at": G.rng.randf_range(-1.0, 1.0), "w": (0.46 - lv * 0.06) * (1.0 + p.sk("lockpick") * 0.008 + p.pk("lock")), "view": w, "nm": ["", "Simple", "Sturdy", "Cunning", "Master"][clampi(lv, 1, 4)] + " lock"}
 	return await lp_done
 
 func _lock_tick(dt: float) -> void:
-	lp.a = fposmod(lp.a + dt * lp.dir * (1.7 + lp.lv * 0.45 + lp.pin * 0.25), TAU)
-	if is_instance_valid(lp.view): lp.view.queue_redraw()
+	lp.a = fposmod(lp.a + dt * (1.5 + lp.lv * 0.35 + lp.pin * 0.2), TAU)
+	lp.ang = sin(lp.a) * 1.3
+	G.player.rig.twist = lp.ang
+	if is_instance_valid(lp.view): lp.view.show_(lp.ang, lp.at, lp.w, lp.pin)
 
 func _lock_hit() -> void:
-	var d: float = absf(angle_difference(lp.a, lp.at))
+	var d: float = absf(lp.ang - lp.at)
 	if d <= lp.w * 0.5:
 		lp.pin += 1
-		lp.dir = -lp.dir
-		lp.at = fposmod(lp.at + G.rng.randf_range(1.4, 4.6), TAU)
+		lp.at = clampf(-signf(lp.at) * G.rng.randf_range(0.15, 1.1), -1.1, 1.1)
 		G.sfx("click", Vector3.INF, 0, 0.8 + lp.pin * 0.15)
 		if lp.pin >= lp.need:
 			lp = {}
@@ -1907,18 +2151,84 @@ func _lock_hit() -> void:
 		toast("The pick snaps.")
 		if G.game.count("pick") <= 0: close()
 
-class LockView extends Control:
-	var ui: UI
-	func _draw() -> void:
-		if ui.lp.is_empty(): return
-		var l := ui.lp
-		var c := size * 0.5
-		draw_circle(c, 104, Color(0.3, 0.24, 0.15))
-		draw_circle(c, 96, Color(0.09, 0.07, 0.05))
-		draw_arc(c, 84, l.at - l.w * 0.5, l.at + l.w * 0.5, 20, UI.GOLD, 18)
-		draw_line(c, c + Vector2.from_angle(l.a) * 94, Color(0.85, 0.85, 0.9), 5)
-		draw_circle(c, 16, Color(0.4, 0.32, 0.2))
-		for i in l.need: draw_circle(c + Vector2((i - (l.need - 1) * 0.5) * 26, 50), 8, UI.GOLD if i < l.pin else Color(0.25, 0.2, 0.14))
+class LockView extends Node3D:  # the lock itself, with the pick and the bent wire sticking in it
+	var pick := Node3D.new()
+	var mark := MeshInstance3D.new()
+	var pins: Array[MeshInstance3D] = []
+	var was := Vector2.ZERO
+	var glow := StandardMaterial3D.new()
+	func _mi(g: Geo, par: Node3D) -> MeshInstance3D:
+		var m := MeshInstance3D.new()
+		m.mesh = g.mesh()
+		m.material_override = G.world.m_in
+		par.add_child(m)
+		return m
+	func make(n: int) -> void:
+		var g := Geo.new()
+		g.solid = false
+		g.xf = Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0, 0))
+		g.set_mat(30, Color(0.40, 0.38, 0.38), 0, 0.4)
+		g.cyl(Vector3.ZERO, 0.128, 0.128, 0.022, 32)
+		g.set_mat(31, Color(0.86, 0.66, 0.36), 0, 0.4)
+		g.cyl(Vector3(0, 0.020, 0), 0.095, 0.088, 0.014, 32)
+		g.cyl(Vector3(0, 0.030, 0), 0.036, 0.032, 0.012, 20)
+		g.set_mat(51, Color(0.01, 0.01, 0.01), 0, 0.4)
+		g.cyl(Vector3(0, 0.0405, -0.006), 0.012, 0.012, 0.003, 12)
+		g.xf = Transform3D.IDENTITY
+		g.box(Vector3(0, -0.012, 0.0425), Vector3(0.010, 0.026, 0.003))
+		g.set_mat(30, Color(0.7, 0.7, 0.74), 0, 0.4)
+		for i in 6: g.ball(Vector3(sin(i * TAU / 6 + 0.52), cos(i * TAU / 6 + 0.52), 0) * 0.112 + Vector3(0, 0, 0.022), Vector3(0.009, 0.009, 0.007), 8, 4)
+		# the bent wire that keeps the lock under tension
+		g.box(Vector3(0.0, -0.020, 0.075), Vector3(0.006, 0.006, 0.075))
+		g.box(Vector3(-0.045, -0.024, 0.112), Vector3(0.10, 0.006, 0.006), Basis(Vector3.BACK, 0.12))
+		_mi(g, self)
+		var h := Geo.new()
+		h.solid = false
+		h.set_mat(30, Color(0.86, 0.87, 0.92), 0.06, 0.3)
+		h.xf = Transform3D(Basis(Vector3.RIGHT, 0.62), Vector3(0, 0, 0.035))
+		h.cyl(Vector3.ZERO, 0.0035, 0.0045, 0.15, 8)
+		h.set_mat(33, Color(0.35, 0.2, 0.12), 0, 0.4)
+		h.cyl(Vector3(0, 0.125, 0), 0.009, 0.010, 0.075, 10)
+		_mi(h, pick)
+		add_child(pick)
+		glow.albedo_color = Color(1.0, 0.72, 0.18)
+		glow.emission_enabled = true
+		glow.emission = Color(1.0, 0.62, 0.12)
+		glow.emission_energy_multiplier = 1.6
+		mark.material_override = glow
+		add_child(mark)
+		for i in n:
+			var b := Geo.new()
+			b.solid = false
+			b.set_mat(31, Color(1.0, 0.8, 0.4), 0.05, 0.3)
+			b.ball(Vector3.ZERO, Vector3(0.0085, 0.0085, 0.012), 10, 6)
+			var q := _mi(b, self)
+			q.position = Vector3((i - (n - 1) * 0.5) * 0.026, -0.064, 0.042)
+			pins.append(q)
+		var l := OmniLight3D.new()
+		l.position = Vector3(-0.25, 0.35, 0.45)
+		l.light_color = Color(1.0, 0.85, 0.62)
+		l.light_energy = 0.9
+		l.omni_range = 1.6
+		add_child(l)
+	func show_(ang: float, at_: float, w: float, pin: int) -> void:
+		pick.rotation.z = -ang
+		if was != Vector2(at_, w):
+			was = Vector2(at_, w)
+			var im := ImmediateMesh.new()
+			im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+			for i in 17:
+				var a := at_ - w * 0.5 + w * i / 16.0
+				for r: float in [0.066, 0.090]:
+					im.surface_set_normal(Vector3.BACK)
+					im.surface_add_vertex(Vector3(sin(a) * r, cos(a) * r, 0.0365))
+			im.surface_end()
+			mark.mesh = im
+		glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+		glow.emission_energy_multiplier = 3.2 if absf(ang - at_) <= w * 0.5 else 1.4
+		for i in pins.size(): pins[i].position.z = lerpf(pins[i].position.z, 0.030 if i < pin else 0.044, 0.2)
+	func _process(_dt: float) -> void:
+		if G.ui.lp.is_empty() or G.ui.lp.view != self: queue_free()
 
 # ---------- map ----------
 const ICON := {"city": "♜", "town": "⌂", "castle": "♖", "dungeon": "▼", "camp": "▲", "giant": "◆", "nest": "✶", "shrine": "✚", "arena": "♛", "ruin": "✕"}
@@ -2447,6 +2757,10 @@ class Hud extends Control:
 		return [q[0], fresh, q[2]]
 	func _process(_dt: float) -> void:
 		var p := G.player
+		if not ui.lp.is_empty():
+			txt(ui.lp.nm, Vector2(size.x * 0.5, size.y - 118), 30, UI.GOLD, true)
+			txt("Press E or click when the pick is on the glowing gold.   Esc: give up", Vector2(size.x * 0.5, size.y - 80), 21, UI.CREAM, true)
+			txt("Lockpicks: %d" % G.game.count("pick"), Vector2(size.x * 0.5, size.y - 50), 19, UI.CREAM, true)
 		var show: bool = is_instance_valid(p) and G.game.playing and (not ui.open_win or ui.tab == "")
 		for n: String in st3:
 			if not show or n == "boss" and not is_instance_valid(ui.boss) or n == "keys" and (ui.open_win or not Learn.S.has(Learn.now())) or n == "quest" and G.s.q.get(G.s.track, {}).is_empty(): st3[n][0].visible = false
@@ -2473,7 +2787,16 @@ class Hud extends Control:
 		g.set_mat(30, Color(0.1, 0.09, 0.09), 0, 0.5)
 		g.cyl(Vector3.ZERO, rad * 0.98, rad * 0.98, w, 12, false)
 		g.set_mat(31, GILT, 0.06, 0.4)
-		for y: float in [-0.06, w - 0.02]: g.cyl(Vector3(0, y, 0), rad * 1.35, rad * 1.35, 0.08, 12)
+		for y: float in [-0.06, w - 0.02]:
+			g.cyl(Vector3(0, y, 0), rad * 1.35, rad * 1.35, 0.08, 16)
+			g.cyl(Vector3(0, y + 0.02, 0), rad * 1.55, rad * 1.55, 0.04, 16)
+		if n != "xp":  # a round jewel in a golden ring in front of the bar
+			g.ball(Vector3(0, -rad * 1.2, 0), Vector3(rad * 1.75, rad * 1.75, rad * 0.9), 18, 8)
+			g.set_mat(51, c * 1.1, 0.35, 0.3)
+			g.ball(Vector3(0, -rad * 1.2, rad * 0.55), Vector3(rad * 1.3, rad * 1.3, rad * 1.0), 18, 10)
+			g.set_mat(51, Color(1, 1, 1), 0.9, 0.3)
+			g.ball(Vector3(-rad * 0.55, -rad * 1.65, rad * 1.42), Vector3(rad * 0.24, rad * 0.16, rad * 0.08), 8, 4)
+			g.set_mat(31, GILT, 0.06, 0.4)
 		if w > 2.6:
 			for i in range(1, 4): g.cyl(Vector3(0, w * i / 4.0 - 0.01, 0), rad * 1.12, rad * 1.12, 0.02, 12)
 		a._mi(g, a.board)
@@ -2495,6 +2818,20 @@ class Hud extends Control:
 			m.material_override = mt
 			a.board.add_child(m)
 			parts[n + q[0]] = [m, p, w, q[1]]
+		var gl := MeshInstance3D.new()  # the light running along the glass
+		var sh := CylinderMesh.new()
+		sh.top_radius = rad * 0.16
+		sh.bottom_radius = rad * 0.16
+		sh.height = w - 0.1
+		gl.mesh = sh
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.albedo_color = Color(1, 1, 1, 0.55)
+		gl.material_override = gm
+		gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gl.transform = Transform3D(Basis(Vector3.BACK, -PI / 2), p + Vector3(w * 0.5, rad * 0.52, rad * 0.95))
+		a.board.add_child(gl)
 	func _fill(parts: Dictionary, n: String, v: float, flash := false) -> void:
 		var q: Array = parts[n]
 		v = clampf(v, 0.0, 1.0)
@@ -2590,46 +2927,49 @@ class Hud extends Control:
 	func _core(p: Player, W: float, H: float) -> void:
 		# bars
 		hp_l = maxf(p.hp / p.mhp, hp_l - get_process_delta_time() * 0.35)
-		var y := H - 96.0
-		var q := _st("bars", Rect2(6, H - 122, 520, 120), "")
+		var y := H - 124.0
+		var q := _st("bars", Rect2(6, H - 152, 540, 150), "")
 		var a: Stage = q[0]
-		var o := Vector2(6, H - 122)
+		var o := Vector2(6, H - 152)
 		if q[1]:
 			var g := Geo.new()
 			g.solid = false
-			_slab(g, a.at(Vector2(8, 14)), a.at(Vector2(338, 116)), -0.12)
+			a.sun.shadow_enabled = true
+			_slab(g, a.at(Vector2(16, 14)), a.at(Vector2(350, 142)), -0.16)
 			g.set_mat(16, STONE, 0, 0.7)
-			for x: float in [8.0, 338.0]:  # two little towers hold the slab
-				g.xf = Transform3D(Basis.IDENTITY, a.at(Vector2(x, 118), 0))
-				g.cyl(Vector3.ZERO, 0.12, 0.1, 1.04, 8)
-				for i in 4: g.box(Vector3(cos(i * PI / 2 + 0.78), 0, sin(i * PI / 2 + 0.78)) * 0.09 + Vector3(0, 1.09, 0), Vector3(0.07, 0.1, 0.07))
+			for x: float in [16.0, 350.0]:  # two little towers hold the slab
+				g.xf = Transform3D(Basis.IDENTITY, a.at(Vector2(x, 146), 0))
+				g.cyl(Vector3.ZERO, 0.14, 0.115, 1.27, 12)
+				g.cyl(Vector3(0, 1.22, 0), 0.115, 0.15, 0.08, 12)
+				for i in 4: g.box(Vector3(cos(i * PI / 2 + 0.78), 0, sin(i * PI / 2 + 0.78)) * 0.10 + Vector3(0, 1.33, 0), Vector3(0.08, 0.1, 0.08))
 			g.xf = Transform3D.IDENTITY
-			var lc := a.at(Vector2(306, 72), 0.02)
+			var lc := a.at(Vector2(316, 90), 0.02)
 			g.set_mat(31, GILT, 0.06, 0.5)
 			g.ball(lc, Vector3(0.27, 0.27, 0.1), 16, 8)
 			g.set_mat(25, Color(0.35, 0.1, 0.09), 0, 0.6)
 			g.ball(lc + Vector3(0, 0, 0.05), Vector3(0.21, 0.21, 0.08), 16, 8)
-			for i in 2: _slab(g, a.at(Vector2(352 + i * 66, 44)), a.at(Vector2(410 + i * 66, 108)))
+			for i in 2: _slab(g, a.at(Vector2(368 + i * 72, 64)), a.at(Vector2(434 + i * 72, 136)))
 			a._mi(g, a.board)
-			_tube(a, Rect2(26, 26, 296, 20), Color(0.78, 0.09, 0.07), "hp", q[2])
-			_tube(a, Rect2(26, 57, 244, 14), Color(0.14, 0.32, 0.9), "mp", q[2])
-			_tube(a, Rect2(26, 79, 244, 14), Color(0.22, 0.62, 0.16), "sp", q[2])
-			_tube(a, Rect2(26, 100, 244, 7), UI.GOLD, "xp", q[2])
+			_tube(a, Rect2(48, 24, 290, 26), Color(0.85, 0.05, 0.04), "hp", q[2])
+			_tube(a, Rect2(48, 62, 230, 20), Color(0.08, 0.26, 0.95), "mp", q[2])
+			_tube(a, Rect2(48, 92, 230, 20), Color(0.14, 0.62, 0.10), "sp", q[2])
+			_tube(a, Rect2(48, 121, 230, 9), UI.GOLD, "xp", q[2])
+			a.board.rotation = Vector3(0.10, 0.10, 0)
 			for e: String in ["mp", "sp", "xp"]: q[2][e + "lag"][0].visible = false
 			for i in 2:
 				var c := Control.new()
 				c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				c.position = o + Vector2(352 + i * 66, 44)
-				c.size = Vector2(58, 60)
+				c.position = o + Vector2(368 + i * 72, 64)
+				c.size = Vector2(66, 68)
 				add_child(c)
-				a.pic(c, Items.stack(["hp1", "mp1"][i]), 44)
+				a.pic(c, Items.stack(["hp1", "mp1"][i]), 54)
 		_fill(q[2], "hplag", hp_l)
 		_fill(q[2], "hp", p.hp / p.mhp)
 		_fill(q[2], "mp", p.mp / p.mmp, ui.flash_mp > 0)
 		_fill(q[2], "sp", p.sp / p.msp, ui.flash_sp > 0)
 		_fill(q[2], "xp", G.s.xp / p.need_xp())
-		txt("%d / %d" % [ceili(p.hp), int(p.mhp)], o + Vector2(174, 42), 16, UI.CREAM, true)
-		txt(str(G.s.lv), o + Vector2(306, 80), 22, Color(1, 0.88, 0.55), true)
+		txt("%d / %d" % [ceili(p.hp), int(p.mhp)], o + Vector2(193, 43), 18, UI.CREAM, true)
+		txt(str(G.s.lv), o + Vector2(316, 98), 23, Color(1, 0.88, 0.55), true)
 		if G.s.perk > 0 or G.s.stat > 0: txt("Points to spend: press K", Vector2(28, y - 34), 17, Color(1, 0.86, 0.45))
 		var ox := 28.0
 		for e: String in p.fx:
@@ -2638,7 +2978,7 @@ class Hud extends Control:
 			txt(nm, Vector2(ox, y - 56), 15, Color(0.7, 0.9, 1) if e not in ["poison", "burn", "chill", "frozen"] else Color(1, 0.5, 0.4))
 			ox += UI.font(true).get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14
 		for i in 2:
-			var fc := o + Vector2(381 + i * 66, 74)
+			var fc := o + Vector2(401 + i * 72, 98)
 			txt(str(G.s.flask[i]), fc + Vector2(17, 27), 19, UI.CREAM if G.s.flask[i] > 0 else Color(1, 0.4, 0.3), true)
 			txt(["V", "B"][i], fc + Vector2(-19, -14), 14, UI.CREAM, true)
 		if is_instance_valid(p.lock) and not p.cam.is_position_behind(p.lock.mid()):

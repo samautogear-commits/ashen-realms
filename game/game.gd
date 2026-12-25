@@ -1423,7 +1423,7 @@ func use(f: Dictionary) -> void:
 				if count("pick") <= 0:
 					G.say("It is locked, and you have no lockpicks.")
 					return
-				if not await G.ui.lockpick(c.lock):
+				if not await G.ui.lockpick(c.lock, c.to_global(Vector3(0, 0.44, 0.335)), c.global_basis.z):
 					return
 				p.gain("lockpick", 14 + c.lock * 12)
 			if not G.s.looted.has(c.id):
@@ -1537,7 +1537,7 @@ func use(f: Dictionary) -> void:
 			if count("pick") <= 0:
 				give(Items.stack("pick", 1))
 				G.say("There is a bent pin in the straw.")
-			if await G.ui.lockpick(2):
+			if await G.ui.lockpick(2, f.pos - Vector3(0, 0.35, 0), p.global_position - f.pos):
 				G.s.bounty += 60
 				G.say("The cell door swings open. Go quietly.")
 				leave()
