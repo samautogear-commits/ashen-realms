@@ -40,6 +40,52 @@ func find(type: String, reg := -1, sub := "") -> Dictionary:
 	for p: Dictionary in G.world.places:
 		if p.type == type and (reg < 0 or p.region == reg) and (sub == "" or p.sub == sub): return p
 	return {}
+func t_lock() -> void:  # kneel at a chest, pick the lock, open it; then talk and read a story
+	await start("Human", "Soldier", 12)
+	god_on()
+	G.s.time = 11.0
+	await go(find("town", 3).pos + Vector3(6, 0, 10))
+	var at := G.player.global_position + Vector3(0, 0, -3)
+	at.y = G.floor_y(at)
+	var c := Chest.make(G.game, at, 0.0, "qa_chest", 8, true)
+	await wait(0.3)
+	await shot("lock_0")
+	G.ui.lockpick(2, c.to_global(Vector3(0, 0.44, 0.335)), c.global_basis.z)
+	await wait(1.2)
+	await shot("lock_1")
+	for i in 3:
+		G.ui.lp.a = asin(G.ui.lp.at / 1.3)
+		G.ui.lp.ang = G.ui.lp.at
+		if i == 1: await shot("lock_2")
+		G.ui._lock_hit()
+		await wait(0.25)
+	ok(G.ui.lp.is_empty() and not G.ui.open_win, "the lock gives way")
+	var L := [Items.weapon("sword", "Steel", 2), Items.armor("head", "Steel"), Items.stack("hp1", 2), Items.stack("gold", 84)]
+	G.ui.unchest(c, L)
+	for i in 4:
+		await wait(0.5)
+		await shot("lock_open%d" % i)
+	G.ui.loot("Chest", L, func() -> void: pass)
+	await wait(0.8)
+	await shot("lock_loot")
+	G.ui.close()
+	await wait(0.5)
+	ok(not G.player.kneel, "up again")
+	await shot("lock_after")
+	G.ui.story_text("HARROW'S REST", ["You wake to heat on your face and the sound of wings going away.", "The inn is gone."])
+	await wait(1.0)
+	await shot("say_story")
+	G.ui.close()
+	for m in G.actors:
+		if m is Mob and not m.npc.is_empty() and not m.dead:
+			G.player.global_position = m.global_position + Vector3(1.6, 0.1, 0)
+			G.ui.talk(m)
+			break
+	await wait(1.2)
+	await shot("say_talk")
+	G.ui.close()
+	await wait(0.4)
+	await shot("bars")
 func t_folk() -> void:  # people of every kind, from the front, the side and the back, standing and running  (env SET=name)
 	await start("Human", "Soldier", 12)
 	god_on()

@@ -207,17 +207,31 @@ static func statue(g: Geo, l := 23, s := 1.0) -> void:
 static func chest_mesh() -> Array[ArrayMesh]:
 	var g := Geo.new()
 	g.set_mat(17, Color(0.8, 0.6, 0.45), 0, 1.2)
-	g.box(Vector3(0, 0.27, 0), Vector3(1.0, 0.54, 0.62))
+	for s: float in [-1.0, 1.0]:  # four walls and a floor: it is hollow
+		g.box(Vector3(0, 0.27, s * 0.28), Vector3(1.0, 0.54, 0.06))
+		g.box(Vector3(s * 0.47, 0.27, 0), Vector3(0.06, 0.54, 0.50))
+	g.set_mat(44, Color(0.42, 0.08, 0.07), 0, 0.6)  # lined with red cloth
+	g.box(Vector3(0, 0.07, 0), Vector3(0.90, 0.12, 0.52))
 	g.set_mat(31, Color(0.8, 0.8, 0.8), 0, 1)
 	for x: float in [-0.42, 0.42]:
-		g.box(Vector3(x, 0.27, 0), Vector3(0.09, 0.57, 0.66))
-		g.box(Vector3(0, 0.45, 0.32), Vector3(0.16, 0.2, 0.06))
+		for s: float in [-1.0, 1.0]: g.box(Vector3(x, 0.27, s * 0.315), Vector3(0.09, 0.57, 0.03))
+		for y: float in [0.10, 0.27, 0.44]: g.ball(Vector3(x, y, 0.332), Vector3(0.018, 0.018, 0.012), 8, 4)
+	g.box(Vector3(0, 0.44, 0.315), Vector3(0.20, 0.18, 0.03))
+	g.set_mat(51, Color(0.02, 0.02, 0.02), 0, 0.5)
+	g.box(Vector3(0, 0.43, 0.332), Vector3(0.022, 0.06, 0.004))
 	var h := Geo.new()
 	h.set_mat(17, Color(0.7, 0.5, 0.38), 0, 1.2)
-	h.box(Vector3(0, 0.11, 0.31), Vector3(1.0, 0.24, 0.62), Basis.IDENTITY, true)
+	for i in 7:  # a round lid made of staves
+		var a := (i + 0.5) / 7.0 * PI
+		h.box(Vector3(0, sin(a) * 0.235 + 0.02, 0.31 - cos(a) * 0.295), Vector3(1.0, 0.045, 0.145), Basis(Vector3.RIGHT, a - PI / 2), true)
+	for s: float in [-1.0, 1.0]:
+		for i in 4: h.box(Vector3(s * 0.47, 0.03 + i * 0.052, 0.31), Vector3(0.05, 0.056, 0.58 - [0.0, 0.04, 0.12, 0.26][i]))
 	h.set_mat(31, Color(0.8, 0.8, 0.8), 0, 1)
 	for x: float in [-0.42, 0.42]:
-		h.box(Vector3(x, 0.13, 0.31), Vector3(0.09, 0.26, 0.66))
+		for i in 7:
+			var a := (i + 0.5) / 7.0 * PI
+			h.box(Vector3(x, sin(a) * 0.255 + 0.025, 0.31 - cos(a) * 0.315), Vector3(0.09, 0.03, 0.155), Basis(Vector3.RIGHT, a - PI / 2), true)
+	h.box(Vector3(0, 0.02, 0.63), Vector3(0.12, 0.10, 0.03))
 	return [g.mesh(), h.mesh()]
 static func memfire(g: Geo) -> void:  # a resting fire: ring of stones, low flame, an old blade standing in it
 	campfire(g, 0.95)

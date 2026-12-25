@@ -104,7 +104,9 @@ static var tab := "People"
 static var turn := 0.25
 static func open(u: UI) -> void:
 	u.tab = ""
-	if u.cc.is_empty(): u.cc = fresh()
+	if u.cc.is_empty():
+		u.cc = fresh()
+		G.cfg.erase("surprised")  # every new character has one lucky press
 	var c: Dictionary = u.cc
 	var v := u.window(Vector2(1260, 790), "Who were you, before the fire?", false, "leather", false)
 	var tabs := u.hbox(5)
@@ -135,7 +137,7 @@ static func open(u: UI) -> void:
 			G.cfg.surprised = true
 			G.game.apply_cfg()
 		open(u)
-		if first: u.toast("Lucky you! The armour of the keep guard. This happens only once.", Color(1, 0.86, 0.5))], ["Begin", u.begin]]:
+		if first: u.toast("Lucky you! The armour of the keep guard. This happens only on the first press.", Color(1, 0.86, 0.5))], ["Begin", u.begin]]:
 		var b := u.btn(q[0], q[1])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)

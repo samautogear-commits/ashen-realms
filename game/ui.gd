@@ -409,11 +409,17 @@ func close() -> void:
 		stage.board_key = ""
 		stage.on(false)
 	open_win = false
+	if stage: stage.swing = true
 	_unface()
 	if talking or not G.game.playing: G.voice.hush()
 	talking = null
 	get_tree().paused = false
-	if is_instance_valid(G.player): G.player.kneel = false
+	if is_instance_valid(G.player):
+		G.player.kneel = false
+		G.player.rig.reach = []
+	if hoard:
+		hoard.call([])
+		hoard = null
 	if not lp.is_empty():
 		lp = {}
 		lp_done.emit(false)
@@ -844,6 +850,10 @@ func share(cells: Array, a: VBoxContainer, b: VBoxContainer, cols := 2) -> void:
 var turner: ColorRect = null
 func _turn_page(back: bool) -> void:  # the leaf carries what is printed on it: the old page in front, the new one on its back
 	if DisplayServer.get_name() == "headless": return
+	if turner and turner.visible:  # still turning: lay that leaf down first
+		turner.visible = false
+		_letgo()
+		RenderingServer.force_draw(false)
 	if turner == null:
 		var cl := CanvasLayer.new()
 		cl.layer = 6
@@ -1084,8 +1094,62 @@ func _inv(v: VBoxContainer) -> void:
 	var w: float = G.game.weight()
 	v.add_child(label("Gold %d        Weight %.0f / %.0f        Click to select, click again to use. Press 1 to 8 to put it on the hotbar." % [G.s.gold, w, G.player.carry_max()], 17, DIM if w <= G.player.carry_max() else Color(1, 0.45, 0.35)))
 
-func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with the thing itself turning in it
-	b.custom_minimum_size = Vector2(130, 150)
+var hoard: Variant = null  # shows the same things lying in the open chest
+func unchest(c: Chest, L: Array) -> void:  # kneel down, push the lid up with both hands, look inside
+	var p := G.player
+	var front := c.global_basis.z
+	var y := p.global_position.y
+	tab = "loot"
+	open_win = true
+	closable = false
+	p.global_position = Vector3(c.global_position.x, y, c.global_position.z) + front * 1.02
+	p.velocity = Vector3.ZERO
+	p.yaw = atan2(front.x, front.z)
+	p.rotation.y = p.yaw
+	p.kneel = true
+	if face_cam == null:
+		face_cam = Camera3D.new()
+		G.game.add_child(face_cam)
+	face_cam.near = 0.05
+	face_cam.fov = 52
+	face_cam.far = p.cam.far
+	var side := c.global_basis.x
+	var eye := c.global_position + front * 1.30 + side * 0.95 + Vector3(0, 1.62, 0)
+	var ray := PhysicsRayQueryParameters3D.create(c.global_position + Vector3(0, 1.3, 0) + front * 0.4, eye, 1)
+	if p.get_world_3d().direct_space_state.intersect_ray(ray): eye = c.global_position + front * 0.95 - side * 0.35 + Vector3(0, 1.75, 0)
+	face_cam.global_position = eye
+	face_cam.look_at(c.global_position + side * 0.38 + Vector3(0, 0.42, 0))
+	face_cam.make_current()
+	await get_tree().create_timer(0.55).timeout
+	c.open()
+	var tw := p.create_tween()
+	tw.tween_property(p.rig, "lift", 1.0, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(p.rig, "lift", 0.0, 0.7)
+	var got := []
+	hoard = func(now: Array) -> void:
+		if not is_instance_valid(c): return
+		for q: Array in got:
+			if is_instance_valid(q[1]) and not now.has(q[0]): q[1].queue_free()
+	for n in mini(L.size(), 6):
+		var h := Node3D.new()
+		var m := MeshInstance3D.new()
+		m.mesh = Icon3.mesh(L[n])
+		m.material_override = G.world.m_in
+		var b := Icon3.rest(L[n])
+		var bx := Transform3D(b, Vector3.ZERO) * m.mesh.get_aabb()
+		var k := 0.42 / maxf(0.01, maxf(bx.size.x, bx.size.y))
+		m.transform = Transform3D(b.scaled(Vector3.ONE * k), -bx.get_center() * k)
+		h.add_child(m)
+		c.add_child(h)
+		h.position = Vector3(((n % 3) - 1) * 0.28, 0.30 + (n / 3) * 0.09, -0.10 + (n / 3) * 0.20)
+		h.rotation = Vector3(-0.95, 0.35 * ((n % 3) - 1), 0.5 * (n % 2) - 0.2)
+		got.append([L[n], h])
+		var t2 := h.create_tween()  # they come up to meet you
+		t2.tween_interval(0.7 + n * 0.07)
+		t2.tween_property(h, "position:y", h.position.y + 0.20, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(1.5).timeout
+func _niche(b: Button, i: Dictionary, box_ := Vector2(130, 150), it := 94.0, fs := 16, name_ := "") -> void:  # one hollow in the shelf, with the thing itself turning in it
+	b.custom_minimum_size = box_
 	b.set_meta("rim", Items.col(i) if not worn(i) else GOLD * 1.3)
 	b.clip_contents = true
 	var c := Items.col(i)
@@ -1099,9 +1163,9 @@ func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with 
 		b.add_theme_stylebox_override(s[0], st)
 	var dark := inky  # these hollows are dark stone, not paper
 	inky = false
-	var t := label(Items.name(i).get_slice(" (", 0), 16, c.lerp(Color.WHITE, 0.25), true, true, true)
+	var t := label(name_ if name_ != "" else Items.name(i).get_slice(" (", 0), fs, c.lerp(Color.WHITE, 0.25), true, true, true)
 	t.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	t.offset_top = -50
+	t.offset_top = -50 if fs < 20 else -62
 	t.offset_left = 9
 	t.offset_right = -9
 	t.offset_bottom = -8
@@ -1116,8 +1180,8 @@ func _niche(b: Button, i: Dictionary) -> void:  # one hollow in the shelf, with 
 		m.position = Vector2(13, 7)
 		b.add_child(m)
 	inky = dark
-	b.tooltip_text = _plain(stats_text(i, rival(i)))
-	if stage: b.ready.connect(func() -> void: stage.pic(b, i, 94, "top"))
+	if i.get("id", "") != "gold": b.tooltip_text = _plain(stats_text(i, rival(i)))
+	if stage: b.ready.connect(func() -> void: stage.pic(b, i, it, "top"))
 
 func _use_item(i: Dictionary) -> void:
 	var k := Items.kind(i)
@@ -1362,18 +1426,25 @@ func _loot(title: String, L: Array, done: Callable) -> void:
 		close()
 		done.call()
 		return
-	var v := window(Vector2(480, 460), title)
+	if hoard: hoard.call(L)
+	var sc := root.size
+	var v := window(Vector2(560, 660), "", false, "none", true, Vector2(sc.x - 610, maxf(12, (sc.y - 660) * 0.5)))
+	if stage: stage.swing = false
+	v.add_child(edged(label(title, 32, GOLD, true, true)))
 	on_close = done
-	var l := vbox(3)
+	var l := GridContainer.new()
+	l.columns = 2
+	l.add_theme_constant_override("h_separation", 12)
+	l.add_theme_constant_override("v_separation", 12)
 	v.add_child(scroll(l))
 	var first: Button = null
 	for i: Dictionary in L.duplicate():
 		var t: String = "%d gold" % i.c if i.get("id", "") == "gold" else Items.name(i)
-		var b := ibtn(i, t, func() -> void:
+		var b := btn("", func() -> void:
 			L.erase(i)
 			G.game.give(i)
-			_loot(title, L, done), true, GOLD if i.get("id", "") == "gold" else Items.col(i))
-		if i.get("id", "") != "gold": b.tooltip_text = _plain(stats_text(i))
+			_loot(title, L, done))
+		_niche(b, i, Vector2(248, 238), 178, 21, t)
 		if first == null: first = b
 		l.add_child(b)
 	var h := hbox()
@@ -1386,11 +1457,11 @@ func _loot(title: String, L: Array, done: Callable) -> void:
 		var b := btn(a[0], a[1])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if a[0] != "Leave":
-			var sc := Shortcut.new()
+			var sk := Shortcut.new()
 			var e := InputEventKey.new()
 			e.physical_keycode = KEY_E
-			sc.events = [e]
-			b.shortcut = sc
+			sk.events = [e]
+			b.shortcut = sk
 			b.shortcut_in_tooltip = false
 		h.add_child(b)
 
@@ -1532,26 +1603,119 @@ func _unface() -> void:
 		G.player.cam.make_current()
 		G.player.rig.visible = true
 
+func _bare() -> void:  # words straight on the living world: no board, no book, nothing out of focus
+	if win:
+		win.queue_free()
+		root.remove_child(win)
+	if stage:
+		stage.clear()
+		stage.board_key = ""
+		stage.on(false)
+	if haze: haze.visible = false
+	inky = false
+	on_page = ""
+	win = Control.new()
+	win.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(win)
+	win.size = root.size
+	open_win = true
+	closable = true
+	get_tree().paused = false
+	G.hold_mouse(false)
+static func edged(l: Label) -> Label:  # letters that can be read on any background
+	l.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
+	l.add_theme_constant_override("outline_size", 7)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("shadow_offset_y", 3)
+	return l
+func _dusk(r: Rect2, a: Color, b: Color, down := true) -> void:  # a soft shadow for the words to stand on
+	var t := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, a)
+	gr.set_color(1, b)
+	gt.gradient = gr
+	gt.width = 8
+	gt.height = 256
+	gt.fill_to = Vector2(0, 1) if down else Vector2(1, 0)
+	t.texture = gt
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	win.add_child(t)
+	t.position = r.position
+	t.size = r.size
+func _answer(t: String, f: Callable, on: bool) -> Button:  # one answer: a lit strip that glows when you point at it
+	var b := btn(t, f, on, Color(1, 0.96, 0.86), true)
+	b.set_meta("flat", 1)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_override("font", font(true))
+	b.add_theme_font_size_override("font_size", 23)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.9))
+	b.add_theme_constant_override("outline_size", 5)
+	for s: Array in [["normal", Color(0.07, 0.055, 0.04, 0.80), Color(0.80, 0.60, 0.26)], ["hover", Color(0.62, 0.40, 0.10, 0.95), Color(1.0, 0.88, 0.5)], ["pressed", Color(0.45, 0.28, 0.07, 0.95), Color(1, 0.9, 0.6)], ["disabled", Color(0.05, 0.05, 0.05, 0.6), Color(0.3, 0.3, 0.3)]]:
+		var st := StyleBoxFlat.new()
+		st.bg_color = s[1]
+		st.border_color = s[2]
+		st.border_width_left = 6
+		st.set_corner_radius_all(5)
+		st.shadow_color = Color(0, 0, 0, 0.45)
+		st.shadow_size = 5
+		st.shadow_offset = Vector2(0, 3)
+		st.set_content_margin_all(9)
+		st.content_margin_left = 18
+		b.add_theme_stylebox_override(s[0], st)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for s: String in ["font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, Color.WHITE)
+	return b
 func say_win(m: Mob, text: String, opts: Array, name_ := "", vo := []) -> void:
 	book = false
 	talking = m
 	_face(m)
 	tab = ""
+	_bare()
 	var sc := root.size
-	var v := window(Vector2(900, 330), "", false, "leather", true, Vector2((sc.x - 900) * 0.5, sc.y - 350))
-	v.add_child(label(name_ if name_ != "" else m.nm if m else "The choice is yours", 24, GOLD, true))
-	v.add_child(label(text, 21, CREAM, false, false, true))
+	var who: String = name_ if name_ != "" else m.nm if m else "The choice is yours"
+	var l := vbox(8)
+	var W := 500.0
+	if m == null:  # a story: clear words in the middle of a darkened world
+		_dusk(Rect2(Vector2.ZERO, sc), Color(0, 0, 0, 0.62), Color(0, 0, 0, 0.62))
+		var mid := vbox(26)
+		mid.position = Vector2(sc.x * 0.5 - 480, sc.y * 0.24)
+		mid.size = Vector2(960, 0)
+		win.add_child(mid)
+		mid.add_child(edged(label(who, 46, Color(1, 0.84, 0.48), true, true)))
+		mid.add_child(edged(label(text, 32, Color(1, 0.98, 0.93), true, true, true)))
+		mid.modulate.a = 0.0
+		mid.create_tween().tween_property(mid, "modulate:a", 1.0, 0.5)
+	else:
+		_dusk(Rect2(0, sc.y - 330, sc.x, 330), Color(0, 0, 0, 0), Color(0, 0, 0, 0.86))
+		var tx_ := vbox(6)
+		tx_.alignment = BoxContainer.ALIGNMENT_END
+		tx_.position = Vector2(56, sc.y - 330)
+		tx_.size = Vector2(sc.x - W - 150, 290)
+		win.add_child(tx_)
+		tx_.add_child(edged(label(who, 32, Color(1, 0.84, 0.48), true)))
+		tx_.add_child(edged(label(text, 26, Color(1, 0.98, 0.93), true, false, true)))
 	if m and m.rig: m.rig.refine()
 	G.voice.say(m, text, false, vo)
-	var l := vbox(3)
-	v.add_child(scroll(l))
+	var s_ := scroll(l)
+	win.add_child(s_)
+	s_.size = Vector2(W, 100)
+	var place := func() -> void:
+		if not is_instance_valid(s_): return
+		var h := minf(l.get_combined_minimum_size().y + 4, sc.y * 0.62)
+		s_.size = Vector2(W, h)
+		s_.position = Vector2(sc.x - W - 48, sc.y - h - 40)
+	l.minimum_size_changed.connect(place)
+	place.call_deferred()
 	var i := 0
 	for o: Array in opts:
 		i += 1
 		var tx: String = o[0]
-		var b := btn("%d.  %s" % [i, tx], func() -> void:
+		var b := _answer("%d.  %s" % [i, tx], func() -> void:
 			if opts.size() > 1 and G.cfg.get("mine", true): G.voice.hero(tx)
-			o[1].call(), o.size() < 3 or o[2], CREAM, true)
+			o[1].call(), o.size() < 3 or o[2])
 		if opts.size() > 1 and G.cfg.get("mine", true):  # answers can be heard before they are chosen
 			if opts.size() < 5: G.voice.ready_hero(tx)
 			b.mouse_entered.connect(func() -> void:
@@ -2105,7 +2269,7 @@ func lockpick(lv: int, at := Vector3.INF, front := Vector3.ZERO) -> bool:  # no 
 	p.global_position = Vector3(at.x, y, at.z) + front * 0.74
 	p.velocity = Vector3.ZERO
 	p.yaw = atan2(front.x, front.z)
-	p.rig.rotation.y = p.yaw
+	p.rotation.y = p.yaw
 	p.kneel = true
 	var w := LockView.new()
 	G.game.add_child(w)
@@ -2118,9 +2282,9 @@ func lockpick(lv: int, at := Vector3.INF, front := Vector3.ZERO) -> bool:  # no 
 	face_cam.near = 0.05
 	face_cam.fov = 42
 	face_cam.far = p.cam.far
-	var c := at + front * 0.86 - side * 0.62 + Vector3(0, 0.50, 0)
+	var c := at + front * 0.40 - side * 0.60 + Vector3(0, 0.40, 0)
 	var ray := PhysicsRayQueryParameters3D.create(at + front * 0.3 + Vector3(0, 0.3, 0), c, 1)
-	if p.get_world_3d().direct_space_state.intersect_ray(ray): c = at + front * 0.86 + side * 0.62 + Vector3(0, 0.50, 0)
+	if p.get_world_3d().direct_space_state.intersect_ray(ray): c = at + front * 0.40 + side * 0.60 + Vector3(0, 0.40, 0)
 	face_cam.global_position = c
 	face_cam.look_at(at + front * 0.10 + Vector3(0, 0.03, 0))
 	face_cam.make_current()
@@ -2131,6 +2295,8 @@ func _lock_tick(dt: float) -> void:
 	lp.a = fposmod(lp.a + dt * (1.5 + lp.lv * 0.35 + lp.pin * 0.2), TAU)
 	lp.ang = sin(lp.a) * 1.3
 	G.player.rig.twist = lp.ang
+	var lt: Transform3D = lp.view.global_transform
+	G.player.rig.reach = [lt * Vector3(-0.125, -0.055, 0.195), lt * (Vector3(sin(lp.ang) * 0.12, cos(lp.ang) * 0.12, 0.215) + Vector3(0.035, 0.03, 0))]
 	if is_instance_valid(lp.view): lp.view.show_(lp.ang, lp.at, lp.w, lp.pin)
 
 func _lock_hit() -> void:
@@ -2761,7 +2927,7 @@ class Hud extends Control:
 			txt(ui.lp.nm, Vector2(size.x * 0.5, size.y - 118), 30, UI.GOLD, true)
 			txt("Press E or click when the pick is on the glowing gold.   Esc: give up", Vector2(size.x * 0.5, size.y - 80), 21, UI.CREAM, true)
 			txt("Lockpicks: %d" % G.game.count("pick"), Vector2(size.x * 0.5, size.y - 50), 19, UI.CREAM, true)
-		var show: bool = is_instance_valid(p) and G.game.playing and (not ui.open_win or ui.tab == "")
+		var show: bool = is_instance_valid(p) and G.game.playing and not ui.open_win
 		for n: String in st3:
 			if not show or n == "boss" and not is_instance_valid(ui.boss) or n == "keys" and (ui.open_win or not Learn.S.has(Learn.now())) or n == "quest" and G.s.q.get(G.s.track, {}).is_empty(): st3[n][0].visible = false
 	func _slab(g: Geo, a: Vector3, b: Vector3, z := 0.0, l := 16) -> void:  # cut stone with a gilded lip

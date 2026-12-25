@@ -360,15 +360,13 @@ func _physics_process(dt: float) -> void:
 		die(null)
 		return
 	var over: bool = G.game.weight() > carry_max()
-	var spr := Input.is_action_pressed("sprint") and iv.y < 0.1 and iv.length() > 0.3 and not sneak and not over and (sp > 1 or mount != null) and not blocking and draw <= 0
-	var sp_ = (6.6 if spr else 2.2 if sneak else 1.9 if blocking or draw > 0 else 2.6 if over else 4.3) * (1.0 + st.speed * 0.01) * speed_mul() * st.wmul * (1.35 if beast > 0 else 1.0)
+	var spr := Input.is_action_pressed("sprint") and iv.y < 0.1 and iv.length() > 0.3 and not sneak and not over and not blocking and draw <= 0
+	var sp_ = (6.6 if spr else 2.2 if sneak else 1.9 if blocking or draw > 0 else 2.6 if over else 4.3) * (1.0 + st.speed * 0.01) * speed_mul() * st.wmul * (1.35 if beast > 0 else 1.0) * (1.0 + pk("run") if spr else 1.0)
 	if swim:
 		sp_ = 3.4 if spr else 2.3
 	if mount:
 		sp_ = (15.0 if spr else 8.0) if mkind != "wing" else (30.0 if spr else 17.0) if fly else 7.0
-	elif spr and iv.length() > 0.3:
-		sp -= dt * 13 * (1.0 - pk("run"))
-		regen_t = 0.8
+	elif spr and iv.length() > 0.3:  # running never makes you tired
 		if ready_t <= 0:
 			gain("light", dt * 0.12)
 	if soar:

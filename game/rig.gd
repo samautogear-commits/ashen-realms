@@ -31,6 +31,7 @@ var ride := false
 var sit := false
 var kneel := 0.0  # 0 stands, 1 is down on one knee with both hands at a lock
 var twist := 0.0
+var lift := 0.0  # both arms push a lid up
 var dead := false
 var fly := false
 var draw := 0.0
@@ -663,6 +664,29 @@ static func key(u: float, k: Array) -> Vector3:  # k: [time, value] pairs with s
 		if u <= k[i][0]:
 			return (k[i - 1][1] as Vector3).lerp(k[i][1], smoothstep(k[i - 1][0], k[i][0], u))
 	return k[-1][1]
+var reach: Array = []  # where in the world the left and the right wrist should be
+func _reach(a: String, b: String, c: String, goal: Vector3, side: float) -> void:  # bend shoulder and elbow so that the wrist gets there
+	var k := smoothstep(0.35, 1.0, kneel)
+	var g := sk.global_transform.affine_inverse() * goal
+	var ta := sk.get_bone_global_pose(B[a])
+	var pb := sk.get_bone_global_pose(B[b]).origin
+	var pc := sk.get_bone_global_pose(B[c]).origin
+	g = pc.lerp(g, k)
+	var l1 := ta.origin.distance_to(pb)
+	var l2 := pb.distance_to(pc)
+	var v := g - ta.origin
+	var d := clampf(v.length(), 0.08, (l1 + l2) * 0.995)
+	v = v.normalized()
+	var x := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
+	var pole := Vector3(side * 0.7, -1.0, 0.2)
+	pole = (pole - v * pole.dot(v)).normalized()
+	var el := ta.origin + v * x + pole * sqrt(maxf(0.0, l1 * l1 - x * x))
+	var q := Quaternion((pb - ta.origin).normalized(), (el - ta.origin).normalized())
+	sk.set_bone_global_pose(B[a], Transform3D(Basis(q) * ta.basis, ta.origin))
+	var tb := sk.get_bone_global_pose(B[b])
+	var pc2 := sk.get_bone_global_pose(B[c]).origin
+	q = Quaternion((pc2 - tb.origin).normalized(), (ta.origin + v * d - tb.origin).normalized())
+	sk.set_bone_global_pose(B[b], Transform3D(Basis(q) * tb.basis, tb.origin))
 func tick(dt: float) -> void:
 	t += dt
 	act_t += dt
@@ -700,6 +724,9 @@ func tick(dt: float) -> void:
 		cur[i] = cur[i].slerp(Quaternion.from_euler(tg[i] * (PI / 180.0)), a)
 		sk.set_bone_pose_rotation(i, cur[i])
 	if plan == "man":
+		if kneel > 0.0 and not reach.is_empty():
+			_reach("lua", "lfa", "lh", reach[0], -1.0)
+			_reach("rua", "rfa", "rh", reach[1], 1.0)
 		if not bony:
 			sk.set_bone_pose_rotation(B.jaw, Quaternion(Vector3.RIGHT, -0.115 * mouth))
 			blink_t -= dt
@@ -832,6 +859,13 @@ func _a_man() -> void:
 		kd.call("rua", Vector3(38 + cos(twist) * 5, -26 - twist * 6, 0))
 		kd.call("lfa", Vector3(58, 0, 0))
 		kd.call("rfa", Vector3(60 + cos(twist) * 5, 0, 0))
+		if lift > 0.0:
+			var lk := sin(lift * PI * 0.5)
+			kd.call("spine", Vector3(-24 + 14 * lk, 0, 0))
+			for q: Array in [["lua", "lfa", 1.0], ["rua", "rfa", -1.0]]:
+				kd.call(q[0], Vector3(lerpf(36, 104, lk), 4 * q[2], 0))
+				kd.call(q[1], Vector3(lerpf(58, 22, lk), 0, 0))
+			twist = 0.0
 		kd.call("lh", Vector3(0, 0, 0))
 		kd.call("rh", Vector3(0, 0, twist * 18))
 	if look.get("hunch", 0.0) > 0:

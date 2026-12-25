@@ -3,7 +3,7 @@ shader_type canvas_item;
 uniform sampler2D scr : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D was : filter_linear, repeat_disable;
 uniform vec2 page = vec2(0.4, 0.45); uniform float aspect = 1.78; uniform float k = 0.0; uniform bool back = false;
-vec2 bare(vec2 p) { vec2 n = (p - 0.5) / page; if (abs(n.x) > 0.90 && n.y > 0.30 && n.y < 0.75) p.y -= page.y * 0.5; return p; } // the thumbs hold the book, they do not turn with the page
+vec2 bare(vec2 p) { vec2 n = (p - 0.5) / page; if (abs(n.x) > 0.925 && n.y > 0.32 && n.y < 0.60) p.y -= page.y * 0.28; return p; } // the thumbs hold the book, they do not turn with the page
 vec3 old(vec2 p) { return textureLod(was, p, 0.0).rgb; }
 vec3 now(vec2 p) { return textureLod(scr, p, 0.0).rgb; }
 void fragment() {

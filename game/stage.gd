@@ -16,6 +16,7 @@ var sway := Vector2.ZERO
 var t := 0.0
 var rise := 1.0
 var still := false  # hotbar: no swaying
+var swing := true  # signs swing in one by one
 var zoom := 1.0  # how big the notebook is held
 var sketch := 0.0  # how strongly the pencil drawings show
 var last_r := Rect2()
@@ -95,7 +96,7 @@ func sign_(b: Button) -> void:  # a wooden plank that swings out when the mouse 
 	var n := Node3D.new()
 	vp.add_child(n)
 	n.visible = false
-	signs.append({"b": b, "n": n, "s": "", "sz": Vector2.ZERO, "h": 0.0, "v": 0.0, "r": 0.0, "born": t + minf(signs.size() * 0.02, 0.3) if not cover else -9.0, "t": null, "clip": cl})  # in the book they are simply on the page
+	signs.append({"b": b, "n": n, "s": "", "sz": Vector2.ZERO, "h": 0.0, "v": 0.0, "r": 0.0, "born": t + minf(signs.size() * 0.02, 0.3) if not cover and swing else -9.0, "t": null, "clip": cl})  # in the book they are simply on the page
 func hero(c: Control, look: Dictionary, eq: Dictionary) -> void:
 	if is_instance_valid(rig):
 		rig.queue_free()

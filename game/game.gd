@@ -1434,7 +1434,8 @@ func use(f: Dictionary) -> void:
 				G.s.looted[c.id] = L
 				if G.inside and not G.inside.dungeon:
 					crime("theft", 30, null)
-			c.open()
+			if c.lid.rotation.x > -1.0 and G.s.looted[c.id] is Array: await G.ui.unchest(c, G.s.looted[c.id])
+			else: c.open()
 			G.ui.loot("Chest", G.s.looted[c.id], func() -> void: if G.s.looted.has(c.id) and G.s.looted[c.id] is Array and G.s.looted[c.id].is_empty(): G.s.looted[c.id] = 1)
 		"search":
 			f.label = "Searched"

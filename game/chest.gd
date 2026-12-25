@@ -40,5 +40,20 @@ static func make(par: Node3D, p: Vector3, yaw: float, i: String, l: int, rc: boo
 	c.spot = {"pos": p + Vector3(0, 0.6, 0), "label": "Open chest", "kind": "chest", "chest": c, "id": i}
 	return c
 func open() -> void:
-	G.sfx("door", global_position, -6, 1.5)
-	create_tween().tween_property(lid, "rotation:x", -1.7, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	G.sfx("door", global_position, -3, 0.75)
+	var tw := create_tween()
+	tw.tween_property(lid, "rotation:x", -0.12, 0.25).set_trans(Tween.TRANS_SINE)  # it sticks for a moment
+	tw.tween_property(lid, "rotation:x", -1.85, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(lid, "rotation:x", -1.7, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var l := OmniLight3D.new()  # gold shines back at whoever opens it
+	l.light_color = Color(1.0, 0.74, 0.32)
+	l.light_energy = 0.0
+	l.omni_range = 2.4
+	l.position = Vector3(0, 0.34, 0)
+	add_child(l)
+	var t2 := l.create_tween()
+	t2.tween_interval(0.25)
+	t2.tween_property(l, "light_energy", 2.6, 0.8)
+	t2.tween_interval(6.0)
+	t2.tween_property(l, "light_energy", 0.0, 2.0)
+	t2.tween_callback(l.queue_free)
