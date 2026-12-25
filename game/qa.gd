@@ -1391,7 +1391,7 @@ func until_free() -> void:
 func t_shots() -> void: # the pictures behind the title, two of every kind
 	var f: Trailer = G.game.film
 	for k: String in ["swoop", "ridge", "coast", "rise"] if "a" == "a" and not OS.has_environment("HALF") else ["orrun", "great", "stride", "wander"]:
-		for i in 3:
+		for i in 2:
 			f.force = k
 			f.next()
 			var t0 := Time.get_ticks_msec()

@@ -142,6 +142,11 @@ func _walk(k: String, types: Array) -> Dictionary:  # an even, open strip of lan
 		for j in range(-4, 9):
 			var q := c + d * (j * 6.0)
 			if absf(G.world.height(q.x, q.z) - y0) > 3.5 + absf(j) * 0.5 or G.world.height(q.x, q.z) < 0.8: ok = false
+		for p2: Dictionary in G.world.places:  # no wall or house in the way either
+			if not ok: break
+			for j in 5:
+				var q := c + d * (j * 10.0 - 6.0)
+				if p2.get("sub", "") != "under" and Vector2(p2.pos.x - q.x, p2.pos.z - q.z).length() < maxf(p2.get("rad", 20.0), 14.0) + 16.0: ok = false
 		if ok and bare(c, d): return shot(k, p, {"c": c, "d": d})
 	return {}
 func bare(c: Vector3, d: Vector3) -> bool:  # no tree stands in the picture

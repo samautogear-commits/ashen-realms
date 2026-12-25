@@ -93,6 +93,8 @@ func _ready() -> void:
 	add_child(outdoor)
 	data = JSON.parse_string(bin("world.json").get_string_from_utf8())
 	places = data.places
+	for p: Dictionary in places:  # the homes of the seven giants, and of the cold one
+		if p.type == "arena": p.name = {"varkhul": "Cinder's Maw", "hollowking": "Hall of the Bone King", "webs": "Mother Bramble's Garden", "azareth": "The Healer's Hollow", "colossus": "The Iron Giant's Forge", "nythrax": "The Great Fire"}.get(p.get("sub", ""), p.name)
 	var hb := PackedByteArray()
 	var parts := [["height.bin", W * H * 4], ["ground.bin", W * H * 4], ["trees.bin", int(data.trees)]]
 	var got := [hb, hb, hb]
