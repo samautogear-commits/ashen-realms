@@ -85,7 +85,7 @@ static func wear(c: Dictionary) -> Dictionary:  # the colours of the first set o
 	return {"chest": CLOTH[c.c_chest], "legs": CLOTH[c.c_legs], "feet": CLOTH[c.c_feet], "cape": CAPES[c.cape]}
 static func gear(c: Dictionary) -> Dictionary:
 	var e := {}
-	var m := "Leather" if c.bg in ["Soldier", "Berserker", "Hunter", "Thief"] else "Cloth"
+	var m := "Leather" if c.bg in ["Soldier", "Battle-Mad", "Hunter", "Thief"] else "Cloth"
 	var w := wear(c)
 	for s: String in ["chest", "legs", "feet"]:
 		e[s] = Items.armor(s, m)

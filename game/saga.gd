@@ -84,8 +84,8 @@ static func sub(k: String) -> Dictionary:
 		"cog":
 			var dp := Quests.city(6)
 			var p := Quests.near(["dungeon"], dp.pos)
-			return _q(k, "The Stone: The Hands That Held", "The dwarves made a second iron skin, for a second giant. He never came. Its cog is still turning, somewhere below.", [say("ruler", dp.id, "Ask Thane Durgrim about the second iron skin", ["You were kind to him. Word came. So I shall tell you a thing we do not tell.", "There were two. The second giant never came for his, so we carried it down into the %s and told our children it was a story. Its heart-cog will be turning yet." % p.name]), {"t": "clear", "place": p.id, "give": {"qcogr": 1}, "txt": "Take the cog from the deep of the %s" % p.name},
-				say("ruler", dp.id, "Show the cog to Thane Durgrim", ["Aye. That is it. Hear that? No, listen. It is not saying HOLDING. It is only ticking.", "I have cut our mark in it. The stone gives you this."], {"qcogr": 1}, {"qcog": 1})], 300, 600)
+			return _q(k, "The Stone: The Hands That Held", "The dwarves made a second iron skin, for a second giant. He never came. Its cog is still turning, somewhere below.", [say("ruler", dp.id, "Ask Hallmaster Durgrim about the second iron skin", ["You were kind to him. Word came. So I shall tell you a thing we do not tell.", "There were two. The second giant never came for his, so we carried it down into the %s and told our children it was a story. Its heart-cog will be turning yet." % p.name]), {"t": "clear", "place": p.id, "give": {"qcogr": 1}, "txt": "Take the cog from the deep of the %s" % p.name},
+				say("ruler", dp.id, "Show the cog to Hallmaster Durgrim", ["Aye. That is it. Hear that? No, listen. It is not saying HOLDING. It is only ticking.", "I have cut our mark in it. The stone gives you this."], {"qcogr": 1}, {"qcog": 1})], 300, 600)
 		"st1":
 			return rite(k, 1, "The Shrine in the Boughs", "The first giant to say goodbye stood here, in Eldergrove.", "treant", "Say that you remember the forest")
 		"st5":

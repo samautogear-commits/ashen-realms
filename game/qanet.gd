@@ -361,14 +361,14 @@ func t_net3() -> void: # three players: city, spells, dungeon, boss, and one of 
 	await same("folk", mobs("civil"))
 	# seen from outside: spells, arrows, riding
 	if me == "B":
-		for s: String in ["Fireball", "Frost Nova"]:
+		for s: String in ["Blazing Orb", "Frost Nova"]:
 			G.s.spells[s] = 1
-		G.s.spells["Fireball"] = 1
+		G.s.spells["Blazing Orb"] = 1
 		await sync("watch")
 		for k in 6:
 			face(c.pos)
 			G.player.mp = 500
-			G.player.cast("Fireball")
+			G.player.cast("Blazing Orb")
 			await wait(0.8)
 	elif me == "C":
 		G.game.give(Items.stack("arrow", 40))

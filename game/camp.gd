@@ -111,10 +111,10 @@ static func chapter(i: int) -> Dictionary:
 				> What will you do? | | Bury them. Then sweep. I am an innkeeper. There is always sweeping.""")]
 		1:
 			n = "Footprints to Aldermere"
-			d = "Bring word of the Walking Mountain to Queen Ysolde. A scout of the Royal Legion is waiting by the well in Aldermere."
+			d = "Bring word of the Walking Mountain to Queen Ysolde. A scout of the Royal Banner is waiting by the well in Aldermere."
 			a = [talk("tamsin", ald, "Speak with the scout by the well in Aldermere", """
 				Stop. Ash on your boots, no pack, and you walked in from the east. You are from Harrow's Rest.
-				I am Tamsin Reed. I scout for the Legion. I saw him go by. The whole sky was knees. And nobody would let me ride.
+				I am Tamsin Reed. I scout for the Banner. I saw him go by. The whole sky was knees. And nobody would let me ride.
 				> Why not? | | Orders. The Chancellor said it was a storm. I have seen storms. They do not have a belt.
 				> You could have gone anyway. | tam_hard | Yes. I could have. I have been saying that to the ceiling every night.
 				> It is not your fault. | tam_kind | Say that again when I am older. I might believe it by then.
@@ -284,7 +284,7 @@ static func chapter(i: int) -> Dictionary:
 				So. He can sleep. I will write it down. Healer. Died twice. The second time was kinder.
 				[notes] You kept his book. It is sticking out of your pack. There is a village called Grey End in the reeds. If you mean to use it, begin there.
 				[burned] No book? Ah. Well. Perhaps it is right. There is a village called Grey End in the reeds. They have the fever. They will ask you if there was anything.
-				Tamsin of the Legion is there already. She is digging.""")]
+				Tamsin of the Banner is there already. She is digging.""")]
 		25:
 			n = "The Grey Fever"
 			d = "A village is sick. Tamsin is there with a shovel. What you did with the book matters now."
@@ -307,7 +307,7 @@ static func chapter(i: int) -> Dictionary:
 		7:
 			n = "It Is Still Holding"
 			d = "Long ago a giant asked the dwarves to lock him inside an iron skin, so that he could never hurt anybody. The lock is breaking."
-			a = [talk("ruler", c.call(6), "Go down to Deepholm and speak with Thane Durgrim", """
+			a = [talk("ruler", c.call(6), "Go down to Deepholm and speak with Hallmaster Durgrim", """
 				Sit. Drink. You want to break the Iron Giant. Now say that again, slowly, to the man whose grandfather's grandfather built his armour.
 				> I do not want to break him. I want to understand him. | dur_kind | Hm. Then drink the good one. That one is for guests I mean to keep.
 				> He is a danger. | dur_hard | Aye. So is a river. So is my wife. Mind your mouth in my hall.
@@ -322,7 +322,7 @@ static func chapter(i: int) -> Dictionary:
 				> I do. You can stop now. | a_stone,col_rest | The cog turns once more. It sounds like a sigh. Then it rests, and the whole mountain seems to sit down.
 				> We need you once more. Sleep until I call. | a_stone,col_wake | The light in him goes low, but not out. Somewhere deep in the iron he is counting. He will know when.
 				> Take the cog. It is worth a fortune. | col_sold,gold+700 | It comes out easily. The great head turns to look at the place where it was."""),
-				talk("ruler", c.call(6), "Return to Thane Durgrim", """
+				talk("ruler", c.call(6), "Return to Hallmaster Durgrim", """
 				I know. I was at the wall with my ear on the stone. It is quiet. Nine hundred years, and it is quiet.
 				[col_rest] Somebody told him to stop. Gently. We heard that too. The old women are weeping, and they are smiling. I have never seen the like.
 				[col_wake] He is still counting, down there. You asked him for one more. Then we will stand next to him when he wakes. All of Deepholm.
@@ -331,7 +331,7 @@ static func chapter(i: int) -> Dictionary:
 		8:
 			n = "The Bone King"
 			d = "In the Withered Lands the dead march behind a giant's bones. Commander Varn has held the wall for forty-one days."
-			a = [talk("ruler", c.call(7), "Report to Commander Varn at Vigil's End", """
+			a = [talk("ruler", c.call(7), "Report to Commander Varn at Watch's End", """
 				Forty-one days without relief. If you are the relief, I am going to laugh, and then I am going to cry, and you will not mention it.
 				> I am the relief. | varn_joke | One of you. Good. We were worried it would be crowded.
 				> The Queen never sent help? | | She did. I have her letters. The soldiers never came. Somebody turned them around on the road.
@@ -437,7 +437,7 @@ static func chapter(i: int) -> Dictionary:
 				> Queen Ysolde. | lead_queen,a_queen | @Queen Ysolde: Then I will go up in front. Not behind. And I will bring the stone. My family carried it down that mountain. I will carry it back up.
 				> Commander Varn. She knows what it costs. | lead_varn,a_wall | @Commander Varn: Me? I was hoping for a chair by a fire. Fine. Nobody dies for a speech. That is rule one.
 				> Nobody leads. We go side by side. | lead_none,a_storm | Ha! Now you talk like Stormhall! No one in front. No one behind. No one to blame, either. I like it.
-				[unity5] @Thane Durgrim: Look around this table. I have not seen all of us in one room since. No. I have never seen it.
+				[unity5] @Hallmaster Durgrim: Look around this table. I have not seen all of us in one room since. No. I have never seen it.
 				[unity5&seven_known] @Lady Sylmira: Eight hearths. Somebody must sit at the small one, every night, and be a good neighbour. I will take a turn. There. I have said it. Who else?
 				[unity5&seven_known] One by one they put a hand on the table. Even the gold one. I have fought all these people. I am going to cry on my own axe.
 				[!unity5] It is not friendship. But they are all still sitting down. In this room, that is a miracle.

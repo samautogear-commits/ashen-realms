@@ -4,7 +4,7 @@ class_name Hoard
 static func kinds() -> Array:  # [what the sign says, which list]
 	var a := [["Helmets", "a:head"], ["Shirts", "a:chest"], ["Trousers", "a:legs"], ["Shoes", "a:feet"], ["Gloves", "a:hands"], ["Shields", "a:shield"], ["Rings", "j:ring"], ["Amulets", "j:amulet"]]
 	for t: String in Items.WT: a.append([{"knives": "Throwing Knives", "staff": "Staffs"}.get(t, Items.WT[t][0] + "s"), "w:" + t])
-	a.append_array([["Famous Weapons", "u"], ["Potions", "s:potion"], ["Food", "s:food"], ["Herbs and Parts", "s:ingr"], ["Ore and Leather", "s:mat"], ["Gems", "s:gem"], ["Arrows and Tools", "s:ammo,tool"], ["Scrolls and Maps", "s:scroll,map"], ["Books", "b"], ["Spell Tomes", "t"], ["Odds and Ends", "s:junk"], ["Story Things", "s:quest"], ["Gold", "g"]])
+	a.append_array([["Famous Weapons", "u"], ["Potions", "s:potion"], ["Food", "s:food"], ["Herbs and Parts", "s:ingr"], ["Ore and Leather", "s:mat"], ["Gems", "s:gem"], ["Arrows and Tools", "s:ammo,tool"], ["Scrolls and Maps", "s:scroll,map"], ["Books", "b"], ["Spell Books", "t"], ["Odds and Ends", "s:junk"], ["Story Things", "s:quest"], ["Gold", "g"]])
 	return a
 static func stock(k: String) -> Array:
 	var r := RandomNumberGenerator.new()

@@ -1,7 +1,7 @@
 extends Control
 # The Ashen Realms server. Holds accounts, characters, time, chat, parties, guilds, trades, the market and duels,
 # and decides which player's game runs the creatures of each area.
-const VERSION := "0.9.0"
+const VERSION := "0.9.1"
 const PARTY := 6
 const SLOTS := 4
 const FAR := 400.0
@@ -89,6 +89,7 @@ func _read(p: String) -> Dictionary:
 		if FileAccess.file_exists(p + e):
 			var f := FileAccess.open(p + e, FileAccess.READ)
 			var v: Variant = f.get_var() if f and f.get_length() > 4 else null
+			if v is Dictionary or v is Array: Old.fix(v)
 			if v is Dictionary:
 				return v
 	return {}

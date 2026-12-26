@@ -218,7 +218,7 @@ static func build(R: Rig, g: Geo) -> void:
 			cloth.call(c, 1.05)
 			g.bone = fa
 			g.ball(Vector3(s * (0.205 + wd), 1.17, 0.006), Vector3(0.047, 0.044, 0.05) * ka, 10, 6)
-			if c[3] in ["Obsidian", "Dragonbone"]:
+			if c[3] in ["Obsidian", "Drakebone"]:
 				R._t(g, [[Vector3(s * (0.215 + wd), 1.46, 0), 0.022, 0.022, ua], [Vector3(s * (0.29 + wd), 1.56, 0), 0.002, 0.002, ua]], 6)
 		g.worn(4 if h[3] != "" else 5)
 		if h[3] != "":
@@ -1073,7 +1073,7 @@ static func _hat(R: Rig, g: Geo, hd: Array, hs: float) -> void:
 						var f := [q, q + 1, q + n, q + 1, q + n + 1, q + n]
 						if side: f.reverse()
 						for x: int in f: g.ix.append(x)
-		if hd[2] and hd[3] in ["Dwarven", "Obsidian", "Dragonbone", "Dragonscale"]:
+		if hd[2] and hd[3] in ["Cogwrought", "Obsidian", "Drakebone", "Drakescale"]:
 			g.set_mat(34, Color(0.8, 0.75, 0.65), 0, 0.3)
 			for s: float in [-1.0, 1.0]: _tube(R, g, [Vector3(s * 0.08, 1.745, 0), Vector3(s * 0.135, 1.775, -0.01), Vector3(s * 0.155, 1.84, -0.03), Vector3(s * 0.15, 1.92, -0.045)], hs, 0.02, 0.002)
 	if l.get("crown", false):

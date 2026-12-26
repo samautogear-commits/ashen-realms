@@ -292,7 +292,7 @@ func _bones(g: Geo) -> void:  # the walking dead, down to the frame
 			g.bone = ua
 			g.ball(Vector3(s * 0.23, 1.46, 0), Vector3(0.115, 0.09, 0.115) * k, 8, 5)
 			g.ball(Vector3(s * 0.245, 1.4, 0), Vector3(0.1, 0.07, 0.105) * k, 8, 4)
-			if c[3] in ["Obsidian", "Dragonbone"]:
+			if c[3] in ["Obsidian", "Drakebone"]:
 				_t(g, [[Vector3(s * 0.25, 1.5, 0), 0.035, 0.035, ua], [Vector3(s * 0.37, 1.63, 0), 0.002, 0.002, ua]], 5)
 		if arms:
 			continue
@@ -460,7 +460,7 @@ func _bones(g: Geo) -> void:  # the walking dead, down to the frame
 			_t(g, [[H.call(0, 1.7, 0.008), 0.098 * hs, 0.116 * hs, b.head], [H.call(0, 1.715, 0.008), 0.097 * hs, 0.115 * hs, b.head]], 10, false)
 		else:
 			_t(g, [[H.call(0, 1.5, 0.03), 0.11, 0.1, b.chest, b.head, 0.5], [H.call(0, 1.6, 0.03), 0.093 * hs, 0.09 * hs, b.head], [H.call(0, 1.7, 0.02), 0.096 * hs, 0.108 * hs, b.head], [H.call(0, 1.77, 0.02), 0.075 * hs, 0.092 * hs, b.head], [H.call(0, 1.82, 0.05), 0.015 * hs, 0.02 * hs, b.head]], 10, false)
-		if hd[2] and hd[3] in ["Dwarven", "Obsidian", "Dragonbone", "Dragonscale"]:
+		if hd[2] and hd[3] in ["Cogwrought", "Obsidian", "Drakebone", "Drakescale"]:
 			g.set_mat(34, Color(0.8, 0.75, 0.65), 0, 0.3)
 			for s: float in [-1.0, 1.0]:
 				_t(g, [[H.call(s * 0.08, 1.75, 0), 0.022, 0.022, b.head], [H.call(s * 0.15, 1.82, -0.01), 0.015, 0.015, b.head], [H.call(s * 0.16, 1.93, -0.04), 0.002, 0.002, b.head]], 5)

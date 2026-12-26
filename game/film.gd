@@ -326,7 +326,7 @@ func s_magic() -> void:  # 3.2 s: fire, then lightning, at a pack
 		elif did[0] == 1 and t > 1.5:
 			did[0] = 2
 			p.busy = 0
-			p.cast("Chain Lightning")
+			p.cast("Leaping Lightning")
 		eye(gy(o + Vector3(lerpf(-2.8, 2.4, smoothstep(0, 1, u)), 0, 2.6), 1.5), o + Vector3(0, 1.2, -4.5), 58))
 func wide(ty: String, rg: int, hr: float, w := "clear") -> void:
 	var p: Dictionary = Quests.city(rg) if ty == "city" else q.find(ty, rg)

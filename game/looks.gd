@@ -76,7 +76,7 @@ func run(qa: Node) -> void:
 					at(h + Vector3(1.6, 1.7, -2.6), h + Vector3(0, 1.1, 0))
 				"magic", "spells", "breath":
 					var h := G.player.global_position
-					G.s.spells["Fireball"] = 1
+					G.s.spells["Blazing Orb"] = 1
 					at(h + Vector3(5, 2.4, 7), h + Vector3(0, 1.2, -4))
 				_: at(up(p + Vector3(30, 0, 34), 7.5), p + Vector3(0, 4, 0))
 		await q.wait(4.0)

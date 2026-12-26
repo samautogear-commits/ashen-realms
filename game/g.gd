@@ -14,7 +14,7 @@ static var net: Net
 static var deeds: Deeds
 static var on := false  # playing on a server
 static var rng := RandomNumberGenerator.new()
-const REG := ["Frosthelm", "Eldergrove", "Blackmarsh Hollow", "Ironvale", "Ashen Peaks", "The Shattered Coast", "Hollowdeep", "The Withered Lands", "Goldenreach", "Stormfang Highlands"]
+const REG := ["Frosthelm", "Eldergrove", "Blackmarsh Hollow", "Ironvale", "Ashen Peaks", "The Shattered Coast", "Hollowdeep", "The Withered Lands", "Goldenreach", "Galefang Highlands"]
 static func floor_y(p: Vector3) -> float:
 	return inside.floor_y(p) if inside else world.height(p.x, p.z)
 static func near_d(p: Vector3) -> float:  # distance to the closest player, whoever that is

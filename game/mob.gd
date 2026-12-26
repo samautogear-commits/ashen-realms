@@ -98,7 +98,7 @@ func init(o: Dictionary) -> void:
 			elif d.has("helm") or (a in ["Iron", "Steel", "Silver"] and r.randf() < 0.6 and not lk.get("crown", false)):
 				e.head = {"m": a}
 	if d.has("wp"):
-		var mats := ["Iron", "Steel", "Silver", "Elven", "Dwarven", "Obsidian", "Dragonbone"]
+		var mats := ["Iron", "Steel", "Silver", "Leafsilver", "Cogwrought", "Obsidian", "Drakebone"]
 		weapon = Items.weapon(G.pick(d.wp, r), mats[clampi(lv / 5 + (1 if chief else 0), 0, 6)], Items.roll_q(r, 0.6 if chief else 0.0), lv, r)
 		e.weapon = weapon
 		if d.has("shield") and Items.WT[weapon.t][4] == 0:
@@ -784,7 +784,7 @@ func _pending(dt: float) -> void:
 		"meteor":
 			Magic.cast(self, "Meteor Shower", (tg - mid()).normalized(), dmg * m / 52.0, true)
 		"storm":
-			Magic.cast(self, "Lightning Storm", (tg - mid()).normalized(), dmg * m / 44.0, true)
+			Magic.cast(self, "Thousand Bolts", (tg - mid()).normalized(), dmg * m / 44.0, true)
 		"wave":
 			for i in 5:
 				var dv := (tg - global_position)

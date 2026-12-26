@@ -1,5 +1,5 @@
 class_name Mote extends MeshInstance3D
-# A wisp of a fallen foe: red mends health, blue restores magicka, green restores stamina.
+# A wisp of a fallen foe: red mends health, blue restores mana, green restores stamina.
 var k := 0
 var t := 0.0
 var v := Vector3.ZERO

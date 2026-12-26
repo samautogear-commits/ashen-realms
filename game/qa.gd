@@ -131,7 +131,7 @@ func t_folk() -> void:  # people of every kind, from the front, the side and the
 	await go(find("town", 3).pos + Vector3(6, 0, 10))
 	var at := G.player.global_position + Vector3(0, 0, 14)
 	var L: Array = []
-	var W := [["Human", {"fem": true, "style": 5}, {"cape": Color(0.5, 0.1, 0.1)}], ["Saurian", {}, {"cape": Color(0.15, 0.25, 0.45), "chest": Items.armor("chest", "Cloth"), "legs": Items.armor("legs", "Cloth"), "feet": Items.armor("feet", "Leather")}], ["Beastfolk", {}, {"chest": Items.armor("chest", "Leather"), "legs": Items.armor("legs", "Leather"), "feet": Items.armor("feet", "Leather"), "hands": Items.armor("hands", "Leather")}], ["Dragonkin", {}, {"cape": Color(0.2, 0.2, 0.22), "chest": Items.armor("chest", "Steel"), "legs": Items.armor("legs", "Steel"), "feet": Items.armor("feet", "Steel")}], ["Human", {"robe": true}, {"chest": Items.armor("chest", "Cloth"), "feet": Items.armor("feet", "Cloth")}]]
+	var W := [["Human", {"fem": true, "style": 5}, {"cape": Color(0.5, 0.1, 0.1)}], ["Saurian", {}, {"cape": Color(0.15, 0.25, 0.45), "chest": Items.armor("chest", "Cloth"), "legs": Items.armor("legs", "Cloth"), "feet": Items.armor("feet", "Leather")}], ["Furfolk", {}, {"chest": Items.armor("chest", "Leather"), "legs": Items.armor("legs", "Leather"), "feet": Items.armor("feet", "Leather"), "hands": Items.armor("hands", "Leather")}], ["Drakekin", {}, {"cape": Color(0.2, 0.2, 0.22), "chest": Items.armor("chest", "Steel"), "legs": Items.armor("legs", "Steel"), "feet": Items.armor("feet", "Steel")}], ["Human", {"robe": true}, {"chest": Items.armor("chest", "Cloth"), "feet": Items.armor("feet", "Cloth")}]]
 	for i in W.size():
 		var l: Dictionary = Player.RACES[W[i][0]][2].duplicate(true)
 		l.merge(W[i][1], true)
@@ -245,8 +245,8 @@ func t_fight() -> void:
 	await shot("f_block")
 	Input.action_release("block")
 	p.mp = 200
-	G.s.spells["Fireball"] = 1
-	p.cast("Fireball")
+	G.s.spells["Blazing Orb"] = 1
+	p.cast("Blazing Orb")
 	await wait(0.45)
 	await shot("f_cast")
 	var h := m.hp
@@ -350,7 +350,7 @@ func cam_at(p: Vector3, look: Vector3) -> void:
 	c.look_at(look)
 	c.current = true
 func t_magic() -> void:
-	await start("High Elf", "Apprentice", 30)
+	await start("Silver Elf", "Apprentice", 30)
 	god_on()
 	await go(Quests.arena("thromgar").pos + Vector3(0, 0, 20), 0.0, -0.05)
 	for a in G.actors.duplicate():
@@ -517,7 +517,7 @@ func press(i: int) -> void:
 	var bs := G.ui.win.find_children("*", "Button", true, false)
 	if bs.size() > i: bs[i].pressed.emit()
 func t_save() -> void:
-	await start("Orc", "Hunter", 5)
+	await start("Tuskfolk", "Hunter", 5)
 	var p := G.player
 	G.s.gold = 777
 	G.game.give(Items.gear(9, G.rng, 1.0))
@@ -528,7 +528,7 @@ func t_save() -> void:
 	G.s.gold = 1
 	await G.game.load_game("qatest")
 	await wait(0.5)
-	ok(G.s.gold == 777 and G.s.inv.size() == n and G.s.race == "Orc", "save restored")
+	ok(G.s.gold == 777 and G.s.inv.size() == n and G.s.race == "Tuskfolk", "save restored")
 	ok(G.player.global_position.distance_to(pos) < 3, "position restored %s" % G.player.global_position.distance_to(pos))
 	ok(not G.player.eq("weapon").is_empty(), "equipment restored")
 	G.s.allies.append(G.game._advent(5, G.rng))
@@ -1072,7 +1072,7 @@ func t_bars() -> void:  # the bars must follow, although they are only drawn whe
 	G.player.hp = G.player.mhp * 0.35
 	G.player.mp = 5
 	G.player.yaw += 1.2
-	G.s.hot[2] = "sp:Firebolt"
+	G.s.hot[2] = "sp:Ember Dart"
 	await wait(2.5)
 	await shot("bars_b")
 	G.ui.pause_menu()
@@ -2004,7 +2004,7 @@ func t_old() -> void: # characters made with older versions
 		print("INFO now playing ", G.game.playing, " level ", G.s.lv, "/", b.lv, " gold ", G.s.gold, "/", b.gold, " v ", G.s.v)
 		ok(G.game.playing and G.player != null and G.s.lv == b.lv and G.s.gold == b.gold and G.s.v == G.game.VERSION, "the old save opens")
 		await shot("old_save")
-	await start("Orc", "Hunter", 5)
+	await start("Tuskfolk", "Hunter", 5)
 	var c := Quests.city(3)
 	await go(c.pos + Vector3(60, 0, 20))
 	G.game.save("qaold")

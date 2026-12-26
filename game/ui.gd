@@ -609,7 +609,7 @@ func slots(saving: bool, back: Callable) -> void:
 	var v := window(Vector2(720, 520), "Save Game" if saving else "Load Game")
 	for s: String in (["slot1", "slot2", "slot3"] if saving else ["auto", "quick", "slot1", "slot2", "slot3"]):
 		var p: Dictionary = G.game.peek(s)
-		var n: String = {"auto": "Autosave", "quick": "Quicksave", "slot1": "Slot 1", "slot2": "Slot 2", "slot3": "Slot 3"}[s]
+		var n: String = {"auto": "Autosave", "quick": "Fast save", "slot1": "Slot 1", "slot2": "Slot 2", "slot3": "Slot 3"}[s]
 		var t := n + ":  empty"
 		if not p.is_empty(): t = "%s:  %s, level %d %s, %s   (%s)" % [n, p.name, p.lv, p.race, p.get("where", ""), p.get("stamp", "")]
 		v.add_child(btn(t, func() -> void:
@@ -768,7 +768,7 @@ class Cells extends RefCounted:
 	var a := []
 	func add_child(c: Control) -> void: a.append(c)
 
-const HELP := [["Ember Flask: health", "V"], ["Star Flask: magicka and stamina", "B"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and fast travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Secret room with everything, in and out", "Backspace"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
+const HELP := [["Ember Flask: health", "V"], ["Star Flask: mana and stamina", "B"], ["Lock on to a foe", "G or middle mouse"], ["Refill flasks, set your waking place", "Rest at a memory fire"], ["Move", "W A S D"], ["Look", "Mouse"], ["Attack (hold for a heavy blow)", "Left mouse"], ["Guard, or strike with the off hand", "Right mouse"], ["Parry", "Guard just before a blow lands"], ["Shield bash", "Attack while guarding"], ["Cast the chosen spell", "Q"], ["Hotbar: choose a spell, press again to cast", "1 to 8"], ["Use, talk, open", "E"], ["Jump", "Space"], ["Fly, and land again", "Space twice"], ["Fly higher or lower", "Mouse wheel up or down"], ["Fly at a thousand miles an hour", "Shift while flying"], ["Climb in dragon flight", "Space"], ["Sprint", "Shift"], ["Dodge roll", "Alt"], ["Sneak / descend in dragon flight", "Ctrl"], ["First or third person (wheel: distance)", "F"], ["Mount", "H"], ["Take an echo from the fallen", "Z"], ["Draw or lower weapons", "R"], ["Inventory", "I or Tab"], ["Spells", "P"], ["Skills", "K"], ["Map and quick travel", "M"], ["Turn the map", "Hold the right mouse button"], ["Gold mark over somebody", "They have a story to tell: press E"], ["Journal", "J"], ["Character, party and factions", "C"], ["Wait or rest", "T"], ["Secret room with everything, in and out", "Backspace"], ["Quick save, quick load", "F5, F9"], ["Online: talk", "Enter. Start with /all, /party, /guild or /w name"], ["Online: raids, arena, groups, guild, territory, businesses, market", "O"], ["Online: answer an invitation", "Y or N"], ["Controller", "Sticks move and look, triggers attack and guard, A use, B dodge, Y jump, RB cast"]]
 func help(back: Callable) -> void:
 	split = true
 	var v := window(Vector2(900, 720), "How to Play")
@@ -1019,7 +1019,7 @@ func stats_text(i: Dictionary, vs := {}) -> String:
 			if not vs.is_empty() and vs.k == "weapon":
 				var df := Items.dmg(i) - Items.dmg(vs)
 				t += "  [color=%s](%+.1f)[/color]" % ["#8fd36a" if df >= 0 else "#e2664e", df]
-			t += "\n%s, swing %.2f s\n" % ["Two-handed" if Items.WT[i.t][4] else "One-handed", Items.WT[i.t][2]]
+			t += "\n%s, swing %.2f s\n" % ["Great weapon" if Items.WT[i.t][4] else "Small weapon", Items.WT[i.t][2]]
 		elif i.k == "armor" and i.a > 0:
 			t += "Armour %.1f" % Items.arm(i)
 			if not vs.is_empty():
@@ -1258,7 +1258,7 @@ func _magic(v: VBoxContainer) -> void:
 
 func _skills(v: VBoxContainer) -> void:
 	var two := spread(v)
-	two[0].add_child(label("Level %d    Perk points %d    Attribute points %d" % [G.s.lv, G.s.perk, G.s.stat], 21, GOLD, true, true))
+	two[0].add_child(label("Level %d    Talent points %d    Attribute points %d" % [G.s.lv, G.s.perk, G.s.stat], 21, GOLD, true, true))
 	var row := hbox(10)
 	two[1].add_child(row)
 	for a: Array in [["Health +12", "up_hp"], ["Mana +12", "up_mp"], ["Stamina +12", "up_sp"]]:
@@ -1411,7 +1411,7 @@ func _char(v: VBoxContainer) -> void:
 	a.add_child(label(res, 18, DIM))
 	var b := vbox(6)
 	two[1].add_child(scroll(b))
-	b.add_child(label("Companions", 24, GOLD, true))
+	b.add_child(label("Fellow travellers", 24, GOLD, true))
 	if G.s.allies.is_empty(): b.add_child(label("You travel alone. Adventurers can be hired in taverns.", 18, DIM))
 	for al: Dictionary in G.s.allies: b.add_child(label("%s, level %d %s, %s" % [al.name, al.lv, al.cls, "devoted" if al.like > 40 else "friendly" if al.like > 15 else "uneasy" if al.like < 0 else "content"], 19))
 	b.add_child(label("Mounts", 24, GOLD, true))
@@ -1498,7 +1498,7 @@ func stock(id: String, role: String, lv: int) -> Dictionary:
 			"weapon": L.append(Items.weapon(G.pick(Items.WT.keys()), Items.pick_mat(Items.WM, l, r), mini(3, Items.roll_q(r)), l, r))
 			"armor": L.append(Items.armor(G.pick(Items.SLOTS.keys()), Items.pick_mat(Items.AM, l, r), mini(3, Items.roll_q(r)), l, r))
 			"cloth_": L.append(Items.armor(G.pick(["head", "chest", "hands", "legs", "feet"]), "Cloth", r.randi_range(1, 3), l, r))
-			"light": L.append(Items.armor(G.pick(["head", "chest", "hands", "legs", "feet"]), "Leather" if l < 11 else "Elven", r.randi_range(0, 3), l, r))
+			"light": L.append(Items.armor(G.pick(["head", "chest", "hands", "legs", "feet"]), "Leather" if l < 11 else "Leafsilver", r.randi_range(0, 3), l, r))
 			"jewel": L.append(Items.jewel(r.randi_range(1, 3), l, r))
 			"tome": L.append(Items.tome(Magic.random_spell(l + 3, r)))
 			"staff": L.append(Items.weapon(G.pick(["staff", "wand"]), Items.pick_mat(Items.WM, l, r), r.randi_range(1, 3), l, r))
@@ -1921,7 +1921,7 @@ func talk(m: Mob) -> void:
 				Quests.start(qq)], ["Not now.", close]])])
 	o.append(["What news is there?", func() -> void: say_win(m, _news(m), [["I see.", func() -> void: talk(m)]])])
 	var pk := "pers%s_%d" % [n.id, G.day()]
-	if n.role != "guard" and mem.disp < 60 and not G.s.flags.has(pk): o.append(["Flatter them. (Speech)", func() -> void:
+	if n.role != "guard" and mem.disp < 60 and not G.s.flags.has(pk): o.append(["Flatter them. (Good Words)", func() -> void:
 		G.s.flags[pk] = 1
 		if G.rng.randf() < 0.45 + G.player.sk("speech") * 0.006 + G.player.pk("pers"):
 			G.game.remember(n.id, 14)
@@ -1955,7 +1955,7 @@ func _ally(m: Mob) -> void:
 	say_win(m, {"loyal": "I am with you.", "greedy": "Is this about money?", "grim": "Say it.", "merry": "You look like someone with a plan. Or wind."}[a.mood], [["Follow me." if stay else "Wait here.", func() -> void:
 		a.stay = not stay
 		close()], ["Tell me about yourself.", func() -> void:
-		var t: String = {"loyal": "I was a sergeant at Vigil's End. I came home early. No one else did. So now I stand next to people.", "greedy": "I had a shop in Goldenreach. It burned. Insurance is a lie told by men in soft hats. I am starting again, one purse at a time.", "grim": "I dug graves in the Withered Lands. After the third week they were digging themselves out. I changed trades.", "merry": "I have been thrown out of every tavern from Saltspire to Stormhall. I am doing the rest of the realm now."}[a.mood]
+		var t: String = {"loyal": "I was a sergeant at Watch's End. I came home early. No one else did. So now I stand next to people.", "greedy": "I had a shop in Goldenreach. It burned. Insurance is a lie told by men in soft hats. I am starting again, one purse at a time.", "grim": "I dug graves in the Withered Lands. After the third week they were digging themselves out. I changed trades.", "merry": "I have been thrown out of every tavern from Saltspire to Stormhall. I am doing the rest of the realm now."}[a.mood]
 		if a.like > 40: t += "\n\nI have not told many people that. I am glad it was you."
 		say_win(m, t, [["I am glad you are here.", func() -> void:
 			if not G.s.flags.has("bond%d" % a.seed):
@@ -1980,7 +1980,7 @@ func arrest(g: Mob) -> void:
 		G.game.jail()], ["Never.", func() -> void:
 		close()
 		G.game.crime("assault", 40, g)]]
-	if G.player.sk("speech") >= 10: o.insert(1, ["You have the wrong person. (Speech)", func() -> void:
+	if G.player.sk("speech") >= 10: o.insert(1, ["You have the wrong person. (Good Words)", func() -> void:
 		if G.rng.randf() < 0.25 + G.player.sk("speech") * 0.007 + G.player.pk("pers"):
 			G.s.bounty = 0
 			G.player.gain("speech", 40)
@@ -2135,7 +2135,7 @@ func rest_menu() -> void:
 	var sd: int = G.game.count("seed")
 	var o := []
 	for i in 2:
-		var nm: String = ["Ember Flask (health)", "Star Flask (magicka and stamina)"][i]
+		var nm: String = ["Ember Flask (health)", "Star Flask (mana and stamina)"][i]
 		o.append(["Deepen the %s: %d sips to %d.  One Memory Seed." % [nm, G.s.flaskm[i], G.s.flaskm[i] + 1], func() -> void:
 			G.game.take_item("seed", 1)
 			G.s.flaskm[i] += 1
@@ -2178,7 +2178,7 @@ func cost_text(c: Dictionary) -> String:
 func craft(st: String, page := "") -> void:
 	book = false
 	tab = "craft"
-	var title: String = {"forge": "Forge", "alchemy": "Alchemy", "cook": "Cooking", "enchant": "Enchanting"}[st]
+	var title: String = {"forge": "Forge", "alchemy": "Brewing", "cook": "Cooking", "enchant": "Rune Craft"}[st]
 	var v := window(Vector2(980, 720), title)
 	if st == "forge":
 		if page == "": page = "smelt"
@@ -2240,7 +2240,7 @@ func craft(st: String, page := "") -> void:
 				G.sfx("anvil")
 				craft(st, page), u < cap and G.game.can(c), Items.col(i)))
 	else:
-		l.add_child(label("One soul crystal and one gem bind an enchantment to an item that has none.", 18, DIM))
+		l.add_child(label("One echo crystal and one gem bind an enchantment to an item that has none.", 18, DIM))
 		var gems := {"ruby": ["fire", "hp"], "sapphire": ["frost", "mp"], "emerald": ["poison", "sp"], "amethyst": ["shock", "spell"], "diamond": ["holy", "crit"]}
 		for i: Dictionary in sorted(G.s.inv):
 			if i.get("k", "") not in ["weapon", "armor"] or not i.e.is_empty(): continue
@@ -2263,7 +2263,7 @@ func craft(st: String, page := "") -> void:
 				b.tooltip_text = "Adds " + (Items.WE if i.k == "weapon" else Items.AE)[e][1].trim_prefix("% ")
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				row.add_child(b)
-		l.add_child(label("Soul crystals %d     " % G.game.count("crystal") + cost_text({"ruby": 1, "sapphire": 1, "emerald": 1, "amethyst": 1, "diamond": 1}), 17, DIM))
+		l.add_child(label("Echo crystals %d     " % G.game.count("crystal") + cost_text({"ruby": 1, "sapphire": 1, "emerald": 1, "amethyst": 1, "diamond": 1}), 17, DIM))
 	v.add_child(btn("Done", close))
 
 # ---------- lock picking: stop the sweeping pick inside the notch, once per pin ----------
@@ -2325,7 +2325,7 @@ func _lock_hit() -> void:
 		G.game.take_item("pick", 1)
 		G.sfx("block", Vector3.INF, -8, 1.8)
 		G.player.gain("lockpick", 2)
-		toast("The pick snaps.")
+		toast("The wire snaps.")
 		if G.game.count("pick") <= 0: close()
 
 class LockView extends Node3D:  # the lock itself, with the pick and the bent wire sticking in it
@@ -3087,7 +3087,7 @@ class Hud extends Control:
 		if not ui.lp.is_empty():
 			txt(ui.lp.nm, Vector2(size.x * 0.5, size.y - 118), 30, UI.GOLD, true)
 			txt("Press E or click when the pick is on the glowing gold.   Esc: give up", Vector2(size.x * 0.5, size.y - 80), 21, UI.CREAM, true)
-			txt("Lockpicks: %d" % G.game.count("pick"), Vector2(size.x * 0.5, size.y - 50), 19, UI.CREAM, true)
+			txt("Lock wires: %d" % G.game.count("pick"), Vector2(size.x * 0.5, size.y - 50), 19, UI.CREAM, true)
 		if not ui.open_win: _keys(W, H)
 		_msgs(W, H)
 	func _keys(W: float, H: float) -> void:  # the first level: big stone keys that say what to press

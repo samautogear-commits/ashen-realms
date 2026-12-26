@@ -44,8 +44,8 @@ var fly := false
 var cur_look := {}
 var lamp := OmniLight3D.new()
 var lock: Mob = null
-static var RACES := {"Human": ["Adaptable people of Ironvale. Learn every skill 10% faster.", {"xp": 10}, {}], "High Elf": ["Long-lived scholars. +50 mana, but frail against shock.", {"mp": 50, "hp": -10, "rshock": -15}, {"s": 1.06, "ears": 0.1, "skin": Color(0.94, 0.86, 0.68), "bulk": 0.92}], "Forest Elf": ["Hunters of Eldergrove. Bows hit 15% harder, 15% harder to detect.", {"bow": 15, "stealth": 15, "hp": -5}, {"s": 0.97, "ears": 0.09, "skin": Color(0.78, 0.66, 0.48), "bulk": 0.9}], "Dark Elf": ["Exiles of the ash. 30% fire resistance, +10% spell power.", {"rfire": 30, "spell": 10, "sp": -10}, {"ears": 0.09, "skin": Color(0.42, 0.45, 0.55), "eyes": Color(0.9, 0.2, 0.15), "bulk": 0.93}], "Orc": ["Built for war. +30 health, +10% melee damage, weaker magic.", {"hp": 30, "melee": 10, "spell": -10}, {"s": 1.08, "skin": Color(0.42, 0.52, 0.36), "tusks": 0.04, "jaw": 1.2, "bulk": 1.22, "ears": 0.03}], "Dwarf": ["Stout delvers of Hollowdeep. +40 carrying capacity, +20 armour, short stride.", {"carry": 40, "arm": 20, "speed": -5}, {"s": 0.8, "bulk": 1.3, "head": 1.12, "beard": 3}], "Beastfolk": ["Swift and sharp-eared. +8% speed, +8% critical chance.", {"speed": 8, "crit": 8, "mp": -10}, {"layer": 37, "skin": Color(0.62, 0.45, 0.3), "ears": 0.07, "snout": 0.05, "tail": true, "style": 0}], "Saurian": ["Reptilian marsh people. Immune to most poison, heal steadily.", {"rpoison": 80, "hreg": 4, "rfrost": -20}, {"layer": 35, "skin": Color(0.4, 0.58, 0.38), "snout": 0.09, "ears": -1, "tail": true, "style": 0, "horns": 0.05}], "Undead": ["Returned from a grave. Immune to poison, 30% frost resistance, burned by fire.", {"rpoison": 100, "rfrost": 30, "rfire": -25, "leech": 2}, {"skin": Color(0.66, 0.7, 0.6), "eyes": Color(0.5, 1, 0.8), "eyeglow": 1.5, "bulk": 0.86}], "Dragonkin": ["Blood of the old kings. 40% fire resistance, +15 health, +15 mana.", {"rfire": 40, "hp": 15, "mp": 15, "speed": -3}, {"s": 1.08, "layer": 35, "skin": Color(0.62, 0.26, 0.2), "snout": 0.07, "ears": -1, "tail": true, "horns": 0.16, "style": 0, "bulk": 1.1}]}
-const BG := {"Wanderer": ["A little of everything.", ["sword", "hp1", "bread"], {}], "Soldier": ["Steel, a shield and a sore back.", ["sword", "shield"], {"onehand": 5, "block": 5, "heavy": 3}], "Berserker": ["One very large axe.", ["battleaxe"], {"twohand": 8, "light": 3}], "Hunter": ["A bow and forty arrows.", ["bow", "arrow"], {"archery": 8, "stealth": 4}], "Thief": ["Two daggers and a set of picks.", ["dagger", "dagger", "pick"], {"stealth": 6, "lockpick": 6, "pickpocket": 4}], "Apprentice": ["A staff and two spells.", ["staff", "Firebolt", "Ice Lance"], {"Fire": 5, "Frost": 5}], "Acolyte": ["Light, mending and a mace.", ["mace", "Dawnlight", "Mend"], {"Healing": 8, "onehand": 3}], "Gravedigger": ["You know what is under the ground.", ["scythe", "Raise Fallen"], {"Necromancy": 8, "twohand": 3}]}
+static var RACES := {"Human": ["Adaptable people of Ironvale. Learn every skill 10% faster.", {"xp": 10}, {}], "Silver Elf": ["Long-lived scholars. +50 mana, but frail against shock.", {"mp": 50, "hp": -10, "rshock": -15}, {"s": 1.06, "ears": 0.1, "skin": Color(0.94, 0.86, 0.68), "bulk": 0.92}], "Grove Elf": ["Hunters of Eldergrove. Bows hit 15% harder, 15% harder to detect.", {"bow": 15, "stealth": 15, "hp": -5}, {"s": 0.97, "ears": 0.09, "skin": Color(0.78, 0.66, 0.48), "bulk": 0.9}], "Ember Elf": ["Exiles of the ash. 30% fire resistance, +10% spell power.", {"rfire": 30, "spell": 10, "sp": -10}, {"ears": 0.09, "skin": Color(0.42, 0.45, 0.55), "eyes": Color(0.9, 0.2, 0.15), "bulk": 0.93}], "Tuskfolk": ["Built for war. +30 health, +10% melee damage, weaker magic.", {"hp": 30, "melee": 10, "spell": -10}, {"s": 1.08, "skin": Color(0.42, 0.52, 0.36), "tusks": 0.04, "jaw": 1.2, "bulk": 1.22, "ears": 0.03}], "Dwarf": ["Stout delvers of Hollowdeep. +40 carrying capacity, +20 armour, short stride.", {"carry": 40, "arm": 20, "speed": -5}, {"s": 0.8, "bulk": 1.3, "head": 1.12, "beard": 3}], "Furfolk": ["Swift and sharp-eared. +8% speed, +8% critical chance.", {"speed": 8, "crit": 8, "mp": -10}, {"layer": 37, "skin": Color(0.62, 0.45, 0.3), "ears": 0.07, "snout": 0.05, "tail": true, "style": 0}], "Saurian": ["Reptilian marsh people. Immune to most poison, heal steadily.", {"rpoison": 80, "hreg": 4, "rfrost": -20}, {"layer": 35, "skin": Color(0.4, 0.58, 0.38), "snout": 0.09, "ears": -1, "tail": true, "style": 0, "horns": 0.05}], "Undead": ["Returned from a grave. Immune to poison, 30% frost resistance, burned by fire.", {"rpoison": 100, "rfrost": 30, "rfire": -25, "leech": 2}, {"skin": Color(0.66, 0.7, 0.6), "eyes": Color(0.5, 1, 0.8), "eyeglow": 1.5, "bulk": 0.86}], "Drakekin": ["Blood of the old kings. 40% fire resistance, +15 health, +15 mana.", {"rfire": 40, "hp": 15, "mp": 15, "speed": -3}, {"s": 1.08, "layer": 35, "skin": Color(0.62, 0.26, 0.2), "snout": 0.07, "ears": -1, "tail": true, "horns": 0.16, "style": 0, "bulk": 1.1}]}
+const BG := {"Wanderer": ["A little of everything.", ["sword", "hp1", "bread"], {}], "Soldier": ["Steel, a shield and a sore back.", ["sword", "shield"], {"onehand": 5, "block": 5, "heavy": 3}], "Battle-Mad": ["One very large axe.", ["battleaxe"], {"twohand": 8, "light": 3}], "Hunter": ["A bow and forty arrows.", ["bow", "arrow"], {"archery": 8, "stealth": 4}], "Thief": ["Two daggers and a set of picks.", ["dagger", "dagger", "pick"], {"stealth": 6, "lockpick": 6, "pickpocket": 4}], "Apprentice": ["A staff and two spells.", ["staff", "Ember Dart", "Ice Thorn"], {"Fire": 5, "Frost": 5}], "Acolyte": ["Light, mending and a mace.", ["mace", "Dawnlight", "Mend"], {"Healing": 8, "onehand": 3}], "Gravedigger": ["You know what is under the ground.", ["scythe", "Raise Fallen"], {"Necromancy": 8, "twohand": 3}]}
 func setup() -> void:
 	G.player = self
 	lamp.light_color = Color(1, 0.86, 0.66)
@@ -137,15 +137,15 @@ func recalc() -> void:
 		st.crit += 8
 	if s.fac.get("Gilded Rats", 0) >= 3:
 		st.stealth += 15
-	if s.fac.get("Dragonwardens", 0) >= 3:
+	if s.fac.get("Drakewardens", 0) >= 3:
 		st.rfire += 20
 	if s.fac.get("Crimson Court", 0) >= 3:
 		st.leech += 4
 	if s.fac.get("Wildborn", 0) >= 3:
 		st.speed += 8
-	if s.fac.get("Brotherhood of Ash", 0) >= 3:
+	if s.fac.get("Circle of Ash", 0) >= 3:
 		st.mp += 40
-	if s.fac.get("Royal Legion", 0) >= 3:
+	if s.fac.get("Royal Banner", 0) >= 3:
 		st.arm += 25
 	if s.fac.get("Free Companies", 0) >= 3:
 		st.hp += 35
@@ -887,7 +887,7 @@ func die(from: Actor) -> void:
 		return
 	G.game.player_died(from)
 # ---------- flasks and lock-on ----------
-func sip(i: int) -> void:  # 0 mends health, 1 restores magicka and stamina
+func sip(i: int) -> void:  # 0 mends health, 1 restores mana and stamina
 	if busy > 0 or roll_t > 0 or swim or dead or stag > 0:
 		return
 	if G.deeds.kind() == "pit":

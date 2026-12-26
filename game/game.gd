@@ -1,5 +1,5 @@
 extends Node3D
-const VERSION := "0.9.0"
+const VERSION := "0.9.1"
 var playing := false
 var god := false
 var in_city := false
@@ -141,7 +141,7 @@ func make_hero(o: Dictionary) -> void:
 	G.s = s
 	var b: Array = Player.BG[s.bg]
 	for sl: String in ["chest", "legs", "feet"]:
-		var a := Items.armor(sl, "Leather" if s.bg in ["Soldier", "Berserker", "Hunter", "Thief"] else "Cloth")
+		var a := Items.armor(sl, "Leather" if s.bg in ["Soldier", "Battle-Mad", "Hunter", "Thief"] else "Cloth")
 		if s.has("wear"): a.tint = s.wear[sl]
 		give(a, true)
 	for k: String in b[1]:
@@ -279,6 +279,9 @@ static func peek(slot: String) -> Dictionary:
 			continue
 		var v: Variant = f.get_var()
 		if v is Dictionary and v.has("lv"):
+			if not v.has("wv"):
+				Old.fix(v)
+				v["wv"] = 1
 			return v
 	return {}
 func _anew(s: Dictionary) -> void:  # the story is a new one since 0.9.0: it begins again, everything else is kept
@@ -589,7 +592,7 @@ func helpers(s: Dictionary) -> void:  # everybody who was won over comes to the 
 		var a := PI * (0.2 + 0.6 * i / maxf(1, L.size() - 1))
 		var at: Vector3 = p.pos + Vector3(cos(a), 0, sin(a)) * 27
 		at.y = G.world.height(at.x, at.z)
-		var n := person(L[i], 9100 + Camp.NAMED.keys().find(L[i]) if L[i] != "guard" else 9200 + i, p, at, {"name": Camp.NAMED.get(L[i], ["Soldier of the Legion", "Free Company soldier", "Soldier of the Wall"][i % 3]), "post": at})
+		var n := person(L[i], 9100 + Camp.NAMED.keys().find(L[i]) if L[i] != "guard" else 9200 + i, p, at, {"name": Camp.NAMED.get(L[i], ["Soldier of the Banner", "Free Company soldier", "Soldier of the Wall"][i % 3]), "post": at})
 		n.set_meta("helper", true)
 		n.mhp *= 6
 		n.hp = n.mhp
@@ -977,11 +980,11 @@ func _advent(sd: int, r: RandomNumberGenerator) -> Dictionary:
 	return {"name": Names.full(r), "cls": cls, "look": Mobs.rand_look(r, {"robe": cls == "mage"}), "seed": sd, "lv": maxi(1, G.s.lv), "like": 10, "fee": 60 + sd % 5 * 25, "mood": ["loyal", "greedy", "grim", "merry"][sd / 7 % 4]}
 func ally_eq(a: Dictionary) -> Dictionary:
 	var t := clampi(a.lv / 5, 0, 4)
-	var m: String = {"warrior": ["Iron", "Steel", "Silver", "Dwarven", "Obsidian"], "archer": ["Leather", "Leather", "Elven", "Elven", "Dragonscale"], "mage": ["Cloth", "Cloth", "Cloth", "Elven", "Elven"]}[a.cls][t]
+	var m: String = {"warrior": ["Iron", "Steel", "Silver", "Cogwrought", "Obsidian"], "archer": ["Leather", "Leather", "Leafsilver", "Leafsilver", "Drakescale"], "mage": ["Cloth", "Cloth", "Cloth", "Leafsilver", "Leafsilver"]}[a.cls][t]
 	var e := {}
 	for s: String in ["chest", "legs", "feet", "hands"]:
 		e[s] = {"m": m} if m != "Cloth" else {"m": m, "tint": Color(0.25, 0.3, 0.5)}
-	var w: String = ["Iron", "Steel", "Silver", "Dwarven", "Obsidian"][t]
+	var w: String = ["Iron", "Steel", "Silver", "Cogwrought", "Obsidian"][t]
 	e.weapon = Items.weapon({"warrior": "sword", "archer": "bow", "mage": "staff"}[a.cls], w)
 	if a.cls == "warrior":
 		e.shield = Items.armor("shield", "Steel")
@@ -989,7 +992,7 @@ func ally_eq(a: Dictionary) -> Dictionary:
 	return e
 func spawn_ally(a: Dictionary) -> void:
 	var e := ally_eq(a)
-	var d := {"n": a.name, "team": "player", "hp": {"warrior": 130, "archer": 90, "mage": 80}[a.cls], "d": {"warrior": 13, "archer": 12, "mage": 14}[a.cls], "sp": 5.6, "look": a.look, "snd": "grunt", "xp": 0, "blk": 0.4 if a.cls == "warrior" else 0.0, "atk": {"warrior": [["melee", 1, 1.1], ["heavy", 1.7, 6]], "archer": [["bow", 1, 1.6]], "mage": [["bolt", 1, 2.0, "Firebolt"], ["bolt", 1.3, 7, "Chain Lightning"]]}[a.cls]}
+	var d := {"n": a.name, "team": "player", "hp": {"warrior": 130, "archer": 90, "mage": 80}[a.cls], "d": {"warrior": 13, "archer": 12, "mage": 14}[a.cls], "sp": 5.6, "look": a.look, "snd": "grunt", "xp": 0, "blk": 0.4 if a.cls == "warrior" else 0.0, "atk": {"warrior": [["melee", 1, 1.1], ["heavy", 1.7, 6]], "archer": [["bow", 1, 1.6]], "mage": [["bolt", 1, 2.0, "Ember Dart"], ["bolt", 1.3, 7, "Leaping Lightning"]]}[a.cls]}
 	var c := G.player.global_position + G.player.global_basis.z * 2.5 + Vector3(G.rng.randf_range(-1.5, 1.5), 0, 0)
 	c.y = G.floor_y(c)
 	a.lv = maxi(a.lv, G.s.lv)
@@ -1332,7 +1335,7 @@ func find_focus() -> Dictionary:
 		for h: Array in Flora.near(G.world, p.global_position, 3.4):
 			var q: Array = h[0]
 			var k: int = q[0]
-			var lb: String = {12: "Mine ore vein", 13: "Gather moonpetal", 14: "Gather glowcap", 15: "Break soul crystal"}.get(k, "Chop wood" if k < 9 and count("hatchet") > 0 else "")
+			var lb: String = {12: "Mine ore vein", 13: "Gather moonpetal", 14: "Gather glowcap", 15: "Break echo crystal"}.get(k, "Chop wood" if k < 9 and count("hatchet") > 0 else "")
 			if lb != "":
 				ck.call(q[1] + Vector3(0, 0.9 if k < 9 or k == 12 else 0.3, 0), 3.2 + (Flora.RAD.get(k, 0.0) * q[2]), {"label": lb, "kind": "gather", "q": q, "p": h[1]})
 		if hit[1].is_empty() and count("rod") > 0 and p.fish <= 0 and not p.swim:
@@ -1393,7 +1396,7 @@ func use(f: Dictionary) -> void:
 				return
 			if c.lock > 0 and not G.s.looted.has(c.id):
 				if count("pick") <= 0:
-					G.say("It is locked, and you have no lockpicks.")
+					G.say("It is locked, and you have no lock wires.")
 					return
 				if not await G.ui.lockpick(c.lock, c.to_global(Vector3(0, 0.44, 0.335)), c.global_basis.z):
 					return
@@ -1791,7 +1794,7 @@ func mount_look(k: String) -> Dictionary:
 	return h
 # ---------- crafting ----------
 const RC := {"cook": [["steak", 1, {"meat": 1, "salt": 1}], ["gfish", 1, {"fish": 1}], ["stew", 1, {"meat": 1, "wheat": 2, "salt": 1}], ["soup", 1, {"glowcap": 2, "salt": 1}], ["bread", 2, {"wheat": 3}]], "alchemy": [["hp1", 2, {"petal": 2}], ["hp2", 1, {"petal": 3, "glowcap": 1}], ["hp3", 1, {"petal": 4, "heart": 1}], ["mp1", 2, {"glowcap": 2}], ["mp2", 1, {"glowcap": 3, "ecto": 1}], ["sp1", 2, {"petal": 1, "wheat": 2}], ["might", 1, {"fang": 2, "petal": 1}], ["ward", 1, {"bonedust": 2, "ore": 1}], ["swift", 1, {"silk": 2, "petal": 1}], ["unseen", 1, {"ecto": 2, "glowcap": 1}], ["firep", 1, {"ember": 1, "petal": 1}]], "smelt": [["ingot", 1, {"ore": 2}], ["steel", 1, {"ingot": 1, "wood": 1}], ["silver", 1, {"sore": 2}], ["leather", 1, {"hide": 1}], ["arrow", 12, {"wood": 1, "ore": 1}], ["pick", 4, {"ingot": 1}]]}
-const MC := {"Iron": ["ingot", 0], "Steel": ["steel", 1], "Silver": ["silver", 1], "Elven": ["silver", 2], "Dwarven": ["gear", 2], "Obsidian": ["obs", 3], "Dragonbone": ["dbone", 3], "Dragonscale": ["dscale", 3], "Leather": ["leather", 0], "Cloth": ["cloth", 0]}
+const MC := {"Iron": ["ingot", 0], "Steel": ["steel", 1], "Silver": ["silver", 1], "Leafsilver": ["silver", 2], "Cogwrought": ["gear", 2], "Obsidian": ["obs", 3], "Drakebone": ["dbone", 3], "Drakescale": ["dscale", 3], "Leather": ["leather", 0], "Cloth": ["cloth", 0]}
 func can(c: Dictionary) -> bool:
 	for k: String in c:
 		if count(k) < c[k]:

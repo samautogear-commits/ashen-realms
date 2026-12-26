@@ -851,7 +851,7 @@ func _hollow() -> void:
 		var a := i * TAU / 16 + 0.2
 		if absf(angle_difference(a, PI / 2)) > 0.25:
 			var k: String = kinds[i] if i < 8 else "home"
-			Sites.house(town, town.pos + Vector3(cos(a), 0, sin(a)) * (30.0 if i % 2 else 45.0), -a - PI / 2, 8, 8, 1 + i % 2, dst, k, {"hall": "Hall of the Deep Thane", "tavern": "The Glowcap", "smith": "The Undying Forge", "shop": "Lamplight Wares", "alchemist": "Spore & Stem", "guild": "Guildhall of the Deep", "chapel": "Shrine of Echoes", "forsale": "Vacant House"}.get(k, "House of " + Names.surname(r)))
+			Sites.house(town, town.pos + Vector3(cos(a), 0, sin(a)) * (30.0 if i % 2 else 45.0), -a - PI / 2, 8, 8, 1 + i % 2, dst, k, {"hall": "Hall of the Deep Hallmaster", "tavern": "The Glowcap", "smith": "The Undying Forge", "shop": "Lamplight Wares", "alchemist": "Spore & Stem", "guild": "Guildhall of the Deep", "chapel": "Shrine of Echoes", "forsale": "Vacant House"}.get(k, "House of " + Names.surname(r)))
 	for i in 12:
 		town.folk.append({"role": "guard" if i < 4 else "citizen", "i": i})
 	for i in 22:
